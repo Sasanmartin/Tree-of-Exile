@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@poe2/core": ["./packages/core/src/index.ts"],
+      "@poe2/core/*": ["./packages/core/src/*"],
+      "@poe2/pob2": ["./packages/pob2/src/index.ts"],
+      "@poe2/pob2/*": ["./packages/pob2/src/*"],
+      "@poe2/planner": ["./packages/planner/src/index.ts"],
+      "@poe2/planner/*": ["./packages/planner/src/*"]
+    }
+  },
+  "include": [
+    "packages/*/src/**/*.ts",
+    "packages/*/src/**/*.tsx",
+    "apps/*/src/**/*.ts",
+    "apps/*/src/**/*.tsx",
+    "scripts/**/*.ts"
+  ]
+}

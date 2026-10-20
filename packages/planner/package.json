@@ -1,0 +1,16 @@
+{
+  "name": "@poe2/planner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@poe2/core": "*",
+    "@poe2/pob2": "*"
+  }
+}

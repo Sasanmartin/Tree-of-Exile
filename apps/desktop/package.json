@@ -1,0 +1,14 @@
+{
+  "name": "@poe2/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "echo 'Desktop Vite shell will be initialized in Phase 1b'"
+  },
+  "dependencies": {
+    "@poe2/core": "*",
+    "@poe2/planner": "*",
+    "@poe2/pob2": "*"
+  }
+}
