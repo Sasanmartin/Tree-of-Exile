@@ -1,0 +1,88 @@
+@import "tailwindcss";
+@source "../../../packages/planner/src";
+
+:root {
+  --surface-bg-light: #f8fafc;
+  --surface-bg-dark: #09090b;
+  --surface-text-light: #0f172a;
+  --surface-text-dark: #f4f4f5;
+  --brand-accent-light: #b45309;
+  --brand-accent-dark: #f59e0b;
+  --scrollbar-thumb-light: #94a3b8;
+  --scrollbar-thumb-dark: #3f3f46;
+  --scrollbar-track-light: #e2e8f0;
+  --scrollbar-track-dark: #18181b;
+
+  --surface-bg: var(--surface-bg-light);
+  --surface-text: var(--surface-text-light);
+  --accent-color: var(--brand-accent-light);
+  --scrollbar-thumb: var(--scrollbar-thumb-light);
+  --scrollbar-track: var(--scrollbar-track-light);
+
+  /* Fallback for browsers without light-dark() support */
+  @media (prefers-color-scheme: dark) {
+    --surface-bg: var(--surface-bg-dark);
+    --surface-text: var(--surface-text-dark);
+    --accent-color: var(--brand-accent-dark);
+    --scrollbar-thumb: var(--scrollbar-thumb-dark);
+    --scrollbar-track: var(--scrollbar-track-dark);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --surface-bg: light-dark(var(--surface-bg-light), var(--surface-bg-dark));
+    --surface-text: light-dark(var(--surface-text-light), var(--surface-text-dark));
+    --accent-color: light-dark(var(--brand-accent-light), var(--brand-accent-dark));
+    --scrollbar-thumb: light-dark(var(--scrollbar-thumb-light), var(--scrollbar-thumb-dark));
+    --scrollbar-track: light-dark(var(--scrollbar-track-light), var(--scrollbar-track-dark));
+  }
+
+  color-scheme: light dark;
+  accent-color: var(--accent-color);
+}
+
+:root,
+.scroller {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+/* Legacy fallback for WebKit/Blink browsers */
+@supports not (scrollbar-color: auto) {
+  :root::-webkit-scrollbar,
+  .scroller::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  :root::-webkit-scrollbar-thumb,
+  .scroller::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+  }
+
+  :root::-webkit-scrollbar-track,
+  .scroller::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background-color: var(--surface-bg);
+  color: var(--surface-text);
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+}

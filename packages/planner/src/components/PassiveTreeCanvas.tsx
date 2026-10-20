@@ -1,0 +1,877 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type AllocMode,
+  type AscendancyDef,
+  type AttributeChoice,
+  type ClassDef,
+  type PassiveNode,
+  type PassiveTreePack,
+  type TreeSpec,
+  getActiveAscendancy,
+  getActiveClass,
+  getAllocationPath,
+  getAscendancyStartNodeId,
+  getCascadeRefundNodes,
+  getDefaultAttributeForClass,
+  getEffectiveAllocMode,
+  getNodeAllocMode,
+  getNodeAttributeChoice,
+  resolveSwitchableNode,
+} from '@poe2/core';
+import { useBuildStore } from '../store/buildStore';
+import { useUiStore } from '../store/uiStore';
+import { NodeTooltip } from './NodeTooltip';
+import { AttributeNodePopover } from './AttributeNodePopover';
+
+const MIN_ZOOM = 0.03;
+const MAX_ZOOM = 1.5;
+const DEFAULT_ZOOM = 0.18;
+
+interface CameraState {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+interface CanvasDimensions {
+  cssWidth: number;
+  cssHeight: number;
+  physWidth: number;
+  physHeight: number;
+}
+
+function clampZoom(zoom: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+}
+
+function getNodeRadius(node: PassiveNode): number {
+  if (node.type === 'ClassStart') return 42;
+  if (node.type === 'AscendClassStart' || node.isAscendancyStart) return 32;
+  if (node.type === 'Keystone' || node.isKeystone) return 34;
+  if (node.type === 'Notable' || node.isNotable) return 24;
+  if (node.type === 'Socket' || node.isJewelSocket) return 24;
+  if (node.isAttribute) return 18;
+  return 15;
+}
+
+function getEffectiveAscendancyName(
+  tree: PassiveTreePack,
+  spec: TreeSpec,
+  node: PassiveNode,
+): string | undefined {
+  if (node.isSwitchable && node.switchableOptions) {
+    const resolved = resolveSwitchableNode(tree, spec, node);
+    if (resolved?.ascendancyName) {
+      return resolved.ascendancyName;
+    }
+  }
+  return node.ascendancyName;
+}
+
+function isNodeVisible(
+  tree: PassiveTreePack,
+  spec: TreeSpec,
+  activeAsc: AscendancyDef | undefined,
+  allocatedSet: ReadonlySet<number>,
+  node: PassiveNode,
+): boolean {
+  if (node.type === 'OnlyImage' || node.isOnlyImage) {
+    return false;
+  }
+
+  const ascName = getEffectiveAscendancyName(tree, spec, node);
+  if (!ascName) {
+    return true;
+  }
+
+  if (allocatedSet.has(node.id)) {
+    return true;
+  }
+
+  if (activeAsc) {
+    if (
+      ascName === activeAsc.name ||
+      ascName === activeAsc.id ||
+      ascName === activeAsc.internalId
+    ) {
+      return true;
+    }
+  }
+
+  if (spec.ascendancyId && ascName === spec.ascendancyId) {
+    return true;
+  }
+
+  if (spec.secondaryAscendancyId > 0) {
+    const secName = tree.secondaryAscendancies[spec.secondaryAscendancyId - 1];
+    if (secName && ascName === secName) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function getClassStartCoords(
+  tree: PassiveTreePack,
+  activeClass: ClassDef | undefined,
+): { x: number; y: number } {
+  if (activeClass) {
+    const startNode = tree.nodes[String(activeClass.startNodeId)];
+    if (startNode) {
+      return { x: startNode.x, y: startNode.y };
+    }
+  }
+  return { x: 0, y: 0 };
+}
+
+export function PassiveTreeCanvas({ tree }: { tree: PassiveTreePack }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const build = useBuildStore((s) => s.build);
+  const allocateNode = useBuildStore((s) => s.allocateNode);
+  const refundNode = useBuildStore((s) => s.refundNode);
+
+  const allocMode = useUiStore((s) => s.allocMode);
+  const defaultAttribute = useUiStore((s) => s.defaultAttribute);
+  const searchQuery = useUiStore((s) => s.searchQuery);
+  const hoveredNodeId = useUiStore((s) => s.hoveredNodeId);
+  const cameraTarget = useUiStore((s) => s.cameraTarget);
+  const setHoveredNode = useUiStore((s) => s.setHoveredNode);
+  const openAttributePopover = useUiStore((s) => s.openAttributePopover);
+
+  const spec = build.specs[build.activeSpec] ?? build.specs[0]!;
+  const activeClass = useMemo(() => getActiveClass(tree, spec), [tree, spec]);
+  const activeAsc = useMemo(
+    () => getActiveAscendancy(tree, spec, activeClass),
+    [tree, spec, activeClass],
+  );
+
+  const [camera, setCamera] = useState<CameraState>(() => {
+    const start = getClassStartCoords(tree, activeClass);
+    return { x: start.x, y: start.y, zoom: DEFAULT_ZOOM };
+  });
+
+  const [dimensions, setDimensions] = useState<CanvasDimensions>({
+    cssWidth: 800,
+    cssHeight: 600,
+    physWidth: 800,
+    physHeight: 600,
+  });
+
+  // Recenter camera when active class changes
+  const prevClassIdRef = useRef<number>(spec.classId);
+  useEffect(() => {
+    if (prevClassIdRef.current !== spec.classId) {
+      prevClassIdRef.current = spec.classId;
+      const start = getClassStartCoords(tree, activeClass);
+      setCamera((prev) => ({ x: start.x, y: start.y, zoom: prev.zoom }));
+    }
+  }, [spec.classId, tree, activeClass]);
+
+  // React to cameraTarget changes from useUiStore
+  const lastCameraNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (cameraTarget && cameraTarget.nonce !== lastCameraNonceRef.current) {
+      lastCameraNonceRef.current = cameraTarget.nonce;
+      setCamera((prev) => ({
+        x: cameraTarget.x,
+        y: cameraTarget.y,
+        zoom: cameraTarget.zoom !== undefined ? clampZoom(cameraTarget.zoom) : prev.zoom,
+      }));
+    }
+  }, [cameraTarget]);
+
+  // High-DPI ResizeObserver (created once on mount, outside render loop)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+
+      const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+      const dpc = entry.devicePixelContentBoxSize;
+      const firstDpc = dpc && dpc.length > 0 ? dpc[0] : undefined;
+
+      const physWidth = Math.max(
+        1,
+        firstDpc ? firstDpc.inlineSize : Math.round(entry.contentRect.width * dpr),
+      );
+      const physHeight = Math.max(
+        1,
+        firstDpc ? firstDpc.blockSize : Math.round(entry.contentRect.height * dpr),
+      );
+      const cssWidth = Math.max(1, entry.contentRect.width);
+      const cssHeight = Math.max(1, entry.contentRect.height);
+
+      if (canvas.width !== physWidth || canvas.height !== physHeight) {
+        canvas.width = physWidth;
+        canvas.height = physHeight;
+      }
+
+      setDimensions({ cssWidth, cssHeight, physWidth, physHeight });
+    });
+
+    const supportsDevicePixelBox =
+      typeof ResizeObserverEntry !== 'undefined' &&
+      'devicePixelContentBoxSize' in ResizeObserverEntry.prototype;
+
+    if (supportsDevicePixelBox) {
+      try {
+        observer.observe(canvas, { box: 'device-pixel-content-box' });
+      } catch {
+        observer.observe(canvas);
+      }
+    } else {
+      observer.observe(canvas);
+    }
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  // Precompute allocated mode map (including active start nodes)
+  const allocatedModeMap = useMemo(() => {
+    const map = new Map<number, AllocMode>();
+    const ws1Set = new Set(spec.weaponSet1);
+    const ws2Set = new Set(spec.weaponSet2);
+
+    if (activeClass) {
+      map.set(activeClass.startNodeId, 0);
+    }
+    if (activeAsc?.startNodeId !== undefined) {
+      map.set(activeAsc.startNodeId, 0);
+    } else if (spec.ascendancyId) {
+      const ascStartId = getAscendancyStartNodeId(tree, spec.ascendancyId);
+      if (ascStartId !== undefined) {
+        map.set(ascStartId, 0);
+      }
+    }
+
+    for (const nodeId of spec.nodes) {
+      const node = tree.nodes[String(nodeId)];
+      if (!node || node.type === 'OnlyImage' || node.isOnlyImage) continue;
+      const rawMode: AllocMode = ws1Set.has(nodeId) ? 1 : ws2Set.has(nodeId) ? 2 : 0;
+      map.set(nodeId, getEffectiveAllocMode(node, rawMode));
+    }
+    return map;
+  }, [tree, spec, activeClass, activeAsc]);
+
+  const allocatedSet = useMemo(() => new Set(allocatedModeMap.keys()), [allocatedModeMap]);
+
+  // Visible nodes list for current class & ascendancy
+  const visibleNodes = useMemo(() => {
+    const list: PassiveNode[] = [];
+    for (const node of Object.values(tree.nodes)) {
+      if (isNodeVisible(tree, spec, activeAsc, allocatedSet, node)) {
+        list.push(node);
+      }
+    }
+    return list;
+  }, [tree, spec, activeAsc, allocatedSet]);
+
+  const visibleNodeIdSet = useMemo(
+    () => new Set(visibleNodes.map((n) => n.id)),
+    [visibleNodes],
+  );
+
+  // Hover Path & Refund Previews (only recomputed when hoveredNodeId, spec, or allocMode changes)
+  const { previewPathIds, previewRefundIds, previewPathSet, previewRefundSet } = useMemo(() => {
+    if (hoveredNodeId === null) {
+      return {
+        previewPathIds: [] as number[],
+        previewRefundIds: [] as number[],
+        previewPathSet: new Set<number>(),
+        previewRefundSet: new Set<number>(),
+      };
+    }
+
+    const isAllocated = getNodeAllocMode(spec, hoveredNodeId) !== null;
+    if (isAllocated) {
+      const refundIds = getCascadeRefundNodes(tree, spec, hoveredNodeId);
+      return {
+        previewPathIds: [] as number[],
+        previewRefundIds: refundIds,
+        previewPathSet: new Set<number>(),
+        previewRefundSet: new Set<number>(refundIds),
+      };
+    } else {
+      const pathIds = getAllocationPath(tree, spec, hoveredNodeId, allocMode);
+      return {
+        previewPathIds: pathIds,
+        previewRefundIds: [] as number[],
+        previewPathSet: new Set<number>(pathIds),
+        previewRefundSet: new Set<number>(),
+      };
+    }
+  }, [tree, spec, hoveredNodeId, allocMode]);
+
+  // Search Matches
+  const searchMatchSet = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return new Set<number>();
+
+    const matches = new Set<number>();
+    for (const rawNode of visibleNodes) {
+      const node = rawNode.isSwitchable
+        ? (resolveSwitchableNode(tree, spec, rawNode) ?? rawNode)
+        : rawNode;
+      if (
+        node.name.toLowerCase().includes(q) ||
+        node.type.toLowerCase().includes(q) ||
+        node.stats.some((s) => s.toLowerCase().includes(q))
+      ) {
+        matches.add(node.id);
+      }
+    }
+    return matches;
+  }, [tree, spec, visibleNodes, searchQuery]);
+
+  // Coordinate conversions
+  const screenToWorld = useCallback(
+    (screenX: number, screenY: number): { x: number; y: number } => {
+      return {
+        x: (screenX - dimensions.cssWidth / 2) / camera.zoom + camera.x,
+        y: (screenY - dimensions.cssHeight / 2) / camera.zoom + camera.y,
+      };
+    },
+    [camera, dimensions.cssWidth, dimensions.cssHeight],
+  );
+
+  // Hit-testing in world coordinates
+  const findNodeAtScreenPos = useCallback(
+    (clientX: number, clientY: number): PassiveNode | null => {
+      const canvas = canvasRef.current;
+      if (!canvas) return null;
+      const rect = canvas.getBoundingClientRect();
+      const localX = clientX - rect.left;
+      const localY = clientY - rect.top;
+      const world = screenToWorld(localX, localY);
+
+      const hitPadding = Math.max(4, 6 / camera.zoom);
+      let bestNode: PassiveNode | null = null;
+      let bestDist = Infinity;
+
+      for (const node of visibleNodes) {
+        const radius = getNodeRadius(node) + hitPadding;
+        const dx = world.x - node.x;
+        const dy = world.y - node.y;
+        if (Math.abs(dx) > radius || Math.abs(dy) > radius) continue;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= radius && dist < bestDist) {
+          bestDist = dist;
+          bestNode = node;
+        }
+      }
+
+      return bestNode;
+    },
+    [visibleNodes, screenToWorld, camera.zoom],
+  );
+
+  // Wheel zoom toward cursor
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const cursorSx = e.clientX - rect.left;
+      const cursorSy = e.clientY - rect.top;
+
+      const zoomFactor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+      setCamera((prev) => {
+        const nextZoom = clampZoom(prev.zoom * zoomFactor);
+        if (nextZoom === prev.zoom) return prev;
+
+        const cssW = Math.max(1, rect.width);
+        const cssH = Math.max(1, rect.height);
+        const worldX = (cursorSx - cssW / 2) / prev.zoom + prev.x;
+        const worldY = (cursorSy - cssH / 2) / prev.zoom + prev.y;
+
+        const nextX = worldX - (cursorSx - cssW / 2) / nextZoom;
+        const nextY = worldY - (cursorSy - cssH / 2) / nextZoom;
+        return { x: nextX, y: nextY, zoom: nextZoom };
+      });
+    };
+
+    canvas.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      canvas.removeEventListener('wheel', handleWheel);
+    };
+  }, []);
+
+  // Drag state
+  const dragRef = useRef<{
+    active: boolean;
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startCameraX: number;
+    startCameraY: number;
+    moved: boolean;
+  } | null>(null);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button === 2) {
+      return;
+    }
+
+    if (e.button === 0 && e.shiftKey) {
+      const hit = findNodeAtScreenPos(e.clientX, e.clientY);
+      if (hit && hit.isAttribute) {
+        e.preventDefault();
+        openAttributePopover({
+          nodeId: hit.id,
+          screenX: e.clientX,
+          screenY: e.clientY,
+        });
+        return;
+      }
+    }
+
+    if (e.button === 0 || e.button === 1) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      dragRef.current = {
+        active: true,
+        pointerId: e.pointerId,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startCameraX: camera.x,
+        startCameraY: camera.y,
+        moved: false,
+      };
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    if (drag && drag.active && drag.pointerId === e.pointerId) {
+      const dx = e.clientX - drag.startClientX;
+      const dy = e.clientY - drag.startClientY;
+      if (!drag.moved && Math.hypot(dx, dy) > 4) {
+        drag.moved = true;
+      }
+      if (drag.moved) {
+        setCamera((prev) => ({
+          ...prev,
+          x: drag.startCameraX - dx / prev.zoom,
+          y: drag.startCameraY - dy / prev.zoom,
+        }));
+        if (hoveredNodeId !== null) {
+          setHoveredNode(null, null);
+        }
+        return;
+      }
+    }
+
+    const hit = findNodeAtScreenPos(e.clientX, e.clientY);
+    if (hit) {
+      setHoveredNode(hit.id, { x: e.clientX, y: e.clientY });
+    } else if (hoveredNodeId !== null) {
+      setHoveredNode(null, null);
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    dragRef.current = null;
+
+    if (!drag.moved && e.button === 0) {
+      const hit = findNodeAtScreenPos(e.clientX, e.clientY);
+      if (
+        hit &&
+        hit.type !== 'ClassStart' &&
+        hit.type !== 'AscendClassStart' &&
+        !hit.isAscendancyStart
+      ) {
+        const isAllocated = getNodeAllocMode(spec, hit.id) !== null;
+        if (isAllocated) {
+          refundNode(tree, hit.id);
+        } else {
+          allocateNode(tree, hit.id, allocMode, defaultAttribute);
+        }
+      }
+    }
+  };
+
+  const handlePointerLeave = () => {
+    if (hoveredNodeId !== null) {
+      setHoveredNode(null, null);
+    }
+  };
+
+  const handleContextMenu = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    const hit = findNodeAtScreenPos(e.clientX, e.clientY);
+    if (hit && hit.isAttribute) {
+      openAttributePopover({
+        nodeId: hit.id,
+        screenX: e.clientX,
+        screenY: e.clientY,
+      });
+    }
+  };
+
+  const handleZoomIn = () => {
+    setCamera((prev) => ({ ...prev, zoom: clampZoom(prev.zoom * 1.25) }));
+  };
+
+  const handleZoomOut = () => {
+    setCamera((prev) => ({ ...prev, zoom: clampZoom(prev.zoom / 1.25) }));
+  };
+
+  const handleResetCamera = () => {
+    const start = getClassStartCoords(tree, activeClass);
+    setCamera({ x: start.x, y: start.y, zoom: DEFAULT_ZOOM });
+  };
+
+  // Vector rendering on Canvas 2D
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const { cssWidth, cssHeight, physWidth, physHeight } = dimensions;
+    const dprX = physWidth / Math.max(1, cssWidth);
+    const dprY = physHeight / Math.max(1, cssHeight);
+
+    // Clear background in device space
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#070a12';
+    ctx.fillRect(0, 0, physWidth, physHeight);
+
+    // Subtle radial vignette in screen space
+    const grad = ctx.createRadialGradient(
+      physWidth / 2,
+      physHeight / 2,
+      Math.min(physWidth, physHeight) * 0.1,
+      physWidth / 2,
+      physHeight / 2,
+      Math.max(physWidth, physHeight) * 0.75,
+    );
+    grad.addColorStop(0, 'rgba(15, 23, 42, 0.35)');
+    grad.addColorStop(1, 'rgba(2, 6, 23, 0.85)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, physWidth, physHeight);
+
+    // Apply world-to-device transform
+    const scaleX = camera.zoom * dprX;
+    const scaleY = camera.zoom * dprY;
+    const translateX = physWidth / 2 - camera.x * scaleX;
+    const translateY = physHeight / 2 - camera.y * scaleY;
+    ctx.setTransform(scaleX, 0, 0, scaleY, translateX, translateY);
+
+    // Helper to stroke a single connection edge (arc or straight line)
+    const traceEdgePath = (nodeA: PassiveNode, nodeB: PassiveNode) => {
+      ctx.beginPath();
+      if (nodeA.group === nodeB.group && nodeA.orbit === nodeB.orbit && nodeA.orbit > 0) {
+        const group = tree.groups[String(nodeA.group)];
+        const orbitRadius = tree.constants.orbitRadii[nodeA.orbit];
+        if (group && orbitRadius !== undefined && orbitRadius > 0) {
+          const a1 = Math.atan2(nodeA.y - group.y, nodeA.x - group.x);
+          const a2 = Math.atan2(nodeB.y - group.y, nodeB.x - group.x);
+          let diff = a2 - a1;
+          while (diff <= -Math.PI) diff += Math.PI * 2;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          const counterclockwise = diff < 0;
+          ctx.arc(group.x, group.y, orbitRadius, a1, a1 + diff, counterclockwise);
+          return;
+        }
+      }
+      ctx.moveTo(nodeA.x, nodeA.y);
+      ctx.lineTo(nodeB.x, nodeB.y);
+    };
+
+    const firstPathNodeId = previewPathIds.length > 0 ? previewPathIds[0] : undefined;
+
+    // 1. Render Connection Edges
+    for (const nodeA of visibleNodes) {
+      if (nodeA.type === 'ClassStart' || nodeA.type === 'OnlyImage' || nodeA.isOnlyImage) {
+        continue;
+      }
+
+      for (const neighborId of nodeA.linkedId) {
+        // Draw each undirected edge once
+        if (neighborId <= nodeA.id) continue;
+        if (!visibleNodeIdSet.has(neighborId)) continue;
+
+        const nodeB = tree.nodes[String(neighborId)];
+        if (
+          !nodeB ||
+          nodeB.type === 'ClassStart' ||
+          nodeB.type === 'OnlyImage' ||
+          nodeB.isOnlyImage
+        ) {
+          continue;
+        }
+
+        const isRefundEdge =
+          previewRefundSet.has(nodeA.id) && previewRefundSet.has(nodeB.id);
+
+        const isPathEdge =
+          (previewPathSet.has(nodeA.id) && previewPathSet.has(nodeB.id)) ||
+          (firstPathNodeId !== undefined &&
+            ((nodeA.id === firstPathNodeId && allocatedModeMap.has(nodeB.id)) ||
+              (nodeB.id === firstPathNodeId && allocatedModeMap.has(nodeA.id))));
+
+        const modeA = allocatedModeMap.get(nodeA.id);
+        const modeB = allocatedModeMap.get(nodeB.id);
+        const isAllocatedEdge = modeA !== undefined && modeB !== undefined;
+
+        traceEdgePath(nodeA, nodeB);
+        ctx.setLineDash([]);
+
+        if (isRefundEdge) {
+          ctx.strokeStyle = '#f87171';
+          ctx.lineWidth = Math.max(14, 5 / camera.zoom);
+          ctx.stroke();
+        } else if (isPathEdge) {
+          const pathColor =
+            allocMode === 1 ? '#f87171' : allocMode === 2 ? '#4ade80' : '#fde047';
+          ctx.strokeStyle = pathColor;
+          ctx.lineWidth = Math.max(12, 4 / camera.zoom);
+          ctx.setLineDash([Math.max(18, 8 / camera.zoom), Math.max(12, 5 / camera.zoom)]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else if (isAllocatedEdge) {
+          let edgeColor = '#eab308'; // mode 0 Gold
+          if (modeA === 1 || modeB === 1) {
+            edgeColor = '#ef4444'; // mode 1 Red
+          } else if (modeA === 2 || modeB === 2) {
+            edgeColor = '#22c55e'; // mode 2 Green
+          }
+          ctx.strokeStyle = edgeColor;
+          ctx.lineWidth = Math.max(10, 3 / camera.zoom);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = Math.max(5, 1.4 / camera.zoom);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // 2. Render Nodes
+    const fallbackClassAttr = getDefaultAttributeForClass(activeClass);
+
+    for (const node of visibleNodes) {
+      const r = getNodeRadius(node);
+      const mode = allocatedModeMap.get(node.id);
+      const isAllocated = mode !== undefined;
+      const isPathPreview = previewPathSet.has(node.id);
+      const isRefundPreview = previewRefundSet.has(node.id);
+      const isSearchMatch = searchMatchSet.has(node.id);
+      const isHovered = hoveredNodeId === node.id;
+
+      // Search Match outer glowing cyan ring
+      if (isSearchMatch) {
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r + Math.max(10, 4 / camera.zoom), 0, Math.PI * 2);
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = Math.max(6, 2.5 / camera.zoom);
+        ctx.stroke();
+      }
+
+      // Cascade Refund Preview outer bright red ring
+      if (isRefundPreview) {
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r + Math.max(7, 3 / camera.zoom), 0, Math.PI * 2);
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = Math.max(6, 2.5 / camera.zoom);
+        ctx.stroke();
+      }
+
+      // Determine fill & stroke colors
+      let fillStyle = '#0f172a';
+      let strokeStyle = '#475569';
+      let strokeWidth = Math.max(3, 1.5 / camera.zoom);
+
+      if (node.type === 'ClassStart') {
+        const isActiveStart = activeClass?.startNodeId === node.id;
+        fillStyle = isActiveStart ? '#422006' : '#090d16';
+        strokeStyle = isActiveStart ? '#facc15' : '#334155';
+        strokeWidth = Math.max(6, 2.5 / camera.zoom);
+      } else if (node.type === 'AscendClassStart' || node.isAscendancyStart) {
+        fillStyle = '#431407';
+        strokeStyle = '#fb923c';
+        strokeWidth = Math.max(5, 2 / camera.zoom);
+      } else if (isRefundPreview) {
+        fillStyle = 'rgba(127, 29, 29, 0.85)';
+        strokeStyle = '#ef4444';
+        strokeWidth = Math.max(5, 2.2 / camera.zoom);
+      } else if (isAllocated) {
+        if (mode === 1) {
+          fillStyle = '#7f1d1d';
+          strokeStyle = '#ef4444';
+        } else if (mode === 2) {
+          fillStyle = '#14532d';
+          strokeStyle = '#22c55e';
+        } else {
+          fillStyle = '#713f12';
+          strokeStyle = '#eab308';
+        }
+        strokeWidth = Math.max(4.5, 2 / camera.zoom);
+      } else if (isPathPreview) {
+        const effectivePreviewMode = getEffectiveAllocMode(node, allocMode);
+        if (effectivePreviewMode === 1) {
+          fillStyle = 'rgba(239, 68, 68, 0.35)';
+          strokeStyle = '#f87171';
+        } else if (effectivePreviewMode === 2) {
+          fillStyle = 'rgba(34, 197, 94, 0.35)';
+          strokeStyle = '#4ade80';
+        } else {
+          fillStyle = 'rgba(234, 179, 8, 0.35)';
+          strokeStyle = '#fde047';
+        }
+        strokeWidth = Math.max(4, 1.8 / camera.zoom);
+      } else {
+        if (node.type === 'Keystone' || node.isKeystone) {
+          fillStyle = '#1e1b4b';
+          strokeStyle = '#a855f7';
+        } else if (node.type === 'Notable' || node.isNotable) {
+          fillStyle = '#1e293b';
+          strokeStyle = '#94a3b8';
+        } else if (node.type === 'Socket' || node.isJewelSocket) {
+          fillStyle = '#083344';
+          strokeStyle = '#06b6d4';
+        } else {
+          fillStyle = '#0f172a';
+          strokeStyle = '#475569';
+        }
+      }
+
+      if (isHovered) {
+        strokeWidth = Math.max(6, 2.8 / camera.zoom);
+      }
+
+      // Draw node circle
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = fillStyle;
+      ctx.fill();
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = strokeWidth;
+      ctx.stroke();
+
+      // Inner decorative ring for Keystones and Notables
+      if (
+        node.type === 'Keystone' ||
+        node.isKeystone ||
+        node.type === 'Notable' ||
+        node.isNotable
+      ) {
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r * 0.68, 0, Math.PI * 2);
+        ctx.strokeStyle = isAllocated ? 'rgba(254, 240, 138, 0.5)' : 'rgba(148, 163, 184, 0.3)';
+        ctx.lineWidth = Math.max(2, 1 / camera.zoom);
+        ctx.stroke();
+      }
+
+      // Attribute Node "S" / "D" / "I" indicator when zoomed in (zoom > 0.12)
+      if (node.isAttribute && camera.zoom > 0.12) {
+        const chosenAttr: AttributeChoice =
+          getNodeAttributeChoice(spec, node.id) ?? defaultAttribute ?? fallbackClassAttr;
+
+        let letter = 'I';
+        let letterColor = isAllocated ? '#60a5fa' : '#93c5fd';
+        if (chosenAttr === 'str') {
+          letter = 'S';
+          letterColor = isAllocated ? '#f87171' : '#fca5a5';
+        } else if (chosenAttr === 'dex') {
+          letter = 'D';
+          letterColor = isAllocated ? '#4ade80' : '#86efac';
+        }
+
+        ctx.fillStyle = letterColor;
+        ctx.font = 'bold 20px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(letter, node.x, node.y + 1);
+      }
+    }
+  }, [
+    tree,
+    spec,
+    activeClass,
+    visibleNodes,
+    visibleNodeIdSet,
+    allocatedModeMap,
+    previewPathIds,
+    previewPathSet,
+    previewRefundSet,
+    searchMatchSet,
+    hoveredNodeId,
+    allocMode,
+    defaultAttribute,
+    camera,
+    dimensions,
+  ]);
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-slate-950 select-none">
+      <canvas
+        ref={canvasRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onPointerLeave={handlePointerLeave}
+        onContextMenu={handleContextMenu}
+        className="block h-full w-full cursor-grab active:cursor-grabbing touch-none"
+      />
+
+      {/* Floating Zoom & Reset Controls */}
+      <div className="absolute bottom-4 right-4 z-10 flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/90 p-1.5 shadow-xl backdrop-blur-md">
+        <button
+          type="button"
+          onClick={handleZoomOut}
+          title="Zoom Out"
+          className="flex h-7 w-7 items-center justify-center rounded border border-slate-700/80 bg-slate-800/80 text-sm font-bold text-slate-200 hover:bg-slate-700 hover:text-white transition-colors"
+        >
+          -
+        </button>
+        <span className="min-w-[48px] text-center font-mono text-xs text-slate-300">
+          {Math.round(camera.zoom * 100)}%
+        </span>
+        <button
+          type="button"
+          onClick={handleZoomIn}
+          title="Zoom In"
+          className="flex h-7 w-7 items-center justify-center rounded border border-slate-700/80 bg-slate-800/80 text-sm font-bold text-slate-200 hover:bg-slate-700 hover:text-white transition-colors"
+        >
+          +
+        </button>
+        <div className="mx-0.5 h-4 w-px bg-slate-700/70" />
+        <button
+          type="button"
+          onClick={handleResetCamera}
+          title="Reset camera to active class start"
+          className="rounded border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/50 transition-colors"
+        >
+          Reset to Class Start
+        </button>
+      </div>
+
+      {/* Node Hover Tooltip */}
+      <NodeTooltip
+        tree={tree}
+        previewPathIds={previewPathIds}
+        previewRefundIds={previewRefundIds}
+      />
+
+      {/* Attribute Override Popover */}
+      <AttributeNodePopover tree={tree} />
+    </div>
+  );
+}

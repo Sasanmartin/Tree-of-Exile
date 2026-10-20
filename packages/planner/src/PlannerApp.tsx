@@ -1,0 +1,177 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { type PassiveTreePack, getActiveClass } from '@poe2/core';
+import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
+import type { Platform } from './platform';
+import { useBuildStore } from './store/buildStore';
+import { useUiStore } from './store/uiStore';
+import { TopToolbar } from './components/TopToolbar';
+import { SidebarPanel } from './components/SidebarPanel';
+import { PassiveTreeCanvas } from './components/PassiveTreeCanvas';
+import { ImportExportModal } from './components/ImportExportModal';
+
+export interface PlannerAppProps {
+  platform: Platform;
+}
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    target.isContentEditable
+  );
+}
+
+export function PlannerApp({ platform }: PlannerAppProps) {
+  const [tree, setTree] = useState<PassiveTreePack | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadTree = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const loadedTree = await platform.repo.loadTreePack('0_5');
+      // Ensure the initial starter spec's classId is valid in the loaded tree pack
+      const state = useBuildStore.getState();
+      const activeSpec =
+        state.build.specs[state.build.activeSpec] ?? state.build.specs[0];
+      if (activeSpec && !getActiveClass(loadedTree, activeSpec)) {
+        const classes = Object.values(loadedTree.classes).sort(
+          (a, b) => a.integerId - b.integerId,
+        );
+        const byAsc = activeSpec.ascendancyId
+          ? classes.find((cls) =>
+              cls.ascendancies.some(
+                (a) =>
+                  a.id === activeSpec.ascendancyId ||
+                  a.name === activeSpec.ascendancyId ||
+                  a.internalId === activeSpec.ascendancyId,
+              ),
+            )
+          : undefined;
+        const resolvedClass = byAsc ?? classes[0];
+        if (resolvedClass) {
+          state.setClassAndAscendancy(
+            loadedTree,
+            resolvedClass.integerId,
+            activeSpec.ascendancyId || resolvedClass.ascendancies[0]?.id || '',
+          );
+          useBuildStore.temporal.getState().clear();
+        }
+      }
+      setTree(loadedTree);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to load passive tree pack 0_5.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [platform.repo]);
+
+  useEffect(() => {
+    void loadTree();
+  }, [loadTree]);
+
+  // Global keyboard shortcuts: Undo (Ctrl/Meta+Z), Redo (Ctrl+Y / Ctrl/Meta+Shift+Z), Search (/ or Ctrl/Meta+F)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const editable = isEditableElement(e.target);
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+
+      // Search focus: Ctrl/Meta+F or '/' (when not typing in an input)
+      if ((mod && key === 'f') || (!mod && !editable && e.key === '/')) {
+        e.preventDefault();
+        const ui = useUiStore.getState();
+        if (!ui.sidebarOpen) {
+          ui.setSidebarOpen(true);
+        }
+        requestAnimationFrame(() => {
+          const input = document.querySelector<HTMLInputElement>(
+            'input[data-search-input="planner-node-search"]',
+          );
+          if (input) {
+            input.focus();
+            input.select();
+          }
+        });
+        return;
+      }
+
+      if (editable) return;
+
+      // Redo: Ctrl+Y or Ctrl/Meta+Shift+Z
+      if ((mod && key === 'y') || (mod && e.shiftKey && key === 'z')) {
+        e.preventDefault();
+        useBuildStore.temporal.getState().redo();
+        return;
+      }
+
+      // Undo: Ctrl/Meta+Z (without Shift)
+      if (mod && !e.shiftKey && key === 'z') {
+        e.preventDefault();
+        useBuildStore.temporal.getState().undo();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  if (loading) {
+    return (
+      <main className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-zinc-950 text-zinc-200">
+        <Loader2 className="h-8 w-8 animate-spin text-amber-400" aria-hidden="true" />
+        <p className="text-sm font-medium text-zinc-300">
+          Loading Path of Exile 2 Passive Tree (0.5)...
+        </p>
+      </main>
+    );
+  }
+
+  if (error || !tree) {
+    return (
+      <main className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-zinc-950 p-6 text-zinc-200">
+        <div
+          role="alert"
+          className="flex max-w-md flex-col items-center gap-3 rounded-lg border border-red-500/40 bg-red-950/30 p-6 text-center"
+        >
+          <AlertCircle className="h-8 w-8 text-red-400" aria-hidden="true" />
+          <h1 className="text-base font-semibold text-red-200">
+            Unable to Load Passive Tree Pack
+          </h1>
+          <p className="text-xs text-red-200/80">{error ?? 'Tree pack unavailable.'}</p>
+          <button
+            type="button"
+            onClick={() => void loadTree()}
+            className="inline-flex min-h-6 items-center gap-1.5 rounded border border-red-400/50 bg-red-500/20 px-3 py-1.5 text-xs font-semibold text-red-100 transition hover:bg-red-500/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Retry</span>
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+      <TopToolbar tree={tree} platform={platform} />
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        <SidebarPanel tree={tree} platform={platform} />
+        <main className="relative min-h-0 flex-1 overflow-hidden">
+          <PassiveTreeCanvas tree={tree} />
+        </main>
+      </div>
+      <ImportExportModal platform={platform} />
+    </div>
+  );
+}
