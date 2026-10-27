@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { type PassiveTreePack, getActiveClass } from '@poe2/core';
+import {
+  type CalcSnapshot,
+  type PassiveTreePack,
+  type SkillsPack,
+  calculateBuild,
+  getActiveClass,
+} from '@poe2/core';
 import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
 import type { Platform } from './platform';
 import { useBuildStore } from './store/buildStore';
@@ -7,6 +13,7 @@ import { useUiStore } from './store/uiStore';
 import { TopToolbar } from './components/TopToolbar';
 import { SidebarPanel } from './components/SidebarPanel';
 import { PassiveTreeCanvas } from './components/PassiveTreeCanvas';
+import { StatsBreakdownBar } from './components/StatsBreakdownBar';
 import { ImportExportModal } from './components/ImportExportModal';
 
 export interface PlannerAppProps {
@@ -25,15 +32,24 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 export function PlannerApp({ platform }: PlannerAppProps) {
+  const build = useBuildStore((s) => s.build);
   const [tree, setTree] = useState<PassiveTreePack | null>(null);
+  const [skills, setSkills] = useState<SkillsPack | null>(null);
+  const [snapshot, setSnapshot] = useState<CalcSnapshot | null>(null);
+  const [isCalculating, setIsCalculating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadTree = useCallback(async () => {
+  const loadPacks = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const loadedTree = await platform.repo.loadTreePack('0_5');
+      const [loadedTree, loadedSkills] = await Promise.all([
+        platform.repo.loadTreePack('0_5'),
+        platform.repo.loadSkillsPack
+          ? platform.repo.loadSkillsPack('0_5').catch(() => null)
+          : Promise.resolve(null),
+      ]);
       // Ensure the initial starter spec's classId is valid in the loaded tree pack
       const state = useBuildStore.getState();
       const activeSpec =
@@ -63,6 +79,7 @@ export function PlannerApp({ platform }: PlannerAppProps) {
         }
       }
       setTree(loadedTree);
+      setSkills(loadedSkills);
     } catch (err) {
       setError(
         err instanceof Error
@@ -75,8 +92,38 @@ export function PlannerApp({ platform }: PlannerAppProps) {
   }, [platform.repo]);
 
   useEffect(() => {
-    void loadTree();
-  }, [loadTree]);
+    void loadPacks();
+  }, [loadPacks]);
+
+  // Run live calculations whenever `build`, `tree`, or `skills` changes
+  useEffect(() => {
+    if (!tree || !skills) return;
+    let cancelled = false;
+    setIsCalculating(true);
+
+    const run = async () => {
+      try {
+        const nextSnapshot = platform.calc
+          ? await platform.calc.calculateBuild(build, tree, skills)
+          : calculateBuild(build, tree, skills);
+        if (!cancelled) {
+          setSnapshot(nextSnapshot);
+        }
+      } catch {
+        // Ignore transient calculation errors
+      } finally {
+        if (!cancelled) {
+          setIsCalculating(false);
+        }
+      }
+    };
+
+    void run();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [build, tree, skills, platform.calc]);
 
   // Global keyboard shortcuts: Undo (Ctrl/Meta+Z), Redo (Ctrl+Y / Ctrl/Meta+Shift+Z), Search (/ or Ctrl/Meta+F)
   useEffect(() => {
@@ -91,6 +138,9 @@ export function PlannerApp({ platform }: PlannerAppProps) {
         const ui = useUiStore.getState();
         if (!ui.sidebarOpen) {
           ui.setSidebarOpen(true);
+        }
+        if (ui.sidebarTab === 'skills') {
+          ui.setSidebarTab('tree');
         }
         requestAnimationFrame(() => {
           const input = document.querySelector<HTMLInputElement>(
@@ -131,7 +181,7 @@ export function PlannerApp({ platform }: PlannerAppProps) {
       <main className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-zinc-950 text-zinc-200">
         <Loader2 className="h-8 w-8 animate-spin text-amber-400" aria-hidden="true" />
         <p className="text-sm font-medium text-zinc-300">
-          Loading Path of Exile 2 Passive Tree (0.5)...
+          Loading Path of Exile 2 Passive Tree & Skills (0.5)...
         </p>
       </main>
     );
@@ -151,7 +201,7 @@ export function PlannerApp({ platform }: PlannerAppProps) {
           <p className="text-xs text-red-200/80">{error ?? 'Tree pack unavailable.'}</p>
           <button
             type="button"
-            onClick={() => void loadTree()}
+            onClick={() => void loadPacks()}
             className="inline-flex min-h-6 items-center gap-1.5 rounded border border-red-400/50 bg-red-500/20 px-3 py-1.5 text-xs font-semibold text-red-100 transition hover:bg-red-500/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -166,11 +216,12 @@ export function PlannerApp({ platform }: PlannerAppProps) {
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
       <TopToolbar tree={tree} platform={platform} />
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <SidebarPanel tree={tree} platform={platform} />
+        <SidebarPanel tree={tree} skills={skills} platform={platform} />
         <main className="relative min-h-0 flex-1 overflow-hidden">
           <PassiveTreeCanvas tree={tree} />
         </main>
       </div>
+      <StatsBreakdownBar snapshot={snapshot} isCalculating={isCalculating} />
       <ImportExportModal platform={platform} />
     </div>
   );

@@ -14,6 +14,8 @@ export interface AttributePopoverTarget {
   screenY: number;
 }
 
+export type SidebarTab = 'tree' | 'skills' | 'builds';
+
 export interface UiStoreState {
   allocMode: AllocMode;
   defaultAttribute: AttributeChoice;
@@ -23,6 +25,8 @@ export interface UiStoreState {
   attributePopover: AttributePopoverTarget | null;
   importModalOpen: boolean;
   sidebarOpen: boolean;
+  sidebarTab: SidebarTab;
+  activeBreakdownStat: string | null;
   cameraTarget: CameraTarget | null;
 
   setAllocMode: (mode: AllocMode) => void;
@@ -32,6 +36,8 @@ export interface UiStoreState {
   openAttributePopover: (target: AttributePopoverTarget | null) => void;
   setImportModalOpen: (open: boolean) => void;
   setSidebarOpen: (open: boolean) => void;
+  setSidebarTab: (tab: SidebarTab) => void;
+  setActiveBreakdownStat: (stat: string | null) => void;
   focusCameraOn: (x: number, y: number, zoom?: number) => void;
 }
 
@@ -44,6 +50,8 @@ export const useUiStore = create<UiStoreState>((set) => ({
   attributePopover: null,
   importModalOpen: false,
   sidebarOpen: true,
+  sidebarTab: 'tree',
+  activeBreakdownStat: null,
   cameraTarget: null,
 
   setAllocMode: (allocMode) => set({ allocMode }),
@@ -54,6 +62,8 @@ export const useUiStore = create<UiStoreState>((set) => ({
   openAttributePopover: (attributePopover) => set({ attributePopover }),
   setImportModalOpen: (importModalOpen) => set({ importModalOpen }),
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
+  setSidebarTab: (sidebarTab) => set({ sidebarTab }),
+  setActiveBreakdownStat: (activeBreakdownStat) => set({ activeBreakdownStat }),
   focusCameraOn: (x, y, zoom) =>
     set((state) => ({
       cameraTarget: { x, y, zoom, nonce: (state.cameraTarget?.nonce ?? 0) + 1 },

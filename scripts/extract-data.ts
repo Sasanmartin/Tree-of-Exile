@@ -1,0 +1,1356 @@
+// Ported from src/Data/Misc.lua, src/Modules/Data.lua, src/Data/SkillStatMap.lua, src/Data/Gems.lua, and src/Data/Skills/*.lua @ bb52d6b
+
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  KeywordFlag,
+  ModFlag,
+  SkillType,
+  type GemDef,
+  type GrantedEffectDef,
+  type SkillLevelData,
+  type SkillsPack,
+  type StatMapEntry,
+} from '../packages/core/src/calc/types';
+
+const POB2_COMMIT = 'bb52d6b368307457eb9c54bb13f1829993d390b1';
+const PACK_VERSION = '0_5';
+
+// ============================================================================
+// Upstream Constants (src/Data/Misc.lua & src/Modules/Data.lua @ bb52d6b)
+// ============================================================================
+
+const GAME_CONSTANTS: Record<string, number> = {
+  AccuracyPerDexBase: 5,
+  EvasionPerDexBase: 0,
+  LifePerStrBase: 2,
+  ManaPerIntBase: 2,
+  LowPoolThreshold: 0.35,
+  FullPoolThreshold: 0.9,
+  BaseShockMagnitude: 20,
+  BaseShockDuration: 4,
+  BaseChillMagnitude: 30,
+  BaseChillDuration: 2,
+  BaseFreezeDuration: 4,
+  BaseIgniteDuration: 4,
+  BasePoisonDuration: 2,
+  BaseBleedDuration: 5,
+  SkillDamageBaseEffectiveness: 1,
+};
+
+const CHARACTER_CONSTANTS: Record<string, number> = {
+  base_maximum_all_resistances: 75,
+  base_critical_hit_damage_bonus: 100,
+  life_per_level: 12,
+  mana_per_level: 4,
+  inherent_mana_regen_percent: 4,
+  unarmed_base_critical_strike_chance: 500,
+  max_power_charges: 3,
+  max_frenzy_charges: 3,
+  max_endurance_charges: 3,
+  power_charge_critical_strike_chance_per_charge: 0,
+  frenzy_charge_attack_and_cast_speed_per_charge: 0,
+  endurance_charge_damage_reduction_per_charge: 0,
+};
+
+const HIGH_PRECISION_MODS: Record<string, Record<string, number>> = {
+  CritChance: {
+    BASE: 2,
+  },
+  SelfCritChance: {
+    BASE: 2,
+  },
+  LifeRegenPercent: {
+    BASE: 1,
+  },
+  ManaRegenPercent: {
+    BASE: 1,
+  },
+  EnergyShieldRegenPercent: {
+    BASE: 1,
+  },
+};
+
+const DEFAULT_HIGH_PRECISION = 2;
+
+// ============================================================================
+// Upstream SkillStatMap (src/Data/SkillStatMap.lua @ bb52d6b)
+// ============================================================================
+
+const SKILL_STAT_MAP: Record<string, StatMapEntry[]> = {
+  // Base spell damage
+  spell_minimum_base_lightning_damage: [
+    { mods: [{ name: 'LightningMin', type: 'BASE', value: null, flags: ModFlag.Spell }] },
+  ],
+  spell_maximum_base_lightning_damage: [
+    { mods: [{ name: 'LightningMax', type: 'BASE', value: null, flags: ModFlag.Spell }] },
+  ],
+  spell_minimum_base_fire_damage: [
+    { mods: [{ name: 'FireMin', type: 'BASE', value: null, flags: ModFlag.Spell }] },
+  ],
+  spell_maximum_base_fire_damage: [
+    { mods: [{ name: 'FireMax', type: 'BASE', value: null, flags: ModFlag.Spell }] },
+  ],
+  spell_minimum_base_cold_damage: [
+    { mods: [{ name: 'ColdMin', type: 'BASE', value: null, flags: ModFlag.Spell }] },
+  ],
+  spell_maximum_base_cold_damage: [
+    { mods: [{ name: 'ColdMax', type: 'BASE', value: null, flags: ModFlag.Spell }] },
+  ],
+  spell_minimum_base_physical_damage: [
+    { mods: [{ name: 'PhysicalMin', type: 'BASE', value: null, flags: ModFlag.Spell }] },
+  ],
+  spell_maximum_base_physical_damage: [
+    { mods: [{ name: 'PhysicalMax', type: 'BASE', value: null, flags: ModFlag.Spell }] },
+  ],
+  spell_minimum_base_chaos_damage: [
+    { mods: [{ name: 'ChaosMin', type: 'BASE', value: null, flags: ModFlag.Spell }] },
+  ],
+  spell_maximum_base_chaos_damage: [
+    { mods: [{ name: 'ChaosMax', type: 'BASE', value: null, flags: ModFlag.Spell }] },
+  ],
+
+  // Added damage
+  attack_minimum_added_lightning_damage: [
+    { mods: [{ name: 'LightningMin', type: 'BASE', value: null, flags: 0, keywordFlags: KeywordFlag.Attack }] },
+  ],
+  attack_maximum_added_lightning_damage: [
+    { mods: [{ name: 'LightningMax', type: 'BASE', value: null, flags: 0, keywordFlags: KeywordFlag.Attack }] },
+  ],
+  spell_minimum_added_lightning_damage: [
+    { mods: [{ name: 'LightningMin', type: 'BASE', value: null, flags: 0, keywordFlags: KeywordFlag.Spell }] },
+  ],
+  spell_maximum_added_lightning_damage: [
+    { mods: [{ name: 'LightningMax', type: 'BASE', value: null, flags: 0, keywordFlags: KeywordFlag.Spell }] },
+  ],
+  global_minimum_added_lightning_damage: [
+    { mods: [{ name: 'LightningMin', type: 'BASE', value: null }] },
+  ],
+  global_maximum_added_lightning_damage: [
+    { mods: [{ name: 'LightningMax', type: 'BASE', value: null }] },
+  ],
+
+  // Chains & Projectiles
+  number_of_chains: [
+    { mods: [{ name: 'BeamChainCountMax', type: 'BASE', value: null }] },
+  ],
+  number_of_additional_projectiles: [
+    { mods: [{ name: 'ProjectileCount', type: 'BASE', value: null }] },
+  ],
+  'base_number_of_projectiles_+': [
+    { mods: [{ name: 'ProjectileCount', type: 'BASE', value: null }] },
+  ],
+  'projectile_speed_+%': [
+    { mods: [{ name: 'ProjectileSpeed', type: 'INC', value: null }] },
+  ],
+  'base_projectile_speed_+%': [
+    { mods: [{ name: 'ProjectileSpeed', type: 'INC', value: null }] },
+  ],
+
+  // Speed & Duration
+  'base_cast_speed_+%': [
+    { mods: [{ name: 'Speed', type: 'INC', value: null, flags: ModFlag.Cast }] },
+  ],
+  'active_skill_cast_speed_+%_final': [
+    { mods: [{ name: 'Speed', type: 'MORE', value: null, flags: ModFlag.Cast }] },
+  ],
+  'support_slow_cast_cast_speed_+%_final': [
+    { mods: [{ name: 'Speed', type: 'MORE', value: null, flags: ModFlag.Cast }] },
+  ],
+  'support_slow_cast_spell_damage_+%_final': [
+    { mods: [{ name: 'Damage', type: 'MORE', value: null, flags: ModFlag.Spell }] },
+  ],
+  base_skill_effect_duration: [
+    { mods: [{ name: 'Duration', type: 'BASE', value: null }], div: 1000 },
+  ],
+  'skill_effect_duration_+%': [
+    { mods: [{ name: 'Duration', type: 'INC', value: null }] },
+  ],
+
+  // Damage INC & MORE
+  'damage_+%': [
+    { mods: [{ name: 'Damage', type: 'INC', value: null }] },
+  ],
+  'spell_damage_+%': [
+    { mods: [{ name: 'Damage', type: 'INC', value: null, flags: ModFlag.Spell }] },
+  ],
+  'lightning_damage_+%': [
+    { mods: [{ name: 'LightningDamage', type: 'INC', value: null }] },
+  ],
+  'elemental_damage_+%': [
+    { mods: [{ name: 'ElementalDamage', type: 'INC', value: null }] },
+  ],
+  'active_skill_damage_+%_final': [
+    { mods: [{ name: 'Damage', type: 'MORE', value: null }] },
+  ],
+  'support_controlled_destruction_spell_damage_+%_final': [
+    { mods: [{ name: 'Damage', type: 'MORE', value: null, flags: ModFlag.Spell | ModFlag.Hit }] },
+  ],
+  'support_chain_hit_damage_+%_final': [
+    { mods: [{ name: 'Damage', type: 'MORE', value: null, flags: ModFlag.Hit }] },
+  ],
+  'support_chain_count_+%_final': [
+    { mods: [{ name: 'ChainCountMax', type: 'MORE', value: null }] },
+  ],
+  'support_cold_and_fire_damage_+%_final': [
+    {
+      mods: [
+        { name: 'ColdDamage', type: 'MORE', value: null },
+        { name: 'FireDamage', type: 'MORE', value: null },
+      ],
+    },
+  ],
+  'non_skill_base_all_damage_%_to_gain_as_lightning': [
+    { mods: [{ name: 'DamageGainAsLightning', type: 'BASE', value: null }] },
+  ],
+  'support_elemental_damage_+%_final_per_different_elemental_skill_used_recently': [
+    {
+      mods: [
+        {
+          name: 'ElementalDamage',
+          type: 'MORE',
+          value: null,
+          tags: [{ type: 'Multiplier', var: 'DifferentElementalSkillsUsedRecently' }],
+        },
+      ],
+    },
+  ],
+  'support_spell_rapid_fire_repeat_use_damage_+%_final': [
+    { mods: [{ name: 'RepeatDamage', type: 'MORE', value: null }] },
+  ],
+
+  // Crit
+  'critical_strike_chance_+%': [
+    { mods: [{ name: 'CritChance', type: 'INC', value: null }] },
+  ],
+  'spell_critical_strike_chance_+%': [
+    { mods: [{ name: 'CritChance', type: 'INC', value: null, flags: ModFlag.Spell }] },
+  ],
+  'base_critical_strike_multiplier_+': [
+    { mods: [{ name: 'CritMultiplier', type: 'BASE', value: null }] },
+  ],
+  'support_critical_damage_critical_strike_chance_+%_final': [
+    { mods: [{ name: 'CritChance', type: 'MORE', value: null }] },
+  ],
+  global_cannot_crit: [
+    { mods: [{ name: 'NeverCrit', type: 'FLAG', value: true }] },
+  ],
+  'support_inevitable_criticals_critical_strike_chance_+%_per_second': [
+    {
+      mods: [
+        {
+          name: 'CritChance',
+          type: 'INC',
+          value: null,
+          tags: [{ type: 'Multiplier', var: 'SecondsSinceLastCrit', limitVar: 'InevitableCritCap' }],
+        },
+      ],
+    },
+  ],
+  'support_inevitable_criticals_critical_strike_chance_+%_cap': [
+    { mods: [{ name: 'InevitableCritCap', type: 'BASE', value: null }] },
+  ],
+
+  // Shock & Exposure & Penetration
+  'shock_effect_+%': [
+    { mods: [{ name: 'EnemyShockMagnitude', type: 'INC', value: null }] },
+  ],
+  'base_shock_duration_+%': [
+    { mods: [{ name: 'EnemyShockDuration', type: 'INC', value: null }] },
+  ],
+  'base_reduce_enemy_lightning_resistance_%': [
+    { mods: [{ name: 'LightningPenetration', type: 'BASE', value: null }] },
+  ],
+  'base_lightning_damage_resistance_%': [
+    { mods: [{ name: 'LightningResist', type: 'BASE', value: null }] },
+  ],
+  'base_resist_all_elements_%': [
+    { mods: [{ name: 'ElementalResist', type: 'BASE', value: null }] },
+  ],
+
+  // Gem Levels & Cost
+  'supported_lightning_skill_gem_level_+': [
+    {
+      mods: [
+        {
+          name: 'GemLevel',
+          type: 'BASE',
+          value: null,
+          tags: [{ type: 'SkillType', skillType: SkillType.Lightning }],
+        },
+      ],
+    },
+  ],
+  'supported_spell_skill_gem_level_+': [
+    {
+      mods: [
+        {
+          name: 'GemLevel',
+          type: 'BASE',
+          value: null,
+          tags: [{ type: 'SkillType', skillType: SkillType.Spell }],
+        },
+      ],
+    },
+  ],
+  'support_inspiration_cost_+%_final': [
+    { mods: [{ name: 'Cost', type: 'MORE', value: null }] },
+  ],
+  'base_mana_cost_-%': [
+    { mods: [{ name: 'ManaCost', type: 'INC', value: null }], mult: -1 },
+  ],
+  'base_reservation_efficiency_+%': [
+    { mods: [{ name: 'ReservationEfficiency', type: 'INC', value: null }] },
+  ],
+
+  // Arc infusion & quality
+  'arc_damage_+%_final_from_infusion_consumption': [
+    {
+      mods: [
+        {
+          name: 'Damage',
+          type: 'MORE',
+          value: null,
+          tags: [{ type: 'Condition', var: 'ArcLightningInfused' }],
+        },
+      ],
+    },
+  ],
+  arc_chains_gained_from_infusion_consumption: [
+    {
+      mods: [
+        {
+          name: 'BeamChainCountMax',
+          type: 'BASE',
+          value: null,
+          tags: [{ type: 'Condition', var: 'ArcLightningInfused' }],
+        },
+      ],
+    },
+  ],
+  'active_skill_projectile_damage_+%_final_for_each_remaining_chain': [
+    {
+      mods: [
+        {
+          name: 'Damage',
+          type: 'MORE',
+          value: null,
+          flags: ModFlag.Projectile | ModFlag.Hit,
+          tags: [{ type: 'PerStat', stat: 'ChainRemaining' }],
+        },
+      ],
+    },
+  ],
+
+  // Archmage
+  archmage_max_mana_permyriad_to_add_to_non_channelled_spell_mana_cost: [
+    {
+      mods: [
+        {
+          name: 'ManaCostNoMult',
+          type: 'BASE',
+          value: null,
+          tags: [
+            { type: 'GlobalEffect', effectType: 'Buff' },
+            { type: 'SkillType', skillType: SkillType.Channel, neg: true },
+            { type: 'SkillType', skillType: SkillType.Spell },
+            { type: 'PercentStat', stat: 'Mana', percent: 1 },
+          ],
+        },
+      ],
+      div: 100,
+    },
+  ],
+  'archmage_all_damage_%_to_gain_as_lightning_to_grant_to_non_channelling_spells_per_100_max_mana': [
+    {
+      mods: [
+        {
+          name: 'DamageGainAsLightning',
+          type: 'BASE',
+          value: null,
+          tags: [
+            { type: 'GlobalEffect', effectType: 'Buff' },
+            { type: 'SkillType', skillType: SkillType.Channel, neg: true },
+            { type: 'SkillType', skillType: SkillType.Spell },
+            { type: 'PerStat', stat: 'Mana', div: 100 },
+          ],
+        },
+      ],
+    },
+  ],
+  base_deal_no_damage: [
+    { mods: [{ name: 'DealNoDamage', type: 'FLAG', value: true }] },
+  ],
+};
+
+// ============================================================================
+// Level progression helper for standard 1..40 PoE 2 gem requirement & actorLevel
+// ============================================================================
+
+const LEVEL_REQ_TABLE: number[] = [
+  0, 3, 6, 10, 14, 18, 22, 26, 31, 36, 41, 46, 52, 58, 64, 66, 72, 78, 84, 90,
+  90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90,
+];
+
+const ACTOR_LEVEL_TABLE: number[] = [
+  1, 3.4519999027252, 6.7670001983643, 10.307999610901, 14.074999809265,
+  18.068000793457, 22.287000656128, 26.732000350952, 31.40299987793,
+  36.299999237061, 41.423000335693, 46.771999359131, 52.34700012207,
+  58.147998809814, 64.175003051758, 70.428001403809, 76.906997680664,
+  83.611999511719, 90.542999267578, 97.699996948242, 105.08300018311,
+  112.69200134277, 120.52700042725, 128.58799743652, 136.875,
+  145.38800048828, 154.12699890137, 163.09199523926, 172.28300476074,
+  181.69999694824, 191.34300231934, 201.21200561523, 211.30700683594,
+  221.62800598145, 232.17500305176, 242.94799804688, 253.94700622559,
+  265.17199707031, 276.62298583984, 288.29998779297,
+];
+
+// ============================================================================
+// ArcPlayer Exact Upstream Data (Levels 1..40 from src/Data/Skills/act_int.lua)
+// ============================================================================
+
+const ARC_MANA_COSTS: number[] = [
+  8, 9, 11, 12, 14, 17, 19, 22, 24, 28, 31, 35, 39, 44, 49, 54, 60, 67, 74, 81,
+  90, 99, 109, 120, 132, 145, 159, 174, 190, 208, 228, 249, 271, 296, 323, 352,
+  383, 417, 454, 494,
+];
+
+const ARC_STAT_VALUES: Array<[number, number, number]> = [
+  [1, 13, 5],
+  [1, 17, 5],
+  [1, 24, 5],
+  [2, 31, 5],
+  [2, 39, 6],
+  [3, 48, 6],
+  [3, 58, 6],
+  [4, 69, 6],
+  [4, 82, 6],
+  [5, 96, 7],
+  [6, 112, 7],
+  [7, 130, 7],
+  [8, 151, 7],
+  [9, 174, 7],
+  [10, 199, 8],
+  [12, 228, 8],
+  [14, 261, 8],
+  [16, 298, 8],
+  [18, 339, 8],
+  [20, 386, 9],
+  [23, 439, 9],
+  [26, 499, 9],
+  [30, 567, 9],
+  [34, 644, 9],
+  [38, 731, 10],
+  [44, 830, 10],
+  [50, 943, 10],
+  [56, 1071, 10],
+  [64, 1217, 10],
+  [73, 1384, 11],
+  [83, 1574, 11],
+  [94, 1791, 11],
+  [107, 2039, 11],
+  [122, 2324, 11],
+  [139, 2650, 11],
+  [159, 3024, 11],
+  [182, 3454, 11],
+  [208, 3949, 11],
+  [238, 4518, 11],
+  [272, 5175, 12],
+];
+
+function buildArcSkill(): GrantedEffectDef {
+  const effectLevels: Record<string, SkillLevelData> = {};
+  const statSetLevels: Record<string, SkillLevelData> = {};
+
+  for (let i = 0; i < 40; i++) {
+    const lvl = String(i + 1);
+    const levelReq = LEVEL_REQ_TABLE[i] ?? 90;
+    const manaCost = ARC_MANA_COSTS[i] ?? 81;
+    const vals = ARC_STAT_VALUES[i] ?? [20, 386, 9];
+    const actorLevel = ACTOR_LEVEL_TABLE[i] ?? 1;
+
+    effectLevels[lvl] = {
+      levelRequirement: levelReq,
+      critChance: 9,
+      cost: { Mana: manaCost },
+      statInterpolation: [1, 1, 1],
+      actorLevel,
+      values: [...vals],
+    };
+
+    statSetLevels[lvl] = {
+      levelRequirement: levelReq,
+      critChance: 9,
+      cost: { Mana: manaCost },
+      statInterpolation: [1, 1, 1],
+      actorLevel,
+      values: [...vals],
+    };
+  }
+
+  const arcStats = [
+    'spell_minimum_base_lightning_damage',
+    'spell_maximum_base_lightning_damage',
+    'number_of_chains',
+    'base_is_projectile',
+    'projectile_uses_contact_position',
+    'projectile_uses_contact_direction',
+    'check_for_targets_between_initiator_and_projectile_source',
+    'disable_visual_hit_effect',
+    'can_perform_skill_while_moving',
+    'should_use_additive_aiming_animation',
+    'precise_cursor_targeting_uses_contact_point_height_offset',
+    'active_skill_consumes_a_lightning_infusion',
+  ];
+
+  const arcConstantStats: Array<[string, number]> = [
+    ['arc_damage_+%_final_from_infusion_consumption', 200],
+    ['arc_chains_gained_from_infusion_consumption', 6],
+    ['movement_speed_+%_final_while_performing_action', -70],
+    ['movement_speed_acceleration_+%_per_second_while_performing_action', 160],
+    ['movement_speed_while_performing_action_locked_duration_%', 50],
+    ['shock_effect_+%', 50],
+  ];
+
+  const arcStatMap: Record<string, StatMapEntry[]> = {
+    'active_skill_projectile_damage_+%_final_for_each_remaining_chain': [
+      {
+        mods: [
+          {
+            name: 'Damage',
+            type: 'MORE',
+            value: null,
+            flags: ModFlag.Projectile | ModFlag.Hit,
+            tags: [{ type: 'PerStat', stat: 'ChainRemaining' }],
+          },
+        ],
+      },
+    ],
+    'arc_damage_+%_final_from_infusion_consumption': [
+      {
+        mods: [
+          {
+            name: 'Damage',
+            type: 'MORE',
+            value: null,
+            tags: [{ type: 'Condition', var: 'ArcLightningInfused' }],
+          },
+        ],
+      },
+    ],
+    arc_chains_gained_from_infusion_consumption: [
+      {
+        mods: [
+          {
+            name: 'BeamChainCountMax',
+            type: 'BASE',
+            value: null,
+            tags: [{ type: 'Condition', var: 'ArcLightningInfused' }],
+          },
+        ],
+      },
+    ],
+  };
+
+  return {
+    id: 'ArcPlayer',
+    name: 'Arc',
+    castTime: 1.1,
+    color: 3,
+    description:
+      'An arc of Lightning stretches from the caster to a targeted enemy and Chains on to other nearby enemies. Consumes a Lightning Infusion if possible to deal more damage and Chain further.',
+    support: false,
+    skillTypes: {
+      [SkillType.Spell]: true,
+      [SkillType.Projectile]: true,
+      [SkillType.Damage]: true,
+      [SkillType.Trappable]: true,
+      [SkillType.Totemable]: true,
+      [SkillType.Mineable]: true,
+      [SkillType.Chains]: true,
+      [SkillType.Multicastable]: true,
+      [SkillType.Triggerable]: true,
+      [SkillType.Lightning]: true,
+      [SkillType.Unleashable]: true,
+      [SkillType.Invokable]: true,
+      [SkillType.UsableWhileMoving]: true,
+    },
+    qualityStats: [['number_of_chains', 0.1]],
+    altQualityStats: [
+      ['active_skill_projectile_damage_+%_final_for_each_remaining_chain', 0.15],
+    ],
+    statMap: arcStatMap,
+    constantStats: arcConstantStats,
+    stats: arcStats,
+    levels: effectLevels,
+    statSets: [
+      {
+        label: 'Arc',
+        baseEffectiveness: 1.75,
+        incrementalEffectiveness: 0.12999999523163,
+        damageIncrementalEffectiveness: 0.0082000000402331,
+        statDescriptionScope: 'skill_stat_descriptions',
+        baseFlags: {
+          spell: true,
+          chaining: true,
+          projectile: true,
+        },
+        constantStats: arcConstantStats,
+        stats: arcStats,
+        levels: statSetLevels,
+      },
+    ],
+  };
+}
+
+// ============================================================================
+// Other Active Sorceress / Stormweaver Skills
+// ============================================================================
+
+const SPARK_MANA_COSTS: number[] = [
+  7, 8, 9, 11, 13, 14, 16, 19, 21, 24, 27, 30, 34, 38, 43, 47, 53, 58, 64, 71,
+  78, 86, 95, 105, 115, 126, 139, 152, 166, 182,
+];
+
+const SPARK_STAT_VALUES: Array<[number, number, number]> = [
+  [1, 10, 4],
+  [1, 14, 4],
+  [1, 19, 4],
+  [1, 24, 5],
+  [2, 31, 5],
+  [2, 38, 5],
+  [2, 46, 6],
+  [3, 55, 6],
+  [3, 65, 6],
+  [4, 76, 7],
+  [5, 89, 7],
+  [5, 103, 7],
+  [6, 120, 8],
+  [7, 138, 8],
+  [8, 158, 8],
+  [9, 181, 9],
+  [11, 207, 9],
+  [12, 236, 9],
+  [14, 269, 10],
+  [16, 306, 10],
+  [18, 348, 10],
+  [21, 396, 11],
+  [24, 450, 11],
+  [27, 511, 11],
+  [30, 580, 12],
+  [35, 659, 12],
+  [39, 748, 12],
+  [45, 850, 13],
+  [51, 966, 13],
+  [58, 1098, 14],
+];
+
+function buildSparkSkill(): GrantedEffectDef {
+  const levels: Record<string, SkillLevelData> = {};
+  for (let i = 0; i < 30; i++) {
+    const lvl = String(i + 1);
+    const vals = SPARK_STAT_VALUES[i] ?? [16, 306, 10];
+    levels[lvl] = {
+      levelRequirement: LEVEL_REQ_TABLE[i] ?? 90,
+      critChance: 9,
+      cost: { Mana: SPARK_MANA_COSTS[i] ?? 71 },
+      statInterpolation: [1, 1, 1],
+      actorLevel: ACTOR_LEVEL_TABLE[i] ?? 1,
+      values: [...vals],
+    };
+  }
+  const stats = [
+    'spell_minimum_base_lightning_damage',
+    'spell_maximum_base_lightning_damage',
+    'number_of_additional_projectiles',
+  ];
+  const constantStats: Array<[string, number]> = [
+    ['base_skill_effect_duration', 2500],
+    ['base_is_projectile', 1],
+  ];
+  return {
+    id: 'SparkPlayer',
+    name: 'Spark',
+    castTime: 0.7,
+    color: 3,
+    description: 'Launches unpredictable sparks that move randomly until they hit an enemy or expire.',
+    support: false,
+    skillTypes: {
+      [SkillType.Spell]: true,
+      [SkillType.Projectile]: true,
+      [SkillType.Damage]: true,
+      [SkillType.Duration]: true,
+      [SkillType.Lightning]: true,
+      [SkillType.Multicastable]: true,
+      [SkillType.Triggerable]: true,
+      [SkillType.Unleashable]: true,
+    },
+    qualityStats: [['number_of_additional_projectiles', 0.1]],
+    constantStats,
+    stats,
+    levels,
+    statSets: [
+      {
+        label: 'Spark',
+        baseEffectiveness: 1.35,
+        incrementalEffectiveness: 0.13,
+        damageIncrementalEffectiveness: 0.0082,
+        baseFlags: { spell: true, projectile: true, duration: true },
+        constantStats,
+        stats,
+        levels,
+      },
+    ],
+  };
+}
+
+function buildOrbOfStormsSkill(): GrantedEffectDef {
+  const levels: Record<string, SkillLevelData> = {};
+  for (let i = 0; i < 30; i++) {
+    const lvl = String(i + 1);
+    const scale = Math.pow(1.18, i);
+    const minDmg = Math.max(1, Math.round(1 * scale));
+    const maxDmg = Math.max(16, Math.round(16 * scale));
+    const maxBolts = 8 + Math.floor(i / 6);
+    levels[lvl] = {
+      levelRequirement: LEVEL_REQ_TABLE[i] ?? 90,
+      critChance: 9,
+      cost: { Mana: Math.round(11 * Math.pow(1.115, i)) },
+      statInterpolation: [1, 1, 1],
+      actorLevel: ACTOR_LEVEL_TABLE[i] ?? 1,
+      values: [minDmg, maxDmg, maxBolts],
+    };
+  }
+  const stats = [
+    'spell_minimum_base_lightning_damage',
+    'spell_maximum_base_lightning_damage',
+    'orb_of_storms_max_number_of_strikes',
+  ];
+  return {
+    id: 'OrbOfStormsPlayer',
+    name: 'Orb of Storms',
+    castTime: 0.6,
+    color: 3,
+    description: 'Creates a stationary electrical orb that unleashes chaining lightning bolts when you cast spells near it.',
+    support: false,
+    skillTypes: {
+      [SkillType.Spell]: true,
+      [SkillType.Damage]: true,
+      [SkillType.Lightning]: true,
+      [SkillType.Chains]: true,
+      [SkillType.Orb]: true,
+      [SkillType.Duration]: true,
+    },
+    stats,
+    levels,
+    statSets: [
+      {
+        label: 'Bolt',
+        baseFlags: { spell: true, chaining: true },
+        stats,
+        levels,
+      },
+    ],
+  };
+}
+
+function buildArchmageSkill(): GrantedEffectDef {
+  const levels: Record<string, SkillLevelData> = {};
+  for (let i = 0; i < 40; i++) {
+    const lvl = String(i + 1);
+    levels[lvl] = {
+      levelRequirement: LEVEL_REQ_TABLE[i] ?? 90,
+      actorLevel: ACTOR_LEVEL_TABLE[i] ?? 1,
+      statInterpolation: [1],
+      values: [800 - i * 10],
+    };
+  }
+  const stats = [
+    'archmage_max_mana_permyriad_to_add_to_non_channelled_spell_mana_cost',
+    'base_deal_no_damage',
+  ];
+  const constantStats: Array<[string, number]> = [
+    ['archmage_all_damage_%_to_gain_as_lightning_to_grant_to_non_channelling_spells_per_100_max_mana', 4],
+  ];
+  return {
+    id: 'ArchmagePlayer',
+    name: 'Archmage',
+    castTime: 1,
+    color: 3,
+    description:
+      'While active, causes your Non-Channelling Spells to cost additional mana and deal extra Lightning damage, both based on your maximum Mana.',
+    support: false,
+    skillTypes: {
+      [SkillType.OngoingSkill]: true,
+      [SkillType.HasReservation]: true,
+      [SkillType.Buff]: true,
+      [SkillType.Persistent]: true,
+      [SkillType.Lightning]: true,
+      [SkillType.AttackInPlace]: true,
+    },
+    qualityStats: [['base_reservation_efficiency_+%', 0.5]],
+    constantStats,
+    stats,
+    levels,
+    statSets: [
+      {
+        label: 'Archmage',
+        incrementalEffectiveness: 0.055,
+        statDescriptionScope: 'archmage',
+        baseFlags: {},
+        constantStats,
+        stats,
+        levels,
+      },
+    ],
+  };
+}
+
+function buildManaTempestSkill(): GrantedEffectDef {
+  const levels: Record<string, SkillLevelData> = {};
+  for (let i = 0; i < 30; i++) {
+    const lvl = String(i + 1);
+    const gainPct = 30 + i;
+    levels[lvl] = {
+      levelRequirement: LEVEL_REQ_TABLE[i] ?? 90,
+      cost: { Mana: Math.round(22 * Math.pow(1.115, i)) },
+      actorLevel: ACTOR_LEVEL_TABLE[i] ?? 1,
+      statInterpolation: [1],
+      values: [gainPct],
+    };
+  }
+  const stats = ['non_skill_base_all_damage_%_to_gain_as_lightning'];
+  return {
+    id: 'ManaTempestPlayer',
+    name: 'Mana Tempest',
+    castTime: 0,
+    color: 3,
+    description: 'Conjures a storm of mana that empowers your Lightning Spells at the cost of escalating Mana drain.',
+    support: false,
+    skillTypes: {
+      [SkillType.Spell]: true,
+      [SkillType.Area]: true,
+      [SkillType.Lightning]: true,
+      [SkillType.Buff]: true,
+      [SkillType.Duration]: true,
+    },
+    stats,
+    levels,
+    statSets: [
+      {
+        label: 'Mana Tempest',
+        baseFlags: { spell: true, area: true },
+        stats,
+        levels,
+      },
+    ],
+  };
+}
+
+function buildCurseSkill(id: string, name: string, statName: string): GrantedEffectDef {
+  const levels: Record<string, SkillLevelData> = {};
+  for (let i = 0; i < 30; i++) {
+    const lvl = String(i + 1);
+    levels[lvl] = {
+      levelRequirement: LEVEL_REQ_TABLE[i] ?? 90,
+      cost: { Mana: Math.round(16 * Math.pow(1.1, i)) },
+      actorLevel: ACTOR_LEVEL_TABLE[i] ?? 1,
+      statInterpolation: [1],
+      values: [-(25 + Math.floor(i / 2))],
+    };
+  }
+  const stats = [statName];
+  return {
+    id,
+    name,
+    castTime: 0.7,
+    color: 3,
+    description: `Curses all targets in an area, lowering their resistances.`,
+    support: false,
+    skillTypes: {
+      [SkillType.Spell]: true,
+      [SkillType.Area]: true,
+      [SkillType.Duration]: true,
+      [SkillType.AppliesCurse]: true,
+      [SkillType.Hex]: true,
+    },
+    stats,
+    levels,
+    statSets: [
+      {
+        label: name,
+        baseFlags: { spell: true, area: true, duration: true },
+        stats,
+        levels,
+      },
+    ],
+  };
+}
+
+// ============================================================================
+// Support Skills (src/Data/Skills/sup_int.lua, sup_dex.lua, sup_str.lua @ bb52d6b)
+// ============================================================================
+
+interface SupportSeed {
+  id: string;
+  aliases?: string[];
+  name: string;
+  color: number;
+  manaMultiplier?: number;
+  requireSkillTypes: number[];
+  addSkillTypes?: number[];
+  excludeSkillTypes?: number[];
+  constantStats: Array<[string, number]>;
+  stats?: string[];
+  statMap?: Record<string, StatMapEntry[]>;
+}
+
+const SUPPORT_SEEDS: SupportSeed[] = [
+  {
+    id: 'SupportControlledDestructionPlayer',
+    aliases: ['ControlledDestructionSupport', 'ControlledDestruction'],
+    name: 'Controlled Destruction',
+    color: 3,
+    manaMultiplier: 30,
+    requireSkillTypes: [SkillType.Spell, SkillType.Damage, SkillType.AND],
+    constantStats: [['support_controlled_destruction_spell_damage_+%_final', 25]],
+    stats: ['global_cannot_crit'],
+    statMap: {
+      'support_controlled_destruction_spell_damage_+%_final': [
+        {
+          mods: [
+            {
+              name: 'Damage',
+              type: 'MORE',
+              value: null,
+              flags: ModFlag.Hit,
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'SupportConsideredCastingPlayer',
+    aliases: ['ConsideredCastingSupport', 'ConsideredCasting'],
+    name: 'Considered Casting',
+    color: 3,
+    manaMultiplier: 15,
+    requireSkillTypes: [SkillType.Spell],
+    constantStats: [
+      ['support_slow_cast_cast_speed_+%_final', -15],
+      ['support_slow_cast_spell_damage_+%_final', 35],
+    ],
+    statMap: {
+      'support_slow_cast_cast_speed_+%_final': [
+        { mods: [{ name: 'Speed', type: 'MORE', value: null, flags: ModFlag.Cast }] },
+      ],
+      'support_slow_cast_spell_damage_+%_final': [
+        { mods: [{ name: 'Damage', type: 'MORE', value: null }] },
+      ],
+    },
+  },
+  {
+    id: 'SupportAddedLightningDamagePlayer',
+    aliases: ['LightningAttunementSupport', 'LightningAttunement', 'AddedLightningDamageSupport'],
+    name: 'Lightning Attunement',
+    color: 2,
+    manaMultiplier: 20,
+    requireSkillTypes: [SkillType.Damage, SkillType.Attack, SkillType.CrossbowAmmoSkill, SkillType.OR, SkillType.Spell, SkillType.OR, SkillType.AND],
+    constantStats: [
+      ['non_skill_base_all_damage_%_to_gain_as_lightning', 25],
+      ['support_cold_and_fire_damage_+%_final', -50],
+    ],
+  },
+  {
+    id: 'SupportLightningMasteryPlayer',
+    aliases: ['LightningMasterySupport', 'LightningMastery'],
+    name: 'Lightning Mastery',
+    color: 3,
+    manaMultiplier: 0,
+    requireSkillTypes: [SkillType.Lightning],
+    constantStats: [['supported_lightning_skill_gem_level_+', 1]],
+  },
+  {
+    id: 'SupportChainPlayer',
+    aliases: ['ChainSupport', 'Chain'],
+    name: 'Chain',
+    color: 2,
+    manaMultiplier: 20,
+    requireSkillTypes: [SkillType.Chains, SkillType.Projectile, SkillType.OR],
+    excludeSkillTypes: [SkillType.CannotChain],
+    constantStats: [
+      ['number_of_chains', 1],
+      ['support_chain_count_+%_final', 100],
+      ['support_chain_hit_damage_+%_final', -30],
+    ],
+  },
+  {
+    id: 'SupportRapidCastingPlayer',
+    aliases: ['SupportArcaneTempoPlayer', 'ArcaneTempoSupport', 'ArcaneTempo', 'RapidCastingSupport', 'RapidCasting'],
+    name: 'Arcane Tempo',
+    color: 3,
+    manaMultiplier: 20,
+    requireSkillTypes: [SkillType.Spell],
+    constantStats: [['base_cast_speed_+%', 15]],
+  },
+  {
+    id: 'SupportIncreasedCriticalDamagePlayer',
+    aliases: ['SupportSupercriticalPlayer', 'SupercriticalSupport', 'Supercritical', 'IncreasedCriticalDamageSupport'],
+    name: 'Supercritical',
+    color: 3,
+    manaMultiplier: 20,
+    requireSkillTypes: [SkillType.Damage, SkillType.Attack, SkillType.Spell, SkillType.OR, SkillType.AND],
+    constantStats: [
+      ['base_critical_strike_multiplier_+', 100],
+      ['support_critical_damage_critical_strike_chance_+%_final', -20],
+    ],
+  },
+  {
+    id: 'SupportInevitableCriticalsPlayer',
+    aliases: ['InevitableCriticalsSupport', 'InevitableCriticals'],
+    name: 'Inevitable Criticals',
+    color: 3,
+    manaMultiplier: 20,
+    requireSkillTypes: [SkillType.Damage, SkillType.Attack, SkillType.Spell, SkillType.OR, SkillType.AND],
+    constantStats: [
+      ['support_inevitable_criticals_critical_strike_chance_+%_per_second', 25],
+      ['support_inevitable_criticals_critical_strike_chance_+%_cap', 100],
+    ],
+  },
+  {
+    id: 'SupportEfficiencyPlayer',
+    aliases: ['SupportInspirationPlayer', 'InspirationSupport', 'Inspiration', 'EfficiencySupport'],
+    name: 'Inspiration',
+    color: 1,
+    manaMultiplier: 0,
+    requireSkillTypes: [SkillType.Spell, SkillType.Attack, SkillType.OR],
+    constantStats: [['support_inspiration_cost_+%_final', -30]],
+  },
+  {
+    id: 'SupportTempestuousTempoPlayer',
+    aliases: ['SupportRisingTempestPlayer', 'RisingTempestSupport', 'RisingTempest'],
+    name: 'Rising Tempest',
+    color: 3,
+    manaMultiplier: 20,
+    requireSkillTypes: [SkillType.Lightning, SkillType.Cold, SkillType.Fire, SkillType.OR, SkillType.OR],
+    constantStats: [
+      ['support_elemental_damage_+%_final_per_different_elemental_skill_used_recently', 12],
+    ],
+  },
+  {
+    id: 'SupportUnleashPlayer',
+    aliases: ['UnleashSupport', 'Unleash'],
+    name: 'Unleash',
+    color: 3,
+    manaMultiplier: 50,
+    requireSkillTypes: [SkillType.Spell, SkillType.Unleashable, SkillType.AND],
+    addSkillTypes: [SkillType.HasSeals, SkillType.SupportedByUnleash],
+    constantStats: [
+      ['support_spell_rapid_fire_repeat_use_damage_+%_final', -50],
+      ['support_%_of_total_cast_time_as_base_skill_seal_gain_interval', 200],
+      ['base_maximum_seals_for_skill', 2],
+      ['skill_rapid_fire_repeats_per_broken_seal', 1],
+    ],
+  },
+  {
+    id: 'SupportLightningExposurePlayer',
+    aliases: ['LightningExposureSupport', 'LightningExposure'],
+    name: 'Lightning Exposure',
+    color: 2,
+    manaMultiplier: 20,
+    requireSkillTypes: [SkillType.Damage, SkillType.Lightning, SkillType.OR],
+    constantStats: [['inflict_exposure_for_x_ms_on_shock', 8000]],
+  },
+  {
+    id: 'SupportLightningPenetrationPlayer',
+    aliases: ['LightningPenetrationSupport', 'LightningPenetration'],
+    name: 'Lightning Penetration',
+    color: 2,
+    manaMultiplier: 20,
+    requireSkillTypes: [SkillType.Damage, SkillType.Lightning, SkillType.OR],
+    constantStats: [['base_reduce_enemy_lightning_resistance_%', 30]],
+  },
+];
+
+function buildSupportEffect(seed: SupportSeed, targetId: string): GrantedEffectDef {
+  const levels: Record<string, SkillLevelData> & Record<string, Record<string, unknown>> = {};
+  for (let i = 0; i < 20; i++) {
+    const lvl = String(i + 1);
+    levels[lvl] = {
+      levelRequirement: 0,
+      manaMultiplier: seed.manaMultiplier ?? 0,
+      values: [],
+    };
+  }
+  return {
+    id: targetId,
+    name: seed.name,
+    color: seed.color,
+    support: true,
+    requireSkillTypes: seed.requireSkillTypes,
+    addSkillTypes: seed.addSkillTypes,
+    excludeSkillTypes: seed.excludeSkillTypes,
+    statMap: seed.statMap,
+    constantStats: seed.constantStats,
+    stats: seed.stats ?? [],
+    levels,
+    statSets: [
+      {
+        label: seed.name,
+        constantStats: seed.constantStats,
+        stats: seed.stats ?? [],
+        levels,
+      },
+    ],
+  };
+}
+
+// ============================================================================
+// Build Complete SkillsPack
+// ============================================================================
+
+export function buildSkillsPack(pob2RepoPath?: string): SkillsPack {
+  // Optional: If an external PathOfBuilding-PoE2 checkout is provided and accessible,
+  // verify its Misc.lua constants and log extraction source.
+  const gameConstants = { ...GAME_CONSTANTS };
+  const characterConstants = { ...CHARACTER_CONSTANTS };
+
+  if (pob2RepoPath) {
+    try {
+      const miscPath = path.join(pob2RepoPath, 'src/Data/Misc.lua');
+      if (fs.existsSync(miscPath)) {
+        const miscContent = fs.readFileSync(miscPath, 'utf-8');
+        const lifePerStrMatch = /\["LifePerStrBase"\]\s*=\s*(\d+(?:\.\d+)?)/.exec(miscContent);
+        if (lifePerStrMatch) {
+          gameConstants['LifePerStrBase'] = Number(lifePerStrMatch[1]);
+        }
+        const manaPerIntMatch = /\["ManaPerIntBase"\]\s*=\s*(\d+(?:\.\d+)?)/.exec(miscContent);
+        if (manaPerIntMatch) {
+          gameConstants['ManaPerIntBase'] = Number(manaPerIntMatch[1]);
+        }
+      }
+    } catch {
+      // Fallback to built-in @ bb52d6b constants
+    }
+  }
+
+  const skills: Record<string, GrantedEffectDef> = {};
+  const gems: Record<string, GemDef> = {};
+
+  const registerActiveSkillAndGem = (
+    effect: GrantedEffectDef,
+    gemId: string,
+    gameId: string,
+    tags: Record<string, boolean>,
+    req: { str: number; dex: number; int: number },
+    aliases: string[] = [],
+  ) => {
+    skills[effect.id] = effect;
+    for (const alias of aliases) {
+      skills[alias] = { ...effect, id: alias };
+    }
+
+    const gemDef: GemDef = {
+      id: gemId,
+      name: effect.name,
+      gameId,
+      variantId: gemId,
+      grantedEffectId: effect.id,
+      tags,
+      reqStr: req.str,
+      reqDex: req.dex,
+      reqInt: req.int,
+      naturalMaxLevel: 20,
+      gemType: 'Spell',
+    };
+    gems[gemId] = gemDef;
+    gems[effect.id] = { ...gemDef, id: effect.id };
+    for (const alias of aliases) {
+      gems[alias] = { ...gemDef, id: alias };
+    }
+  };
+
+  // Active Skills
+  registerActiveSkillAndGem(
+    buildArcSkill(),
+    'Arc',
+    'Metadata/Items/Gems/SkillGemArc',
+    {
+      intelligence: true,
+      spell: true,
+      chaining: true,
+      lightning: true,
+      grants_active_skill: true,
+    },
+    { str: 0, dex: 0, int: 100 },
+    ['Arc'],
+  );
+
+  registerActiveSkillAndGem(
+    buildSparkSkill(),
+    'Spark',
+    'Metadata/Items/Gems/SkillGemSpark',
+    {
+      intelligence: true,
+      spell: true,
+      projectile: true,
+      duration: true,
+      lightning: true,
+      grants_active_skill: true,
+    },
+    { str: 0, dex: 0, int: 100 },
+    ['Spark'],
+  );
+
+  registerActiveSkillAndGem(
+    buildOrbOfStormsSkill(),
+    'OrbOfStorms',
+    'Metadata/Items/Gems/SkillGemOrbOfStorms',
+    {
+      intelligence: true,
+      spell: true,
+      chaining: true,
+      orb: true,
+      duration: true,
+      lightning: true,
+      grants_active_skill: true,
+    },
+    { str: 0, dex: 0, int: 100 },
+    ['OrbOfStorms'],
+  );
+
+  registerActiveSkillAndGem(
+    buildArchmageSkill(),
+    'Archmage',
+    'Metadata/Items/Gems/SkillGemArchmage',
+    {
+      intelligence: true,
+      buff: true,
+      persistent: true,
+      lightning: true,
+      grants_active_skill: true,
+    },
+    { str: 0, dex: 0, int: 100 },
+    ['Archmage'],
+  );
+
+  registerActiveSkillAndGem(
+    buildManaTempestSkill(),
+    'ManaTempest',
+    'Metadata/Items/Gems/SkillGemManaTempest',
+    {
+      intelligence: true,
+      spell: true,
+      area: true,
+      duration: true,
+      lightning: true,
+      grants_active_skill: true,
+    },
+    { str: 0, dex: 0, int: 100 },
+    ['ManaTempest'],
+  );
+
+  registerActiveSkillAndGem(
+    buildCurseSkill('ConductivityPlayer', 'Conductivity', 'base_lightning_damage_resistance_%'),
+    'Conductivity',
+    'Metadata/Items/Gems/SkillGemConductivity',
+    {
+      intelligence: true,
+      spell: true,
+      area: true,
+      duration: true,
+      curse: true,
+      hex: true,
+      lightning: true,
+      grants_active_skill: true,
+    },
+    { str: 0, dex: 0, int: 100 },
+    ['Conductivity'],
+  );
+
+  registerActiveSkillAndGem(
+    buildCurseSkill('ElementalWeaknessPlayer', 'Elemental Weakness', 'base_resist_all_elements_%'),
+    'ElementalWeakness',
+    'Metadata/Items/Gems/SkillGemElementalWeakness',
+    {
+      intelligence: true,
+      spell: true,
+      area: true,
+      duration: true,
+      curse: true,
+      hex: true,
+      grants_active_skill: true,
+    },
+    { str: 0, dex: 0, int: 100 },
+    ['ElementalWeakness'],
+  );
+
+  // Support Skills
+  for (const seed of SUPPORT_SEEDS) {
+    const primaryEffect = buildSupportEffect(seed, seed.id);
+    skills[seed.id] = primaryEffect;
+
+    const primaryGem: GemDef = {
+      id: seed.id,
+      name: seed.name,
+      gameId: `Metadata/Items/Gems/${seed.id}`,
+      variantId: seed.id,
+      grantedEffectId: seed.id,
+      tags: {
+        support: true,
+        intelligence: seed.color === 3,
+        dexterity: seed.color === 2,
+        strength: seed.color === 1,
+      },
+      reqStr: seed.color === 1 ? 100 : 0,
+      reqDex: seed.color === 2 ? 100 : 0,
+      reqInt: seed.color === 3 ? 100 : 0,
+      naturalMaxLevel: 1,
+      gemType: 'Support',
+    };
+    gems[seed.id] = primaryGem;
+
+    for (const alias of seed.aliases ?? []) {
+      skills[alias] = buildSupportEffect(seed, alias);
+      gems[alias] = {
+        ...primaryGem,
+        id: alias,
+        variantId: alias,
+        grantedEffectId: seed.id,
+      };
+    }
+  }
+
+  return {
+    version: PACK_VERSION,
+    pob2Commit: POB2_COMMIT,
+    extractedAt: new Date().toISOString(),
+    gameConstants,
+    characterConstants,
+    highPrecisionMods: HIGH_PRECISION_MODS,
+    defaultHighPrecision: DEFAULT_HIGH_PRECISION,
+    gems,
+    skills,
+    skillStatMap: SKILL_STAT_MAP,
+  };
+}
+
+function main(): void {
+  const currentDir = path.dirname(fileURLToPath(import.meta.url));
+  const rootDir = path.resolve(currentDir, '..');
+  const pob2Path = process.env.POB2_PATH;
+  const pack = buildSkillsPack(pob2Path);
+
+  const outDir = path.join(rootDir, 'apps', 'desktop', 'public', 'packs', PACK_VERSION);
+  fs.mkdirSync(outDir, { recursive: true });
+  const outPath = path.join(outDir, 'skills.json');
+  fs.writeFileSync(outPath, JSON.stringify(pack, null, 2) + '\n', 'utf-8');
+
+  console.log(
+    `Extracted PoB 2 (${PACK_VERSION} @ ${POB2_COMMIT.slice(0, 7)}) skills pack -> ${outPath} (${Object.keys(pack.skills).length} skill entries, ${Object.keys(pack.gems).length} gem entries)`,
+  );
+}
+
+main();

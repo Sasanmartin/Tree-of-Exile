@@ -1,11 +1,14 @@
-import { BuildSchema, type Build, type PassiveTreePack } from '@poe2/core';
+import { BuildSchema, type Build, type PassiveTreePack, type SkillsPack } from '@poe2/core';
 import type { Platform, SavedBuildSummary } from '@poe2/planner';
+import { createBrowserCalcEngine } from './calcWorker';
 
 const BUILDS_INDEX_KEY = 'poe2-planner:builds-index';
 const buildStorageKey = (id: string): string => `poe2-planner:build:${id}`;
 
 const treePackCache = new Map<string, PassiveTreePack>();
 const treePackInFlight = new Map<string, Promise<PassiveTreePack>>();
+const skillsPackCache = new Map<string, SkillsPack>();
+const skillsPackInFlight = new Map<string, Promise<SkillsPack>>();
 
 let memoryClipboardFallback = '';
 
@@ -71,6 +74,37 @@ export const browserDevPlatform: Platform = {
       })();
 
       treePackInFlight.set(treeVersion, request);
+      return request;
+    },
+
+    async loadSkillsPack(version: string): Promise<SkillsPack> {
+      const cached = skillsPackCache.get(version);
+      if (cached) {
+        return cached;
+      }
+
+      const existingPromise = skillsPackInFlight.get(version);
+      if (existingPromise) {
+        return existingPromise;
+      }
+
+      const request = (async () => {
+        try {
+          const response = await fetch(`/packs/${version}/skills.json`);
+          if (!response.ok) {
+            throw new Error(
+              `Failed to load skills pack "${version}": ${response.status} ${response.statusText}`,
+            );
+          }
+          const pack = (await response.json()) as SkillsPack;
+          skillsPackCache.set(version, pack);
+          return pack;
+        } finally {
+          skillsPackInFlight.delete(version);
+        }
+      })();
+
+      skillsPackInFlight.set(version, request);
       return request;
     },
   },
@@ -160,6 +194,8 @@ export const browserDevPlatform: Platform = {
       }
     },
   },
+
+  calc: createBrowserCalcEngine(),
 
   getAssetUrl(relativePath: string): string {
     return `/${relativePath.replace(/^\/+/, '')}`;
