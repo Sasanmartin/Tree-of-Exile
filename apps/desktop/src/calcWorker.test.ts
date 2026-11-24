@@ -411,6 +411,132 @@ describe('calcWorker pool', () => {
     expect(batch[0]!.life).toBe(snap1.life);
     expect(batch[1]!.life).toBeGreaterThan(batch[0]!.life);
 
+    const sampleNodes = Object.values(tree.nodes)
+      .filter(
+        (n) =>
+          !n.isOnlyImage &&
+          n.type !== 'OnlyImage' &&
+          n.type !== 'ClassStart' &&
+          n.type !== 'AscendClassStart' &&
+          n.stats.length > 0,
+      )
+      .slice(0, 2);
+    expect(sampleNodes).toHaveLength(2);
+
+    const deltaReport = await engine.calculateNodeDeltas!(
+      b1,
+      sampleNodes.map((n) => ({ nodeId: n.id, action: 'add' as const })),
+      tree,
+      skills,
+    );
+    expect(deltaReport.baseline.life).toBe(snap1.life);
+    expect(deltaReport.results).toHaveLength(2);
+
     engine.dispose?.();
+  });
+
+  it('reuses cached baseEnv per worker for single NODE_DELTAS hover queries and fans out multi-node reports', async () => {
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      writable: true,
+      value: { hardwareConcurrency: 4 }, // pool size = 3
+    });
+
+    const statNodes = Object.values(tree.nodes)
+      .filter(
+        (n) =>
+          !n.isOnlyImage &&
+          n.type !== 'OnlyImage' &&
+          n.type !== 'ClassStart' &&
+          n.type !== 'AscendClassStart' &&
+          n.stats.length > 0,
+      )
+      .slice(0, 6);
+    expect(statNodes).toHaveLength(6);
+
+    const build = makeBuild(40);
+    const engine = createBrowserCalcEngine({ poolSize: 1 });
+
+    // Two sequential single-node queries on a 1-worker pool share 1 INIT + 1 baseEnv prep
+    const hover1 = await engine.calculateNodeDeltas!(
+      build,
+      [{ nodeId: statNodes[0]!.id, action: 'add' }],
+      tree,
+      skills,
+    );
+    const hover2 = await engine.calculateNodeDeltas!(
+      build,
+      [{ nodeId: statNodes[1]!.id, action: 'add' }],
+      tree,
+      skills,
+    );
+
+    expect(hover1.baseline).toEqual(hover2.baseline);
+    expect(hover1.results).toHaveLength(1);
+    expect(hover2.results).toHaveLength(1);
+    expect(MockWorker.instances).toHaveLength(1);
+    expect(
+      MockWorker.instances[0]!.sentMessages.filter((m) => m.type === 'INIT'),
+    ).toHaveLength(1);
+    expect(
+      MockWorker.instances[0]!.sentMessages.filter(
+        (m) => m.type === 'NODE_DELTAS',
+      ),
+    ).toHaveLength(2);
+    engine.dispose?.();
+
+    // Multi-worker pool fans out multi-candidate reports preserving candidate order
+    MockWorker.instances = [];
+    const poolEngine = createBrowserCalcEngine({ poolSize: 3 });
+    const candidates = statNodes.map((n) => ({
+      nodeId: n.id,
+      action: 'add' as const,
+    }));
+    const fullReport = await poolEngine.calculateNodeDeltas!(
+      build,
+      candidates,
+      tree,
+      skills,
+    );
+
+    expect(fullReport.results.map((r) => r.nodeId)).toEqual(
+      candidates.map((c) => c.nodeId),
+    );
+    expect(MockWorker.instances).toHaveLength(3);
+    for (const w of MockWorker.instances) {
+      expect(w.sentMessages.filter((m) => m.type === 'INIT')).toHaveLength(1);
+      expect(
+        w.sentMessages.filter((m) => m.type === 'NODE_DELTAS'),
+      ).toHaveLength(1);
+    }
+
+    // Recovers synchronously when a worker crashes during NODE_DELTAS
+    MockWorker.nextOptions = { manual: true };
+    MockWorker.instances = [];
+    const crashEngine = createBrowserCalcEngine({ poolSize: 1 });
+    const pCrash = crashEngine.calculateNodeDeltas!(
+      build,
+      candidates.slice(0, 3),
+      tree,
+      skills,
+    );
+    const crashingWorker = MockWorker.instances[0]!;
+    expect(crashingWorker.flushNext()).toBe(true); // flush INIT
+    await new Promise((r) => setTimeout(r, 0));
+    expect(
+      crashingWorker.sentMessages.some((m) => m.type === 'NODE_DELTAS'),
+    ).toBe(true);
+    crashingWorker.triggerError('Simulated NODE_DELTAS crash');
+
+    const fallbackReport = await pCrash;
+    expect(fallbackReport.results.map((r) => r.nodeId)).toEqual(
+      candidates.slice(0, 3).map((c) => c.nodeId),
+    );
+    expect(fallbackReport.results.map((r) => r.snapshot.life)).toEqual(
+      fullReport.results.slice(0, 3).map((r) => r.snapshot.life),
+    );
+
+    poolEngine.dispose?.();
+    crashEngine.dispose?.();
   });
 });

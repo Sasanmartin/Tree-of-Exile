@@ -3,11 +3,19 @@ import type {
   CalcSnapshot,
   GameData,
   ItemsPack,
+  NodeDeltaCandidate,
+  NodeDeltaReport,
+  NodeDeltaResult,
   PassiveTreePack,
   SkillsPack,
 } from '@poe2/core';
 
-export type { GameData };
+export type {
+  GameData,
+  NodeDeltaCandidate,
+  NodeDeltaReport,
+  NodeDeltaResult,
+};
 
 export interface SavedBuildSummary {
   id: string;
@@ -71,6 +79,13 @@ export interface CalcEngineAdapter {
     skills: SkillsPack,
     items?: ItemsPack,
   ): Promise<CalcSnapshot[]>;
+  calculateNodeDeltas?(
+    build: Build,
+    candidates: NodeDeltaCandidate[],
+    tree: PassiveTreePack,
+    skills: SkillsPack,
+    items?: ItemsPack,
+  ): Promise<NodeDeltaReport>;
   dispose?(): void;
 }
 

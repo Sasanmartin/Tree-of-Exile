@@ -169,6 +169,7 @@ export interface CalcEnv {
   activeSkillGroups: SkillGroup[];
   config: Record<string, number | boolean | string>;
   unsupportedMods: UnsupportedModLine[];
+  appliedNodeIds: Set<number>;
 }
 
 export interface InitEnvOptions {
@@ -229,6 +230,7 @@ export function cloneCalcEnv(env: CalcEnv): CalcEnv {
     playerOutput,
     enemyOutput,
     unsupportedMods: [...env.unsupportedMods],
+    appliedNodeIds: new Set(env.appliedNodeIds),
   };
 }
 
@@ -462,6 +464,13 @@ export function prepareBaseEnv(
   const activeSkillGroups = activeSkillSet?.groups ?? [];
 
   const equippedBySlot: Record<string, ParsedItem> = {};
+  const excludeSet = options?.excludeNodes
+    ? options.excludeNodes instanceof Set
+      ? options.excludeNodes
+      : new Set(options.excludeNodes)
+    : undefined;
+  const appliedNodeIds = new Set<number>();
+
   const env: CalcEnv = {
     build,
     tree,
@@ -486,16 +495,10 @@ export function prepareBaseEnv(
     activeSkillGroups,
     config: cfgMap,
     unsupportedMods,
+    appliedNodeIds,
   };
 
   // Collect allocated passive tree nodes (respecting Weapon Set 1 / 2 and optional overrides)
-  const excludeSet = options?.excludeNodes
-    ? options.excludeNodes instanceof Set
-      ? options.excludeNodes
-      : new Set(options.excludeNodes)
-    : undefined;
-  const appliedNodeIds = new Set<number>();
-
   if (!options?.skipPassives && activeSpec) {
     const ws1 = new Set(activeSpec.weaponSet1 ?? []);
     const ws2 = new Set(activeSpec.weaponSet2 ?? []);

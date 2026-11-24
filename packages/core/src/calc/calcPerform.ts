@@ -9,11 +9,20 @@ import {
   type CalcSnapshot,
   type GameData,
   type ItemsPack,
+  type NodeDeltaCandidate,
+  type NodeDeltaReport,
+  type NodeDeltaResult,
   type SkillsPack,
   type StatBreakdown,
 } from './types';
 import { buildStatBreakdown, calcVal } from './modStore';
-import { initEnv, type CalcEnv } from './calcSetup';
+import {
+  applyPassiveNodeToEnv,
+  cloneCalcEnv,
+  initEnv,
+  prepareBaseEnv,
+  type CalcEnv,
+} from './calcSetup';
 import { calculateDefence } from './calcDefence';
 import { applySpiritBuffs, resolveActiveSkill } from './calcActiveSkill';
 import { calculateOffence } from './calcOffence';
@@ -264,4 +273,72 @@ export function compute(build: Build, data: GameData): CalcSnapshot {
     throw new Error('Cannot run compute(): GameData.skills is null');
   }
   return calculateBuild(build, data.tree, data.skills, data.items ?? undefined);
+}
+
+/**
+ * Evaluates passive node add/remove candidates against a prepared `baseEnv`
+ * without re-parsing items or rebuilding unchanged baseline passive nodes for additions.
+ */
+export function evaluateNodeDeltasFromEnv(
+  baseEnv: CalcEnv,
+  baseline: CalcSnapshot,
+  candidates: NodeDeltaCandidate[],
+): NodeDeltaReport {
+  const results: NodeDeltaResult[] = candidates.map((candidate) => {
+    const nodeIds =
+      candidate.pathNodeIds && candidate.pathNodeIds.length > 0
+        ? candidate.pathNodeIds
+        : [candidate.nodeId];
+
+    let env: CalcEnv;
+    if (candidate.action === 'add') {
+      env = cloneCalcEnv(baseEnv);
+      for (const id of nodeIds) {
+        if (env.appliedNodeIds.has(id)) continue;
+        env.appliedNodeIds.add(id);
+        applyPassiveNodeToEnv(env, id, env.activeSpec);
+      }
+    } else {
+      env = prepareBaseEnv(
+        baseEnv.build,
+        baseEnv.tree,
+        baseEnv.skills,
+        baseEnv.itemsPack,
+        {
+          excludeNodes: new Set(nodeIds),
+          preParsedEquippedBySlot: baseEnv.equippedBySlot,
+        },
+      );
+    }
+
+    const snapshot = performCalc(env);
+    return {
+      nodeId: candidate.nodeId,
+      action: candidate.action,
+      snapshot,
+      dpsDelta: snapshot.totalDps - baseline.totalDps,
+      lifeDelta: snapshot.life - baseline.life,
+      manaDelta: snapshot.mana - baseline.mana,
+      esDelta: snapshot.energyShield - baseline.energyShield,
+      ehpDelta: snapshot.effectiveHealthPool - baseline.effectiveHealthPool,
+    };
+  });
+
+  return { baseline, results };
+}
+
+/**
+ * Computes baseline stats plus passive-node delta previews using `cloneCalcEnv`
+ * for fast hovered-node tooltips and Phase 4 Power Reports.
+ */
+export function calculateNodeDeltas(
+  build: Build,
+  candidates: NodeDeltaCandidate[],
+  tree: PassiveTreePack,
+  skills: SkillsPack,
+  itemsPack?: ItemsPack,
+): NodeDeltaReport {
+  const baseEnv = prepareBaseEnv(build, tree, skills, itemsPack);
+  const baseline = performCalc(cloneCalcEnv(baseEnv));
+  return evaluateNodeDeltasFromEnv(baseEnv, baseline, candidates);
 }

@@ -2,9 +2,17 @@
 
 import {
   calculateBuild,
+  calculateNodeDeltas,
+  cloneCalcEnv,
+  evaluateNodeDeltasFromEnv,
+  performCalc,
+  prepareBaseEnv,
   type Build,
+  type CalcEnv,
   type CalcSnapshot,
   type ItemsPack,
+  type NodeDeltaCandidate,
+  type NodeDeltaReport,
   type PassiveTreePack,
   type SkillsPack,
 } from '@poe2/core';
@@ -32,6 +40,12 @@ export type CalcWorkerRequest =
       id: number;
       type: 'BATCH_CALC';
       builds: Build[];
+    }
+  | {
+      id: number;
+      type: 'NODE_DELTAS';
+      build: Build;
+      candidates: NodeDeltaCandidate[];
     };
 
 export type CalcWorkerResponse =
@@ -52,6 +66,12 @@ export type CalcWorkerResponse =
       type: 'BATCH_RESULT';
       ok: true;
       snapshots: CalcSnapshot[];
+    }
+  | {
+      id: number;
+      type: 'NODE_DELTAS_RESULT';
+      ok: true;
+      report: NodeDeltaReport;
     }
   | {
       id: number;
@@ -89,6 +109,12 @@ export function createCalcWorkerMessageHandler(
   let cachedTree: PassiveTreePack | null = null;
   let cachedSkills: SkillsPack | null = null;
   let cachedItems: ItemsPack | undefined = undefined;
+  let cachedBaseEnv: {
+    packKey: string;
+    buildKey: string;
+    baseEnv: CalcEnv;
+    baseline: CalcSnapshot;
+  } | null = null;
 
   return (msg) => {
     if (!msg || typeof msg !== 'object') return;
@@ -99,6 +125,7 @@ export function createCalcWorkerMessageHandler(
         cachedTree = msg.tree;
         cachedSkills = msg.skills;
         cachedItems = msg.items;
+        cachedBaseEnv = null;
         postResponse({
           id: msg.id,
           type: 'INIT_ACK',
@@ -143,6 +170,37 @@ export function createCalcWorkerMessageHandler(
           ok: true,
           snapshots,
         });
+        return;
+      }
+
+      if (msg.type === 'NODE_DELTAS') {
+        const packKey = cachedPackKey ?? '';
+        const buildKey = JSON.stringify(msg.build);
+        if (
+          !cachedBaseEnv ||
+          cachedBaseEnv.packKey !== packKey ||
+          cachedBaseEnv.buildKey !== buildKey
+        ) {
+          const baseEnv = prepareBaseEnv(
+            msg.build,
+            cachedTree,
+            cachedSkills,
+            cachedItems,
+          );
+          const baseline = performCalc(cloneCalcEnv(baseEnv));
+          cachedBaseEnv = { packKey, buildKey, baseEnv, baseline };
+        }
+        const report = evaluateNodeDeltasFromEnv(
+          cachedBaseEnv.baseEnv,
+          cachedBaseEnv.baseline,
+          msg.candidates,
+        );
+        postResponse({
+          id: msg.id,
+          type: 'NODE_DELTAS_RESULT',
+          ok: true,
+          report,
+        });
       }
     } catch (err) {
       postResponse({
@@ -170,7 +228,7 @@ if (isWorkerContext) {
 }
 
 interface PendingRequest {
-  kind: 'INIT' | 'CALC' | 'BATCH_CALC';
+  kind: 'INIT' | 'CALC' | 'BATCH_CALC' | 'NODE_DELTAS';
   resolve: (value: unknown) => void;
   reject: (err: Error) => void;
   fallback?: () => unknown;
@@ -198,12 +256,14 @@ interface InteractiveJob {
   reject: (err: Error) => void;
 }
 
-interface BatchChunkJob {
-  builds: Build[];
+interface PoolChunkJob {
+  kind: 'BATCH_CALC' | 'NODE_DELTAS';
   tree: PassiveTreePack;
   skills: SkillsPack;
   items?: ItemsPack;
-  resolve: (snaps: CalcSnapshot[]) => void;
+  makeRequest: (id: number) => CalcWorkerRequest;
+  fallback: () => unknown;
+  resolve: (result: unknown) => void;
   reject: (err: Error) => void;
 }
 
@@ -260,7 +320,7 @@ export function createBrowserCalcEngine(
 
   let activeInteractiveJob: InteractiveJob | null = null;
   let queuedInteractiveJob: InteractiveJob | null = null;
-  const queuedBatchChunks: BatchChunkJob[] = [];
+  const queuedPoolChunks: PoolChunkJob[] = [];
 
   function canUseWorkers(): boolean {
     if (disposed) return false;
@@ -337,6 +397,8 @@ export function createBrowserCalcEngine(
           entry.resolve(res.snapshot);
         } else if (res.type === 'BATCH_RESULT') {
           entry.resolve(res.snapshots);
+        } else if (res.type === 'NODE_DELTAS_RESULT') {
+          entry.resolve(res.report);
         }
       };
 
@@ -498,33 +560,26 @@ export function createBrowserCalcEngine(
     });
   }
 
-  function postBatchToSlot(
+  function postPoolChunkToSlot(
     slot: WorkerSlot,
-    chunk: BatchChunkJob,
-  ): Promise<CalcSnapshot[]> {
-    return new Promise<CalcSnapshot[]>((resolve, reject) => {
+    chunk: PoolChunkJob,
+  ): Promise<unknown> {
+    return new Promise<unknown>((resolve, reject) => {
       const id = nextRequestId++;
       slot.pending.set(id, {
-        kind: 'BATCH_CALC',
-        resolve: (value) => resolve(value as CalcSnapshot[]),
+        kind: chunk.kind,
+        resolve,
         reject,
         fallback: () => {
           if (disposed) {
             throw new Error('CalcEngine has been disposed');
           }
-          return chunk.builds.map((b) =>
-            calculateBuild(b, chunk.tree, chunk.skills, chunk.items),
-          );
+          return chunk.fallback();
         },
       });
 
       try {
-        const req: CalcWorkerRequest = {
-          id,
-          type: 'BATCH_CALC',
-          builds: chunk.builds,
-        };
-        slot.worker.postMessage(req);
+        slot.worker.postMessage(chunk.makeRequest(id));
       } catch (err) {
         slot.pending.delete(id);
         const message = err instanceof Error ? err.message : String(err);
@@ -550,12 +605,9 @@ export function createBrowserCalcEngine(
     }
   }
 
-  function runBatchChunkFallback(chunk: BatchChunkJob): void {
+  function runPoolChunkFallback(chunk: PoolChunkJob): void {
     try {
-      const snaps = chunk.builds.map((b) =>
-        calculateBuild(b, chunk.tree, chunk.skills, chunk.items),
-      );
-      chunk.resolve(snaps);
+      chunk.resolve(chunk.fallback());
     } catch (err) {
       chunk.reject(err instanceof Error ? err : new Error(String(err)));
     }
@@ -608,7 +660,7 @@ export function createBrowserCalcEngine(
     })();
   }
 
-  function dispatchBatchChunkToSlot(slot: WorkerSlot, chunk: BatchChunkJob): void {
+  function dispatchPoolChunkToSlot(slot: WorkerSlot, chunk: PoolChunkJob): void {
     slot.busy = true;
     void (async () => {
       try {
@@ -629,15 +681,15 @@ export function createBrowserCalcEngine(
           chunk.reject(new Error('CalcEngine has been disposed'));
           return;
         }
-        const snapshots = await postBatchToSlot(slot, chunk);
-        chunk.resolve(snapshots);
+        const result = await postPoolChunkToSlot(slot, chunk);
+        chunk.resolve(result);
       } catch (err) {
         if (disposed) {
           chunk.reject(err instanceof Error ? err : new Error(String(err)));
           return;
         }
         if (slot.failed) {
-          runBatchChunkFallback(chunk);
+          runPoolChunkFallback(chunk);
           return;
         }
         chunk.reject(err instanceof Error ? err : new Error(String(err)));
@@ -668,19 +720,19 @@ export function createBrowserCalcEngine(
       }
     }
 
-    while (queuedBatchChunks.length > 0) {
+    while (queuedPoolChunks.length > 0) {
       const slot = pickIdleHealthySlot();
       if (!slot) {
         if (!hasHealthySlot()) {
-          const remaining = queuedBatchChunks.splice(0);
+          const remaining = queuedPoolChunks.splice(0);
           for (const chunk of remaining) {
-            runBatchChunkFallback(chunk);
+            runPoolChunkFallback(chunk);
           }
         }
         break;
       }
-      const chunk = queuedBatchChunks.shift()!;
-      dispatchBatchChunkToSlot(slot, chunk);
+      const chunk = queuedPoolChunks.shift()!;
+      dispatchPoolChunkToSlot(slot, chunk);
     }
   }
 
@@ -764,12 +816,19 @@ export function createBrowserCalcEngine(
         const slice = builds.slice(i, i + chunkSize);
         chunkPromises.push(
           new Promise<CalcSnapshot[]>((resolve, reject) => {
-            queuedBatchChunks.push({
-              builds: slice,
+            queuedPoolChunks.push({
+              kind: 'BATCH_CALC',
               tree,
               skills,
               items,
-              resolve,
+              makeRequest: (id) => ({
+                id,
+                type: 'BATCH_CALC',
+                builds: slice,
+              }),
+              fallback: () =>
+                slice.map((b) => calculateBuild(b, tree, skills, items)),
+              resolve: (val) => resolve(val as CalcSnapshot[]),
               reject,
             });
           }),
@@ -779,6 +838,83 @@ export function createBrowserCalcEngine(
       drainQueues();
       const results = await Promise.all(chunkPromises);
       return results.flat();
+    },
+
+    async calculateNodeDeltas(
+      build: Build,
+      candidates: NodeDeltaCandidate[],
+      tree: PassiveTreePack,
+      skills: SkillsPack,
+      items?: ItemsPack,
+    ): Promise<NodeDeltaReport> {
+      if (disposed) {
+        throw new Error('CalcEngine has been disposed');
+      }
+
+      const requestedWorkers = Math.max(
+        1,
+        Math.min(poolSize, candidates.length || 1),
+      );
+      const healthyCount = ensureHealthySlotCount(requestedWorkers);
+      if (healthyCount === 0) {
+        return calculateNodeDeltas(build, candidates, tree, skills, items);
+      }
+
+      if (candidates.length === 0) {
+        return new Promise<NodeDeltaReport>((resolve, reject) => {
+          queuedPoolChunks.push({
+            kind: 'NODE_DELTAS',
+            tree,
+            skills,
+            items,
+            makeRequest: (id) => ({
+              id,
+              type: 'NODE_DELTAS',
+              build,
+              candidates: [],
+            }),
+            fallback: () => calculateNodeDeltas(build, [], tree, skills, items),
+            resolve: (val) => resolve(val as NodeDeltaReport),
+            reject,
+          });
+          drainQueues();
+        });
+      }
+
+      const chunkCount = Math.min(healthyCount, candidates.length);
+      const chunkSize = Math.ceil(candidates.length / chunkCount);
+      const chunkPromises: Array<Promise<NodeDeltaReport>> = [];
+
+      for (let i = 0; i < candidates.length; i += chunkSize) {
+        const slice = candidates.slice(i, i + chunkSize);
+        chunkPromises.push(
+          new Promise<NodeDeltaReport>((resolve, reject) => {
+            queuedPoolChunks.push({
+              kind: 'NODE_DELTAS',
+              tree,
+              skills,
+              items,
+              makeRequest: (id) => ({
+                id,
+                type: 'NODE_DELTAS',
+                build,
+                candidates: slice,
+              }),
+              fallback: () =>
+                calculateNodeDeltas(build, slice, tree, skills, items),
+              resolve: (val) => resolve(val as NodeDeltaReport),
+              reject,
+            });
+          }),
+        );
+      }
+
+      drainQueues();
+      const chunkReports = await Promise.all(chunkPromises);
+      return {
+        baseline: chunkReports[0]!.baseline,
+        results: chunkReports.flatMap((r) => r.results),
+      };
     },
 
     dispose(): void {
@@ -800,7 +936,7 @@ export function createBrowserCalcEngine(
       }
       queuedInteractiveJob = null;
 
-      const chunks = queuedBatchChunks.splice(0);
+      const chunks = queuedPoolChunks.splice(0);
       for (const chunk of chunks) {
         chunk.reject(disposeErr);
       }

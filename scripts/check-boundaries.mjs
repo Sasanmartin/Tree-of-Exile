@@ -204,9 +204,17 @@ function checkForbiddenSpecifier(specifier, rule, isTestFile) {
   return null;
 }
 
-function inspectFile(filePath, rule) {
-  const raw = fs.readFileSync(filePath, 'utf8');
-  const code = stripCommentsPreserveLines(raw);
+export {
+  BOUNDARY_RULES,
+  checkForbiddenSpecifier,
+  inspectFile,
+  inspectSource,
+  runBoundaryLint,
+  stripCommentsPreserveLines,
+};
+
+function inspectSource(source, filePath, rule) {
+  const code = stripCommentsPreserveLines(source);
   const isTestFile = TEST_FILE_RE.test(filePath);
   const relPath = path.relative(REPO_ROOT, filePath).replace(/\\/g, '/');
   const violations = [];
@@ -272,30 +280,42 @@ function inspectFile(filePath, rule) {
     }
   }
 
+  violations.sort((a, b) => a.line - b.line);
   return { isTestFile, violations };
 }
 
-function main() {
+function inspectFile(filePath, rule) {
+  const raw = fs.readFileSync(filePath, 'utf8');
+  return inspectSource(raw, filePath, rule);
+}
+
+function runBoundaryLint(rules = BOUNDARY_RULES) {
   let runtimeFiles = 0;
   let testFiles = 0;
-  const allViolations = [];
+  const violations = [];
 
-  for (const rule of BOUNDARY_RULES) {
+  for (const rule of rules) {
     const files = walkSourceFiles(rule.root);
     for (const filePath of files) {
-      const { isTestFile, violations } = inspectFile(filePath, rule);
+      const { isTestFile, violations: fileViolations } = inspectFile(filePath, rule);
       if (isTestFile) {
         testFiles++;
       } else {
         runtimeFiles++;
       }
-      allViolations.push(...violations);
+      violations.push(...fileViolations);
     }
   }
 
-  if (allViolations.length > 0) {
-    console.error(`Boundary lint failed with ${allViolations.length} violation(s):\n`);
-    for (const v of allViolations) {
+  return { runtimeFiles, testFiles, violations };
+}
+
+function main() {
+  const { runtimeFiles, testFiles, violations } = runBoundaryLint();
+
+  if (violations.length > 0) {
+    console.error(`Boundary lint failed with ${violations.length} violation(s):\n`);
+    for (const v of violations) {
       console.error(`  ${v.file}:${v.line}: [${v.rule}] ${v.reason}`);
     }
     console.error('');
@@ -307,4 +327,8 @@ function main() {
   );
 }
 
-main();
+const isMain =
+  Boolean(process.argv[1]) && path.resolve(process.argv[1]) === __filename;
+if (isMain) {
+  main();
+}

@@ -972,6 +972,28 @@ export interface GameData {
   items: ItemsPack | null;
 }
 
+export interface NodeDeltaCandidate {
+  nodeId: number;
+  action: 'add' | 'remove';
+  pathNodeIds?: number[];
+}
+
+export interface NodeDeltaResult {
+  nodeId: number;
+  action: 'add' | 'remove';
+  snapshot: CalcSnapshot;
+  dpsDelta: number;
+  lifeDelta: number;
+  manaDelta: number;
+  esDelta: number;
+  ehpDelta: number;
+}
+
+export interface NodeDeltaReport {
+  baseline: CalcSnapshot;
+  results: NodeDeltaResult[];
+}
+
 export interface CalcSnapshot {
   totalDps: number;
   averageHit: number;

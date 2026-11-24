@@ -1,0 +1,269 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  compute,
+  type CalcSnapshot,
+  type GameData,
+  type ItemsPack,
+  type PassiveTreePack,
+  type SkillsPack,
+} from '@poe2/core';
+import { decodePob2Build } from '@poe2/pob2';
+import { describe, expect, it } from 'vitest';
+
+const __dirname = resolve(fileURLToPath(import.meta.url), '..');
+const REPO_ROOT = resolve(__dirname, '..');
+const UPSTREAM_PIN_PATH = resolve(REPO_ROOT, 'upstream/pob2.json');
+const LADDER_MANIFEST_PATH = resolve(REPO_ROOT, 'oracle/corpus/ladder.json');
+const GOLDEN_DIR = resolve(REPO_ROOT, 'oracle/golden');
+
+interface GoldenCorpusEntry {
+  id: string;
+  name: string;
+  status: string;
+  xmlPath: string | null;
+  code: string | null;
+  expectedTolerance?: number;
+  allowedToFailEarly?: boolean;
+}
+
+interface LadderManifest {
+  pob2Commit: string;
+  treeVersion: string;
+  tolerance: number;
+  metrics: string[];
+  rungs: GoldenCorpusEntry[];
+  communityBuilds: GoldenCorpusEntry[];
+}
+
+export interface MetricMismatch {
+  metric: string;
+  actual: number;
+  expected: number;
+  relDiff: number;
+}
+
+const GOLDEN_METRIC_TO_SNAPSHOT_FIELD: Record<string, keyof CalcSnapshot> = {
+  averageHit: 'averageHit',
+  castRate: 'castRate',
+  castTime: 'castTime',
+  critChance: 'critChance',
+  critEffect: 'critEffect',
+  critMultiplier: 'critMultiplier',
+  hitChance: 'hitChance',
+  manaCost: 'manaCost',
+  numberOfChains: 'numberOfChains',
+  totalDps: 'totalDps',
+  lightningMin: 'lightningMin',
+  lightningMax: 'lightningMax',
+  fireMin: 'fireMin',
+  fireMax: 'fireMax',
+  coldMin: 'coldMin',
+  coldMax: 'coldMax',
+  physicalMin: 'physicalMin',
+  physicalMax: 'physicalMax',
+  chaosMin: 'chaosMin',
+  chaosMax: 'chaosMax',
+  str: 'str',
+  dex: 'dex',
+  int: 'int',
+  life: 'life',
+  mana: 'mana',
+  energyShield: 'energyShield',
+  spirit: 'spirit',
+  fireResist: 'fireResist',
+  coldResist: 'coldResist',
+  lightningResist: 'lightningResist',
+  chaosResist: 'chaosResist',
+  ehp: 'effectiveHealthPool',
+  effectiveHealthPool: 'effectiveHealthPool',
+  armour: 'armour',
+  evasion: 'evasion',
+  blockChance: 'blockChance',
+};
+
+/**
+ * Compares a TypeScript `CalcSnapshot` against a PoB 2 golden JSON snapshot
+ * using relative tolerance (with a `1e-6` floor guard for zero-valued stats).
+ */
+export function compareSnapshotToGolden(
+  actual: CalcSnapshot,
+  golden: Record<string, unknown>,
+  tolerance: number,
+  metrics: string[],
+): { ok: boolean; mismatches: MetricMismatch[] } {
+  const mismatches: MetricMismatch[] = [];
+
+  for (const metric of metrics) {
+    const expectedRaw = golden[metric];
+    if (typeof expectedRaw !== 'number' || !Number.isFinite(expectedRaw)) {
+      continue;
+    }
+
+    const field = GOLDEN_METRIC_TO_SNAPSHOT_FIELD[metric];
+    if (!field) {
+      mismatches.push({
+        metric,
+        actual: Number.NaN,
+        expected: expectedRaw,
+        relDiff: Number.POSITIVE_INFINITY,
+      });
+      continue;
+    }
+
+    const actualRaw = actual[field];
+    if (typeof actualRaw !== 'number' || !Number.isFinite(actualRaw)) {
+      mismatches.push({
+        metric,
+        actual: Number.NaN,
+        expected: expectedRaw,
+        relDiff: Number.POSITIVE_INFINITY,
+      });
+      continue;
+    }
+
+    const absDiff = Math.abs(actualRaw - expectedRaw);
+    if (absDiff <= 1e-6) {
+      continue;
+    }
+
+    const relDiff = absDiff / Math.max(Math.abs(expectedRaw), 1e-6);
+    if (relDiff > tolerance) {
+      mismatches.push({
+        metric,
+        actual: actualRaw,
+        expected: expectedRaw,
+        relDiff,
+      });
+    }
+  }
+
+  return { ok: mismatches.length === 0, mismatches };
+}
+
+function loadPackBundle(treeVersion: string): GameData {
+  const baseDir = resolve(REPO_ROOT, 'apps/desktop/public/packs', treeVersion);
+  const tree = JSON.parse(
+    readFileSync(resolve(baseDir, 'tree.json'), 'utf-8'),
+  ) as PassiveTreePack;
+  const skillsPath = resolve(baseDir, 'skills.json');
+  const itemsPath = resolve(baseDir, 'items.json');
+  return {
+    version: treeVersion,
+    tree,
+    skills: existsSync(skillsPath)
+      ? (JSON.parse(readFileSync(skillsPath, 'utf-8')) as SkillsPack)
+      : null,
+    items: existsSync(itemsPath)
+      ? (JSON.parse(readFileSync(itemsPath, 'utf-8')) as ItemsPack)
+      : null,
+  };
+}
+
+describe('oracle golden corpus parity suite', () => {
+  it('validates oracle/corpus/ladder.json against upstream/pob2.json', () => {
+    const upstreamPin = JSON.parse(readFileSync(UPSTREAM_PIN_PATH, 'utf-8')) as {
+      commit: string;
+      treeVersion: string;
+    };
+    const manifest = JSON.parse(
+      readFileSync(LADDER_MANIFEST_PATH, 'utf-8'),
+    ) as LadderManifest;
+
+    expect(manifest.pob2Commit).toBe(upstreamPin.commit);
+    expect(manifest.treeVersion).toBe(upstreamPin.treeVersion);
+    expect(manifest.tolerance).toBeGreaterThan(0);
+    expect(manifest.metrics.length).toBeGreaterThan(0);
+
+    const allIds = [...manifest.rungs, ...manifest.communityBuilds].map((e) => e.id);
+    expect(new Set(allIds).size).toBe(allIds.length);
+    for (const metric of manifest.metrics) {
+      expect(GOLDEN_METRIC_TO_SNAPSHOT_FIELD[metric]).toBeDefined();
+    }
+  });
+
+  it('compares CalcSnapshot metrics against golden JSON within relative tolerance', () => {
+    const baseActual = {
+      totalDps: 10000,
+      averageHit: 5000,
+      castRate: 2.0,
+      critChance: 12.5,
+      critMultiplier: 200,
+      life: 1200,
+      mana: 1500,
+      energyShield: 800,
+      spirit: 100,
+      fireResist: 75,
+      coldResist: 75,
+      lightningResist: 75,
+      chaosResist: 0,
+      effectiveHealthPool: 18400,
+    } as CalcSnapshot;
+
+    const metrics = ['totalDps', 'life', 'ehp', 'chaosResist'];
+    expect(
+      compareSnapshotToGolden(
+        baseActual,
+        { totalDps: 10005, life: 1200, ehp: 18400, chaosResist: 0 },
+        0.001,
+        metrics,
+      ),
+    ).toEqual({ ok: true, mismatches: [] });
+
+    const failing = compareSnapshotToGolden(
+      baseActual,
+      { totalDps: 9800, life: 1200, ehp: 20000, chaosResist: 0 },
+      0.001,
+      metrics,
+    );
+    expect(failing.ok).toBe(false);
+    expect(failing.mismatches.map((m) => m.metric)).toEqual(['totalDps', 'ehp']);
+  });
+
+  it('asserts numeric parity for all populated golden corpus entries', () => {
+    const manifest = JSON.parse(
+      readFileSync(LADDER_MANIFEST_PATH, 'utf-8'),
+    ) as LadderManifest;
+
+    const entries = [...manifest.rungs, ...manifest.communityBuilds];
+    const activeEntries = entries.filter((entry) => {
+      const goldenPath = resolve(GOLDEN_DIR, `${entry.id}.json`);
+      const hasBuildSource = Boolean(entry.code || entry.xmlPath);
+      return hasBuildSource && existsSync(goldenPath);
+    });
+
+    // Placeholder corpus slots remain dormant until PoB 2 exports & oracle/golden/*.json exist
+    if (activeEntries.length === 0) {
+      expect(entries.length).toBeGreaterThan(0);
+      return;
+    }
+
+    const gameData = loadPackBundle(manifest.treeVersion);
+
+    for (const entry of activeEntries) {
+      const rawInput = entry.code
+        ? entry.code
+        : readFileSync(resolve(REPO_ROOT, entry.xmlPath!), 'utf-8');
+      const golden = JSON.parse(
+        readFileSync(resolve(GOLDEN_DIR, `${entry.id}.json`), 'utf-8'),
+      ) as Record<string, unknown>;
+
+      const build = decodePob2Build(rawInput);
+      const actual = compute(build, gameData);
+      const comparison = compareSnapshotToGolden(
+        actual,
+        golden,
+        entry.expectedTolerance ?? manifest.tolerance,
+        manifest.metrics,
+      );
+
+      if (!entry.allowedToFailEarly) {
+        expect(
+          comparison.mismatches,
+          `Golden parity failed for "${entry.id}"`,
+        ).toEqual([]);
+      }
+    }
+  });
+});
