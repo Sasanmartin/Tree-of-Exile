@@ -15,7 +15,15 @@ export interface SavedBuildSummary {
   updatedAt: string;
 }
 
+export interface GameData {
+  version: string;
+  tree: PassiveTreePack;
+  skills: SkillsPack | null;
+  items: ItemsPack | null;
+}
+
 export interface GameRepository {
+  loadPack?(version: string): Promise<GameData>;
   loadTreePack(treeVersion: string): Promise<PassiveTreePack>;
   loadSkillsPack?(version: string): Promise<SkillsPack>;
   loadItemsPack?(version: string): Promise<ItemsPack>;
@@ -33,6 +41,27 @@ export interface ClipboardAdapter {
   writeText(text: string): Promise<void>;
 }
 
+export class CalcSupersededError extends Error {
+  readonly code = 'CALC_SUPERSEDED';
+
+  constructor(message = 'Calculation superseded by a newer build update') {
+    super(message);
+    this.name = 'CalcSupersededError';
+  }
+}
+
+export function isCalcSupersededError(err: unknown): boolean {
+  if (err instanceof CalcSupersededError) return true;
+  if (typeof err === 'object' && err !== null) {
+    const record = err as { name?: unknown; code?: unknown };
+    return (
+      record.name === 'CalcSupersededError' ||
+      record.code === 'CALC_SUPERSEDED'
+    );
+  }
+  return false;
+}
+
 export interface CalcEngineAdapter {
   calculateBuild(
     build: Build,
@@ -40,6 +69,13 @@ export interface CalcEngineAdapter {
     skills: SkillsPack,
     items?: ItemsPack,
   ): Promise<CalcSnapshot>;
+  calculateBatch?(
+    builds: Build[],
+    tree: PassiveTreePack,
+    skills: SkillsPack,
+    items?: ItemsPack,
+  ): Promise<CalcSnapshot[]>;
+  dispose?(): void;
 }
 
 export interface Platform {

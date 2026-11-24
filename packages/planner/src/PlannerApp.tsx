@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   type CalcSnapshot,
   type ItemsPack,
@@ -8,7 +8,11 @@ import {
   getActiveClass,
 } from '@poe2/core';
 import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
-import type { Platform } from './platform';
+import {
+  type GameData,
+  type Platform,
+  isCalcSupersededError,
+} from './platform';
 import { useBuildStore } from './store/buildStore';
 import { useUiStore } from './store/uiStore';
 import { TopToolbar } from './components/TopToolbar';
@@ -41,26 +45,42 @@ export function PlannerApp({ platform }: PlannerAppProps) {
   const [isCalculating, setIsCalculating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
+  const calcSeqRef = useRef(0);
+  const hasSnapshotRef = useRef(false);
 
   const loadPacks = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      const [loadedTree, loadedSkills, loadedItems] = await Promise.all([
-        platform.repo.loadTreePack('0_5'),
-        platform.repo.loadSkillsPack
-          ? platform.repo.loadSkillsPack('0_5').catch(() => null)
-          : Promise.resolve(null),
-        platform.repo.loadItemsPack
-          ? platform.repo.loadItemsPack('0_5').catch(() => null)
-          : Promise.resolve(null),
-      ]);
+      const data: GameData = await (platform.repo.loadPack?.('0_5') ??
+        (async () => {
+          const [loadedTree, loadedSkills, loadedItems] = await Promise.all([
+            platform.repo.loadTreePack('0_5'),
+            platform.repo.loadSkillsPack
+              ? platform.repo.loadSkillsPack('0_5').catch(() => null)
+              : Promise.resolve(null),
+            platform.repo.loadItemsPack
+              ? platform.repo.loadItemsPack('0_5').catch(() => null)
+              : Promise.resolve(null),
+          ]);
+          return {
+            version: '0_5',
+            tree: loadedTree,
+            skills: loadedSkills,
+            items: loadedItems,
+          };
+        })());
+
+      if (seq !== loadSeqRef.current) return;
+
       // Ensure the initial starter spec's classId is valid in the loaded tree pack
       const state = useBuildStore.getState();
       const activeSpec =
         state.build.specs[state.build.activeSpec] ?? state.build.specs[0];
-      if (activeSpec && !getActiveClass(loadedTree, activeSpec)) {
-        const classes = Object.values(loadedTree.classes).sort(
+      if (activeSpec && !getActiveClass(data.tree, activeSpec)) {
+        const classes = Object.values(data.tree.classes).sort(
           (a, b) => a.integerId - b.integerId,
         );
         const byAsc = activeSpec.ascendancyId
@@ -76,24 +96,27 @@ export function PlannerApp({ platform }: PlannerAppProps) {
         const resolvedClass = byAsc ?? classes[0];
         if (resolvedClass) {
           state.setClassAndAscendancy(
-            loadedTree,
+            data.tree,
             resolvedClass.integerId,
             activeSpec.ascendancyId || resolvedClass.ascendancies[0]?.id || '',
           );
           useBuildStore.temporal.getState().clear();
         }
       }
-      setTree(loadedTree);
-      setSkills(loadedSkills);
-      setItemsPack(loadedItems);
+      setTree(data.tree);
+      setSkills(data.skills);
+      setItemsPack(data.items);
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setError(
         err instanceof Error
           ? err.message
           : 'Failed to load passive tree pack 0_5.',
       );
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [platform.repo]);
 
@@ -105,6 +128,7 @@ export function PlannerApp({ platform }: PlannerAppProps) {
   useEffect(() => {
     if (!tree || !skills) return;
     let cancelled = false;
+    const seq = ++calcSeqRef.current;
     setIsCalculating(true);
 
     const run = async () => {
@@ -117,22 +141,32 @@ export function PlannerApp({ platform }: PlannerAppProps) {
               itemsPack ?? undefined,
             )
           : calculateBuild(build, tree, skills, itemsPack ?? undefined);
-        if (!cancelled) {
+        if (!cancelled && seq === calcSeqRef.current) {
+          hasSnapshotRef.current = true;
           setSnapshot(nextSnapshot);
         }
-      } catch {
+      } catch (err) {
+        if (cancelled || isCalcSupersededError(err)) {
+          return;
+        }
         // Ignore transient calculation errors
       } finally {
-        if (!cancelled) {
+        if (!cancelled && seq === calcSeqRef.current) {
           setIsCalculating(false);
         }
       }
     };
 
-    void run();
+    const delayMs = hasSnapshotRef.current ? 40 : 0;
+    const timer = setTimeout(() => {
+      if (!cancelled) {
+        void run();
+      }
+    }, delayMs);
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [build, tree, skills, itemsPack, platform.calc]);
 

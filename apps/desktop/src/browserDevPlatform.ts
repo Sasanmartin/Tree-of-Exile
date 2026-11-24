@@ -5,7 +5,7 @@ import {
   type PassiveTreePack,
   type SkillsPack,
 } from '@poe2/core';
-import type { Platform, SavedBuildSummary } from '@poe2/planner';
+import type { GameData, Platform, SavedBuildSummary } from '@poe2/planner';
 import { createBrowserCalcEngine } from './calcWorker';
 
 const BUILDS_INDEX_KEY = 'poe2-planner:builds-index';
@@ -17,6 +17,47 @@ const skillsPackCache = new Map<string, SkillsPack>();
 const skillsPackInFlight = new Map<string, Promise<SkillsPack>>();
 const itemsPackCache = new Map<string, ItemsPack>();
 const itemsPackInFlight = new Map<string, Promise<ItemsPack>>();
+const gameDataCache = new Map<string, GameData>();
+const gameDataInFlight = new Map<string, Promise<GameData>>();
+
+function fetchCachedPack<T>(
+  version: string,
+  url: string,
+  label: string,
+  cache: Map<string, T>,
+  inFlight: Map<string, Promise<T>>,
+): Promise<T> {
+  const cached = cache.get(version);
+  if (cached) {
+    return Promise.resolve(cached);
+  }
+
+  const existingPromise = inFlight.get(version);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const request = (async () => {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(
+          `Failed to load ${label} "${version}": ${response.status} ${response.statusText}`,
+        );
+      }
+      // Per §7 of the handoff doc, do NOT run Zod validation on large packs at runtime;
+      // trust the build-time validated pack.
+      const pack = (await response.json()) as T;
+      cache.set(version, pack);
+      return pack;
+    } finally {
+      inFlight.delete(version);
+    }
+  })();
+
+  inFlight.set(version, request);
+  return request;
+}
 
 let memoryClipboardFallback = '';
 
@@ -50,103 +91,70 @@ function writeBuildsIndex(entries: SavedBuildSummary[]): void {
   localStorage.setItem(BUILDS_INDEX_KEY, JSON.stringify(entries));
 }
 
-export const browserDevPlatform: Platform = {
-  repo: {
-    async loadTreePack(treeVersion: string): Promise<PassiveTreePack> {
-      const cached = treePackCache.get(treeVersion);
-      if (cached) {
-        return cached;
+const repo = {
+  loadPack(version: string): Promise<GameData> {
+    const cached = gameDataCache.get(version);
+    if (cached) {
+      return Promise.resolve(cached);
+    }
+
+    const existingPromise = gameDataInFlight.get(version);
+    if (existingPromise) {
+      return existingPromise;
+    }
+
+    const request = (async () => {
+      try {
+        const [tree, skills, items] = await Promise.all([
+          repo.loadTreePack(version),
+          repo.loadSkillsPack(version).catch(() => null),
+          repo.loadItemsPack(version).catch(() => null),
+        ]);
+        const data: GameData = { version, tree, skills, items };
+        gameDataCache.set(version, data);
+        return data;
+      } finally {
+        gameDataInFlight.delete(version);
       }
+    })();
 
-      const existingPromise = treePackInFlight.get(treeVersion);
-      if (existingPromise) {
-        return existingPromise;
-      }
-
-      const request = (async () => {
-        try {
-          const response = await fetch(`/packs/${treeVersion}/tree.json`);
-          if (!response.ok) {
-            throw new Error(
-              `Failed to load passive tree pack "${treeVersion}": ${response.status} ${response.statusText}`,
-            );
-          }
-          // Per §7 of the handoff doc, do NOT run Zod validation on the 2.2 MB pack at runtime;
-          // trust the build-time validated pack.
-          const pack = (await response.json()) as PassiveTreePack;
-          treePackCache.set(treeVersion, pack);
-          return pack;
-        } finally {
-          treePackInFlight.delete(treeVersion);
-        }
-      })();
-
-      treePackInFlight.set(treeVersion, request);
-      return request;
-    },
-
-    async loadSkillsPack(version: string): Promise<SkillsPack> {
-      const cached = skillsPackCache.get(version);
-      if (cached) {
-        return cached;
-      }
-
-      const existingPromise = skillsPackInFlight.get(version);
-      if (existingPromise) {
-        return existingPromise;
-      }
-
-      const request = (async () => {
-        try {
-          const response = await fetch(`/packs/${version}/skills.json`);
-          if (!response.ok) {
-            throw new Error(
-              `Failed to load skills pack "${version}": ${response.status} ${response.statusText}`,
-            );
-          }
-          const pack = (await response.json()) as SkillsPack;
-          skillsPackCache.set(version, pack);
-          return pack;
-        } finally {
-          skillsPackInFlight.delete(version);
-        }
-      })();
-
-      skillsPackInFlight.set(version, request);
-      return request;
-    },
-
-    async loadItemsPack(version: string): Promise<ItemsPack> {
-      const cached = itemsPackCache.get(version);
-      if (cached) {
-        return cached;
-      }
-
-      const existingPromise = itemsPackInFlight.get(version);
-      if (existingPromise) {
-        return existingPromise;
-      }
-
-      const request = (async () => {
-        try {
-          const response = await fetch(`/packs/${version}/items.json`);
-          if (!response.ok) {
-            throw new Error(
-              `Failed to load items pack "${version}": ${response.status} ${response.statusText}`,
-            );
-          }
-          const pack = (await response.json()) as ItemsPack;
-          itemsPackCache.set(version, pack);
-          return pack;
-        } finally {
-          itemsPackInFlight.delete(version);
-        }
-      })();
-
-      itemsPackInFlight.set(version, request);
-      return request;
-    },
+    gameDataInFlight.set(version, request);
+    return request;
   },
+
+  loadTreePack(treeVersion: string): Promise<PassiveTreePack> {
+    return fetchCachedPack(
+      treeVersion,
+      `/packs/${treeVersion}/tree.json`,
+      'passive tree pack',
+      treePackCache,
+      treePackInFlight,
+    );
+  },
+
+  loadSkillsPack(version: string): Promise<SkillsPack> {
+    return fetchCachedPack(
+      version,
+      `/packs/${version}/skills.json`,
+      'skills pack',
+      skillsPackCache,
+      skillsPackInFlight,
+    );
+  },
+
+  loadItemsPack(version: string): Promise<ItemsPack> {
+    return fetchCachedPack(
+      version,
+      `/packs/${version}/items.json`,
+      'items pack',
+      itemsPackCache,
+      itemsPackInFlight,
+    );
+  },
+};
+
+export const browserDevPlatform = {
+  repo,
 
   builds: {
     async list(): Promise<SavedBuildSummary[]> {
@@ -243,4 +251,4 @@ export const browserDevPlatform: Platform = {
   openExternal(url: string): void {
     window.open(url, '_blank', 'noopener,noreferrer');
   },
-};
+} satisfies Platform;
