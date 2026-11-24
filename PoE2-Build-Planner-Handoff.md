@@ -1,7 +1,7 @@
 # Project handoff — PoE 2 build planner (desktop first, web later)
 
-**Last updated:** 2026-10-19  
-**Status:** design finalized — all architectural and MVP decisions confirmed (only future web hosting is deferred). Repository is empty; ready for Phase 1a.
+**Last updated:** 2026-11-24  
+**Status:** Phases 1a–3 complete (npm workspaces monorepo, committed `0_5` tree/skills/items packs, `PassiveSpec` port, Canvas 2D planner UI, PoB 2 codec, `ModDB`/`ModParser`/`Item`/`CalcDefence`/`CalcOffence` engine, pack-caching worker pool, `scripts/check-boundaries.mjs` CI linter, and Dockerized LuaJIT oracle scaffold); **Phase 4 is next** (full PoB 2 export + round-trip corpus, `ConfigPanel` + unsupported-mod warning UI, hovered-node deltas, Power Report, share links). Native Windows `src-tauri/` packaging is deferred while the Vite `browserDevPlatform` loop is active.
 
 > **TL;DR:** A Windows desktop build planner for Path of Exile 2, built with Tauri 2 and a React + Vite frontend (`packages/planner` with Zustand, Radix UI, Tailwind CSS v4, Lucide icons). The calculation engine **and** the passive-tree rules are a **structure-faithful, idiomatic TypeScript port of PathOfBuilding-PoE2** (MIT), pinned to one upstream commit, running in Web Workers. The `Build` format is native JSON that mirrors PoB's data model almost 1:1 (item pool of raw PoB item text, ID-referenced item sets and jewel sockets, multiple specs/sets), so PoB 2 import/export is a near-direct mapping. Phase 1 renders the tree as vectors from PoB's `tree.json`; game art conversion comes later. A Dockerized headless PoB 2 generates the golden parity corpus. Day-to-day development in WSL2 runs via Vite in the Windows browser; GitHub Actions builds the Windows `.exe`. Public repo, MIT license, self-paced.
 
@@ -77,15 +77,15 @@ Statuses: **Confirmed** (locked in), **Superseded** (no longer valid), **Deferre
 
 | Topic | Decision | Status |
 |---|---|---|
-| Platform | Windows desktop app, NSIS installer | Confirmed |
+| Platform | Windows desktop app (Tauri 2 NSIS installer or `winapp` MSIX; `src-tauri/` currently deferred) | Confirmed |
 | Repo & license | Public GitHub repo, MIT, `NOTICE` for PoB | Confirmed |
 | Pace | Self-paced, no course deadlines | Confirmed |
-| Dev workflow (WSL2) | Vite + `browserDevPlatform` in Windows browser; Linux CI for tests; Windows CI (manual/tag) for installers; optional native Windows clone | Confirmed |
-| Desktop shell | Tauri 2 (standard plugins only), Electron fallback | Confirmed |
+| Dev workflow (WSL2) | Vite + `browserDevPlatform` in Windows browser; Linux CI (`ci.yml`) for lint/typecheck/tests; manual `oracle.yml` for LuaJIT oracle & dumps; Windows CI for installers (Phase 4) | Confirmed |
+| Desktop shell | Tauri 2 (NSIS) or `winapp` MSIX packaging (`src-tauri/` deferred until Phase 4); Electron fallback | Confirmed |
 | Desktop UI | React + Vite + TypeScript | Confirmed |
 | UI state & primitives | Zustand (+ Undo/Redo) + Radix UI + Tailwind CSS v4 + Lucide | Confirmed |
-| Future website | Next.js (client-only planner route + SSR share pages) | Confirmed |
-| Monorepo | `core`, `pob2`, `planner` + `apps/desktop` (Internal TS Package pattern) | Confirmed |
+| Future website | Static Vite SPA hosting (zero SSR runtime) vs. Next.js (`apps/web` + SSR share pages) | Deferred (Phase 5) |
+| Monorepo | npm workspaces (`packages/core`, `packages/pob2`, `packages/planner` + `apps/desktop`), Internal TS Package pattern, enforced by `scripts/check-boundaries.mjs` | Confirmed |
 | **Engine strategy** | **Faithful module-by-module TS port of PoB 2** (ModDB/ModStore, ModParser, CalcSetup/Perform/ActiveSkill/Offence/Defence) | Confirmed |
 | Upstream tracking | Single pinned PoB 2 commit in `upstream/pob2.json`; port diffs between pins | Confirmed |
 | Porting style | Structure-faithful but idiomatic TS: same module/function names, order of operations and rounding; typed objects, 0-based arrays, `Map`s; each function links to Lua file + line at the pin | Confirmed |
@@ -108,51 +108,54 @@ Statuses: **Confirmed** (locked in), **Superseded** (no longer valid), **Deferre
 | Golden corpus | "Difficulty ladder" of small builds authored in PoB 2 on Windows, one mechanic per rung; plus 3–5 real Arc/Stormweaver codes as end-to-end checks allowed to fail early | Confirmed |
 | First vertical slice | Sorceress (Stormweaver): **Arc first**, then Spark, Orb of Storms, Archmage | Confirmed |
 | Fallback checkpoint | At the end of the Arc ladder: if not fully passing within 0.1% after ~2× estimated effort, or each rung needs large unplanned ports → re-evaluate WASM-Lua engine, keeping UI, tree port and codec | Confirmed |
-| Compute | ≤ 4 workers, each loads its own pack; latest-wins discarding; lazy hovered-node deltas; base `ModDB` snapshot for Power Report | Confirmed |
+| Compute | ≤ 4 workers (`min(4, max(1, hardwareConcurrency - 1))`); per-worker pack caching via `INIT`; lightweight `CALC` payloads; latest-wins superseding + `calculateBatch`; lazy hovered-node deltas; base `ModDB` snapshot for Power Report | Confirmed |
 | Share links | Raw codes in MVP; `pobb.in`/poe.ninja via Tauri HTTP plugin later | Confirmed |
 | PWA / SSR for planner / backend | Not used in the desktop phase | Confirmed |
-| Web hosting | Vercel vs. Cloudflare | Deferred (Phase 5) |
+| Web hosting | Static Vite SPA (Cloudflare Pages / Vercel / GitHub Pages) vs. Next.js SSR | Deferred (Phase 5) |
 
 ## 5. Target architecture
 
 ### Monorepo layout
 
 ```
-apps/desktop        Tauri 2 + Vite + React shell (browserDevPlatform & tauriPlatform)
-apps/web            Next.js shell + SSR share pages (Phase 5)
+apps/desktop        Vite + React shell (`browserDevPlatform`); `src-tauri/` deferred until Phase 4
+apps/web            Future web shell (Phase 5 — static Vite SPA vs. Next.js + SSR share pages)
 packages/core       pure TS: schemas, GameData types, ported PassiveSpec rules, ModDB/ModStore,
-                    ported ModParser + Calc modules, ported Item parser
+                    ported ModParser + Calc modules (CalcSetup/CalcActiveSkill/CalcPerform/CalcOffence/CalcDefence), ported Item parser
 packages/pob2       PoB 2 code codec (base64url + zlib + XML) ↔ native Build, unknown-bag preservation
 packages/planner    <PlannerApp />, Zustand stores, Radix primitives, Tailwind v4 tokens, Canvas tree
-scripts/            tsx normalizers (tree.json → pack; raw Lua dumps → pack), Zod validation
-scripts/lua/        LuaJIT dump scripts for PoB's Data/ tables and ModParser lookup tables
-oracle/             Dockerfile + headless PoB 2 runner + corpus build codes + committed golden JSON
+scripts/            tsx normalizers (`extract-tree.ts`, `extract-data.ts`, `extract-items.ts`),
+                    Zod validation, and `check-boundaries.mjs` (`npm run lint`)
+scripts/lua/        LuaJIT dump script (`dump-data.lua`) for PoB's Data/ and ModParser lookup tables
+oracle/             Dockerfile + headless PoB 2 runner (`run.lua`) + corpus manifest (`corpus/ladder.json`) + golden JSON (`golden/`)
 upstream/pob2.json  pinned PoB 2 commit / date / tree version
 NOTICE              MIT attribution for PathOfBuilding Community
 ```
 
-Internal TS Package pattern: each package's `"exports"` points at `./src/index.ts`; Vite and Vitest compile TS directly.
+Internal TS Package pattern: each package's `"exports"` points at `./src/index.ts`; Vite and Vitest compile TS directly under npm workspaces (`"workspaces": ["packages/*", "apps/*"]`).
 
 ### One planner, multiple shells
 
 - **WSL2 dev:** `<PlannerApp platform={browserDevPlatform} />` in the Windows browser (HMR, DevTools; packs via `fetch`, builds in `localStorage`/`IndexedDB`).
-- **Desktop:** `<PlannerApp platform={tauriPlatform} />` in WebView2; packs bundled; builds written atomically under `%APPDATA%`.
-- **Web (Phase 5):** `<PlannerApp platform={webPlatform} />` under `/app` via `next/dynamic` with `ssr: false`; `/build/[id]` share pages as Server Components.
+- **Desktop (Phase 4):** `<PlannerApp platform={tauriPlatform} />` in WebView2 (Tauri 2 NSIS or `winapp` MSIX); packs bundled; builds written atomically under `%APPDATA%`.
+- **Web (Phase 5):** Either a static Vite SPA build of `apps/desktop` or `<PlannerApp platform={webPlatform} />` inside Next.js (`next/dynamic` with `ssr: false` + `/build/[id]` SSR share pages).
 
 ```ts
 interface Platform {
   repo: GameRepository
-  builds: BuildStore
-  clipboard: Clipboard
-  files: FileDialogs
-  calcPool: CalcWorkerPool
+  builds: BuildStoreAdapter
+  clipboard: ClipboardAdapter
+  calc?: CalcEngineAdapter
   getAssetUrl(relativePath: string): string
   openExternal(url: string): void
-  fetchShareLink?(url: string): Promise<string> // later; desktop via Tauri HTTP plugin
+  fetchShareLink?(url: string): Promise<string> // Phase 4+; desktop via Tauri HTTP plugin
 }
 ```
 
-`packages/planner` never imports `@tauri-apps/*` or `next/*`, and never calls `new Worker(...)`.
+Architectural boundaries are enforced in CI by `scripts/check-boundaries.mjs` (`npm run lint`):
+- `packages/planner/src/**` forbids `@tauri-apps/*`, `next/*`, `node:*` (outside Vitest tests), and `new Worker(`.
+- `packages/core/src/**` forbids `react`, `react-dom`, `@poe2/planner`, `@poe2/pob2` (outside integration tests), `@tauri-apps/*`, and `next/*`.
+- `packages/pob2/src/**` forbids `react`, `react-dom`, `@poe2/planner`, `@tauri-apps/*`, and `next/*`.
 
 ### State management & UI
 
@@ -164,15 +167,18 @@ interface Platform {
 
 ```ts
 // packages/core — pure, synchronous, no I/O
-export function compute(build: Build, data: GameData): CalcResult
+export function compute(build: Build, data: GameData): CalcSnapshot
 
 // implemented per platform
 export interface GameRepository {
-  loadPack(treeVersion: string): Promise<GameData>
+  loadPack(version: string): Promise<GameData>
+  loadTreePack(treeVersion: string): Promise<PassiveTreePack>
+  loadSkillsPack?(version: string): Promise<SkillsPack>
+  loadItemsPack?(version: string): Promise<ItemsPack>
 }
 ```
 
-JSON packs (not SQLite) because `compute()` needs synchronous in-memory lookups inside workers, the data is small enough (measure after first extraction), and one pack format + one loader serves every shell.
+`GameRepository.loadPack(version)` unifies loading the `0_5` `tree.json`, `skills.json`, and `items.json` packs into a single `GameData` object (while keeping the granular loaders for backwards compatibility). JSON packs (not SQLite) are used because `compute()` needs synchronous in-memory lookups inside workers, the combined pack size (~3.5 MB) is compact, and one pack format + one loader serves every shell.
 
 ### Engine: faithful port of PoB 2
 
@@ -197,10 +203,10 @@ JSON packs (not SQLite) because `compute()` needs synchronous in-memory lookups 
 
 ### Workers
 
-- Always run a full `compute()` per edit (debounced). No partial per-domain caching.
-- Workers don't share memory: each worker fetches and parses the pack itself; pool size `min(4, hardwareConcurrency - 1)`.
-- A synchronous `compute()` can't be interrupted: stale results are discarded by job ID; workers are not terminated.
-- Hovered-node deltas are computed lazily (as PoB does). Only the "Power Report" scans all nodes, using a base `ModDB` snapshot split across the pool.
+- Always run a full `compute()` per edit. No partial per-domain caching.
+- **Pack-caching Web Worker pool:** Pool size `min(4, max(1, (navigator?.hardwareConcurrency || 2) - 1))`. Each worker caches `tree`, `skills`, and `items` once via an `INIT` message keyed by `packKey` / `packVersion` (with concurrent-`INIT` coalescing), so the ~3.5 MB JSON packs are never re-serialized on every `postMessage`.
+- **Lightweight `CALC` messages & latest-wins superseding:** `CALC` messages send only `{ id, type: 'CALC', build }` (a few KB). Interactive edits use latest-wins superseding (stale in-flight UI jobs are cleanly rejected/discarded), while `calculateBatch` distributes bulk jobs across the pool. Worker `onerror` cleans up pending promises without leaking hung calls.
+- Hovered-node deltas are computed lazily (as PoB does) in Phase 4. Only the "Power Report" scans all nodes, reusing a `CalcSetup`/`CalcEnv` base snapshot across the worker pool.
 
 ## 6. PoE 2 domain model & passive tree
 
@@ -327,57 +333,60 @@ Plus 3–5 real community Arc/Stormweaver codes as end-to-end checks, allowed to
 
 ## 8. Desktop & WSL2 workflow
 
-- Repo on the WSL ext4 filesystem. `pnpm --filter desktop dev:web` → `http://localhost:5173` in the Windows browser.
+- Repo on the WSL ext4 filesystem using npm workspaces. `npm run dev:web` (`npm --workspace=@poe2/desktop run dev`) → `http://localhost:5173` in the Windows browser.
 - **CI:**
-  - `ci.yml` (`ubuntu-latest`, every push): typecheck, lint, Vitest incl. golden corpus.
-  - `release-desktop.yml` (`windows-latest`, `workflow_dispatch` + tags): Tauri NSIS installer.
-  - `oracle.yml` (manual): rebuild the Docker image, regenerate golden JSON and Lua dumps at the pin.
+  - `ci.yml` (`ubuntu-latest`, every push/PR to `main`): `npm ci`, `npm run lint` (`scripts/check-boundaries.mjs`), `npm run typecheck`, and `npm test` (Vitest incl. parity tests).
+  - `oracle.yml` (`ubuntu-latest`, `workflow_dispatch`): builds `oracle/Dockerfile` (pinned at `bb52d6b`), runs `oracle/run.lua` against `oracle/corpus/ladder.json` and `scripts/lua/dump-data.lua`, and uploads `oracle/golden/` + raw dumps as workflow artifacts.
+  - `release-desktop.yml` (`windows-latest`, `workflow_dispatch` + tags, Phase 4): Windows installer build.
   - Public repo ⇒ free Actions minutes, including Windows runners.
-- **Optional native loop:** a separate clone on the Windows filesystem for occasional `tauri dev`. Never run Windows tooling against `\\wsl$` paths.
-- **Rust:** ~50 lines wiring `fs`, `dialog`, `clipboard-manager`, `window-state`, `single-instance` (`http` later).
+- **Windows packaging options (deferred from Phase 1b to Phase 4):**
+  - **Tauri 2 NSIS installer (`apps/desktop/src-tauri/`):** currently deferred; ~50 lines of Rust wiring `fs`, `dialog`, `clipboard-manager`, `window-state`, `single-instance` (`http` later) for a compact WebView2 `.exe` installer.
+  - **`winapp` MSIX packaging:** alternative/complementary native Windows MSIX packaging & signing workflow via the Windows App CLI (`.agents/skills/winapp-*` skills are already staged in the repo).
+- **Optional native loop:** a separate clone on the Windows filesystem for occasional `tauri dev` or `winapp` testing. Never run Windows tooling against `\\wsl$` paths.
 - **`%APPDATA%\<app>`:** `builds/<uuid>.json` (atomic write + rolling backup) and `builds/index.json`. Packs are bundled app resources.
 
 ## 9. Future web specifics & Vite ↔ Next.js sharing rules
 
-1. Load `PlannerApp` via `next/dynamic(() => import('@poe2/planner'), { ssr: false })` inside a thin client component.
+1. Load `PlannerApp` via `next/dynamic(() => import('@poe2/planner'), { ssr: false })` inside a thin client component (if using Next.js), or mount `<PlannerApp platform={webPlatform} />` directly in a static Vite SPA.
 2. Never `import` assets in `packages/planner`; use `platform.getAssetUrl(path)`.
-3. Never call `new Worker()` in `packages/planner`; use `platform.calcPool`.
+3. Never call `new Worker()` in `packages/planner`; use `platform.calc` (enforced by `npm run lint`).
 4. Tailwind v4: `@source "../../packages/planner/src";` in the shared CSS entry.
-5. `transpilePackages: ['@poe2/planner', '@poe2/core', '@poe2/pob2']` in `next.config.ts`.
-6. No `next/*` or `process.env` in shared packages; inject via `Platform`.
+5. `transpilePackages: ['@poe2/planner', '@poe2/core', '@poe2/pob2']` in `next.config.ts` (if using Next.js).
+6. No `next/*`, `@tauri-apps/*`, or `node:*` in shared runtime packages; inject via `Platform` (enforced by `scripts/check-boundaries.mjs`).
+7. **Phase 5 hosting trade-off:** Static Vite SPA hosting (Cloudflare Pages / Vercel / GitHub Pages) requires zero SSR server runtime and deploys the exact same `apps/desktop` bundle if build sharing uses URL fragments/pastes; Next.js SSR (`apps/web`) is only needed if server-rendered `/build/[id]` OpenGraph/share pages are wanted.
 
 ## 10. Roadmap (self-paced, part-time estimates)
 
-1. **Phase 1a — Monorepo, tree pack, PassiveSpec port (≈2–3 weeks).**
-   - pnpm monorepo, Vitest, `ci.yml`, `NOTICE`, MIT `LICENSE`, `upstream/pob2.json`.
-   - `extract-tree.ts` → committed `packs/0_5/tree.json`.
+1. **Phase 1a — Monorepo, tree pack, PassiveSpec port (Complete).**
+   - npm workspaces monorepo, Vitest, `ci.yml`, `NOTICE`, MIT `LICENSE`, `upstream/pob2.json`.
+   - `scripts/extract-tree.ts` → committed `apps/desktop/public/packs/0_5/tree.json`.
    - `Build` schema (§6) + migration scaffold.
-   - Port PassiveSpec rules + point accounting, test-driven.
-2. **Phase 1b — Vector tree UI, PoB tree import, persistence (≈2–3 weeks).**
+   - Ported `PassiveSpec` rules + point accounting, test-driven (`passiveSpec.test.ts`, `realTreeIntegration.test.ts`).
+2. **Phase 1b — Vector tree UI, PoB tree import, browser persistence (Complete; native `src-tauri/` deferred).**
    - Canvas 2D vector renderer, pan/zoom, hit-testing, layer colors, path and refund previews, attribute popover, search, undo/redo.
    - `packages/pob2` decoder for build basics, specs and raw item pool; tree-version warning/convert.
-   - `browserDevPlatform`, `tauriPlatform`, `release-desktop.yml`, first installer.
-   - Optional: art pipeline (DDS → WebP) whenever convenient.
-3. **Phase 2 — Oracle, ModDB/ModParser/Calc port, Arc (≈5–8 weeks).**
-   - Oracle Docker image + ladder corpus + golden JSON; `Data/` and ModParser-table dumps; Lua-pattern converter.
-   - Port ModDB/ModStore, needed ModParser parts, CalcSetup → CalcPerform → CalcActiveSkill → CalcOffence for Arc.
-   - Skills UI, breakdown tooltips, `<Skills>` import, worker pool; benchmark and set performance budgets.
-   - **Fallback checkpoint** at the end of the Arc ladder.
-   - Then Spark, Orb of Storms, Archmage.
-4. **Phase 3 — Items, defences, weapon sets (≈5–7 weeks).**
-   - Port `Item.lua`; item editor; runes/soul cores; `<Items>`/`<Config>` import.
-   - Port weapon local damage, accuracy, and core CalcDefence; Spirit.
-   - Weapon-set swapping in calculation.
-5. **Phase 4 — Export & Power Reports (≈2–3 weeks).**
-   - Full export + round-trip corpus; lazy hovered-node deltas; Power Report; share-link import.
+   - `browserDevPlatform` (`localStorage` + `fetch`). (`tauriPlatform` / `src-tauri/` / `release-desktop.yml` and optional DDS → WebP art pipeline deferred.)
+3. **Phase 2 — ModDB/ModParser/CalcOffence port, Arc vertical slice (Complete).**
+   - Ported `ModDB`/`ModStore`, `ModParser`, `CalcOffence` pipeline, and 6-rung Arc difficulty ladder tests; `scripts/extract-data.ts` → committed `0_5/skills.json`.
+   - Skills UI (`SkillsPanel`) and `StatsBreakdownBar` (13+ breakdown modal tabs + unparsed mod badge).
+4. **Phase 3 — Items, defences, weapon sets, calc split & worker pool (Complete).**
+   - Ported `Item.lua` (`packages/core/src/calc/item.ts`), runes/soul cores, `CalcDefence.ts`, Spirit/Archmage, Weapon Set 1/2 swapping, `scripts/extract-items.ts` → committed `0_5/items.json`, and `ItemsPanel`.
+   - Refactored calc pipeline into PoB 2's 1:1 module split (`CalcSetup` → `CalcActiveSkill` → `CalcPerform` → `CalcOffence`), unified `GameRepository.loadPack`, pack-caching Web Worker pool, `scripts/check-boundaries.mjs` (`npm run lint`), and Dockerized LuaJIT oracle + `scripts/lua/dump-data.lua` scaffold (`oracle.yml`).
+5. **Phase 4 — Export, ConfigPanel, & Power Reports (Next).**
+   - Full PoB 2 export + round-trip corpus tests (`decode → export → re-decode → deep-equal`).
+   - `ConfigPanel` UI (boss presets, charges, shock/infusion/arcane surge toggles) + dedicated unsupported-mod warning UI surfacing unparsed lines prominently across items/skills/tree.
+   - Lazy hovered-node deltas + Power Report (using `CalcSetup` base `CalcEnv` snapshot + `calculateBatch` across the worker pool).
+   - Share-link import (`platform.fetchShareLink()`).
+   - Native Windows packaging (`apps/desktop/src-tauri/` Tauri 2 NSIS installer or `winapp` MSIX + `release-desktop.yml`).
 6. **Phase 5 — Expansion & web.**
-   - Broaden data and ported coverage; `apps/web` + SSR share pages; choose hosting.
+   - Populate `oracle/corpus/ladder.json` Windows PoB 2 exports, generate `oracle/golden/*.json`, broaden `Data/` dumps (`scripts/lua/dump-data.lua`) and ported coverage.
+   - Web deployment: evaluate static Vite SPA hosting (simplest, zero SSR runtime) vs. `apps/web` Next.js shell + SSR `/build/[id]` share pages.
 
-## 11. Phase 1a kickoff steps
+## 11. Phase 1a kickoff steps (Historical reference — completed)
 
 1. **Repo bootstrap:** `git init`; MIT `LICENSE`; `NOTICE` (PoB copyright + license text); `upstream/pob2.json` with commit `bb52d6b…`, date `2026-10-01`, tree `0_5`.
 2. **Reference clone:** clone PoB 2 at the pinned commit into a sibling directory (`/home/sasanmartin/projects/PathOfBuilding-PoE2`), never vendored.
-3. **Workspace skeleton:** `package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `packages/core`, `packages/pob2`, `packages/planner`, `apps/desktop`, `ci.yml`.
+3. **Workspace skeleton:** `package.json` (`"workspaces": ["packages/*", "apps/*"]`), `tsconfig.base.json`, `packages/core`, `packages/pob2`, `packages/planner`, `apps/desktop`, `.github/workflows/ci.yml`.
 4. **Tree pack:** `scripts/extract-tree.ts` → `apps/desktop/public/packs/0_5/tree.json` (graph nodes, coordinates, rule flags), Zod-validated, committed.
 5. **Schema:** `packages/core/src/schema/build.ts` and `tree.ts` per §6.
 6. **PassiveSpec port (TDD):** `packages/core/src/tree/passiveSpec.ts` + typed wrapper. Must-have tests:
@@ -435,8 +444,8 @@ Risks:
 - [x] Golden corpus: hand-authored difficulty ladder + 3–5 real codes.
 - [x] First slice: Stormweaver, Arc first.
 - [x] Fallback checkpoint at the end of the Arc ladder.
-- [x] WSL2 workflow, CI layout, Tauri, React/Zustand/Radix/Tailwind, packs bundled, share links later, signing deferred.
-- [ ] Future web hosting (Phase 5): Vercel vs. Cloudflare.
+- [x] WSL2 workflow (`npm` workspaces), CI layout (`npm run lint` + typecheck + test + `oracle.yml`), React/Zustand/Radix/Tailwind, packs bundled, share links & native Windows packaging (`src-tauri/` NSIS vs `winapp` MSIX) deferred to Phase 4.
+- [ ] Future web hosting (Phase 5): static Vite SPA hosting vs. Next.js SSR (Vercel / Cloudflare).
 
 ---
 

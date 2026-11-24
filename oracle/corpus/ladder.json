@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "pob2Commit": "bb52d6b368307457eb9c54bb13f1829993d390b1",
+  "treeVersion": "0_5",
+  "slice": "Sorceress / Stormweaver — Arc first, then Spark / Orb of Storms / Archmage",
+  "tolerance": 0.001,
+  "metrics": [
+    "averageHit",
+    "castRate",
+    "critChance",
+    "critMultiplier",
+    "totalDps",
+    "life",
+    "mana",
+    "energyShield",
+    "spirit",
+    "fireResist",
+    "coldResist",
+    "lightningResist",
+    "chaosResist",
+    "ehp"
+  ],
+  "rungs": [
+    {
+      "id": "rung-01-naked-arc-lv1",
+      "rung": 1,
+      "name": "Level 1 Sorceress — Naked Arc Level 1",
+      "mechanic": "Base class attributes, base life/mana pools, Arc Lv1 base lightning damage and cast time",
+      "status": "pending-pob2-export",
+      "xmlPath": null,
+      "code": null,
+      "expectedTolerance": 0.001,
+      "notes": "Baseline parity check matching CalcOffence.test.ts Rung 1."
+    },
+    {
+      "id": "rung-02-arc-lv20-q20",
+      "rung": 2,
+      "name": "Level 90 Sorceress — Arc Level 20 + 20% Quality",
+      "mechanic": "Skill gem level scaling, mana cost scaling, and qualityStats (+2 chains)",
+      "status": "pending-pob2-export",
+      "xmlPath": null,
+      "code": null,
+      "expectedTolerance": 0.001,
+      "notes": "Matches CalcOffence.test.ts Rung 2."
+    },
+    {
+      "id": "rung-03-arc-supports",
+      "rung": 3,
+      "name": "Level 90 Sorceress — Arc + Controlled Destruction + Considered Casting + Lightning Mastery",
+      "mechanic": "Support gem type matching, CannotCrit flag, MORE/LESS multipliers, +1 Lightning GemLevel",
+      "status": "pending-pob2-export",
+      "xmlPath": null,
+      "code": null,
+      "expectedTolerance": 0.001,
+      "notes": "Matches CalcOffence.test.ts Rung 3."
+    },
+    {
+      "id": "rung-04-passives",
+      "rung": 4,
+      "name": "Level 50 Sorceress — 30 Connected Passive Nodes",
+      "mechanic": "Tree node modifier parsing, travel attributes, %INC spell/lightning damage, ES nodes",
+      "status": "pending-pob2-export",
+      "xmlPath": null,
+      "code": null,
+      "expectedTolerance": 0.001,
+      "notes": "Matches CalcOffence.test.ts Rung 4."
+    },
+    {
+      "id": "rung-05-stormweaver-config",
+      "rung": 5,
+      "name": "Level 75 Stormweaver — Ascendancy + Config Toggles",
+      "mechanic": "Stormweaver ascendancy nodes, Constant Gale (Arcane Surge), ArcLightningInfused, Shocked enemy",
+      "status": "pending-pob2-export",
+      "xmlPath": null,
+      "code": null,
+      "expectedTolerance": 0.001,
+      "notes": "Matches CalcOffence.test.ts Rung 5."
+    },
+    {
+      "id": "rung-06-items-defences",
+      "rung": 6,
+      "name": "Level 85 Stormweaver — 80 Passives + Wand & Focus + Defences",
+      "mechanic": "Item parser, local/global mods, runes/soul cores, Armour/Evasion/ES/Resistances/EHP, Weapon Sets",
+      "status": "pending-pob2-export",
+      "xmlPath": null,
+      "code": null,
+      "expectedTolerance": 0.001,
+      "notes": "Matches CalcOffence.test.ts Rung 6 + CalcDefence integration."
+    },
+    {
+      "id": "rung-07-spark-orb-archmage",
+      "rung": 7,
+      "name": "Level 90 Stormweaver — Spark / Orb of Storms / Archmage",
+      "mechanic": "Spark hits-per-cast config, Orb of Storms hit rate, Archmage Spirit reservation + mana-scaled added lightning",
+      "status": "pending-pob2-export",
+      "xmlPath": null,
+      "code": null,
+      "expectedTolerance": 0.001,
+      "notes": "Covers remaining vertical-slice Stormweaver skills and Spirit reservation."
+    }
+  ],
+  "communityBuilds": [
+    {
+      "id": "community-01-arc-stormweaver",
+      "kind": "community",
+      "name": "Community Arc Stormweaver (Slot 1)",
+      "status": "placeholder",
+      "allowedToFailEarly": true,
+      "xmlPath": null,
+      "code": null,
+      "notes": "Paste real PoB 2 share code or XML path from Windows PoB 2."
+    },
+    {
+      "id": "community-02-archmage-spark",
+      "kind": "community",
+      "name": "Community Archmage Spark Stormweaver (Slot 2)",
+      "status": "placeholder",
+      "allowedToFailEarly": true,
+      "xmlPath": null,
+      "code": null,
+      "notes": "Paste real PoB 2 share code or XML path from Windows PoB 2."
+    },
+    {
+      "id": "community-03-crit-arc-wand-focus",
+      "kind": "community",
+      "name": "Community Crit Arc Wand/Focus Stormweaver (Slot 3)",
+      "status": "placeholder",
+      "allowedToFailEarly": true,
+      "xmlPath": null,
+      "code": null,
+      "notes": "Paste real PoB 2 share code or XML path from Windows PoB 2."
+    },
+    {
+      "id": "community-04-weapon-set-swap",
+      "kind": "community",
+      "name": "Community Weapon-Set Swap Stormweaver (Slot 4)",
+      "status": "placeholder",
+      "allowedToFailEarly": true,
+      "xmlPath": null,
+      "code": null,
+      "notes": "Paste real PoB 2 share code or XML path from Windows PoB 2."
+    }
+  ]
+}

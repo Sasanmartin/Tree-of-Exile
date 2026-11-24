@@ -1,0 +1,57 @@
+name: PoB 2 Oracle & Data Dumps
+
+on:
+  workflow_dispatch:
+    inputs:
+      pob2_commit:
+        description: "Pinned PathOfBuilding-PoE2 commit SHA"
+        required: true
+        default: "bb52d6b368307457eb9c54bb13f1829993d390b1"
+        type: string
+
+jobs:
+  oracle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build PoB 2 LuaJIT oracle image
+        run: |
+          docker build \
+            --build-arg POB2_COMMIT="${{ inputs.pob2_commit }}" \
+            -f oracle/Dockerfile \
+            -t poe2-oracle \
+            .
+
+      - name: Run headless PoB 2 parity oracle
+        run: |
+          mkdir -p oracle/golden
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            poe2-oracle \
+            --corpus /workspace/oracle/corpus/ladder.json \
+            --out-dir /workspace/oracle/golden
+
+      - name: Dump raw PoB 2 Data/* and ModParser tables
+        run: |
+          mkdir -p oracle/dumps
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            --entrypoint luajit \
+            poe2-oracle \
+            dump-data.lua --out /workspace/oracle/dumps
+
+      - name: Upload golden snapshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: oracle-golden
+          path: oracle/golden/
+          if-no-files-found: warn
+
+      - name: Upload raw PoB 2 data dumps
+        uses: actions/upload-artifact@v4
+        with:
+          name: pob2-raw-dumps
+          path: oracle/dumps/
+          if-no-files-found: warn

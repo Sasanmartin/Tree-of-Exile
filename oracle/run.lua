@@ -2,13 +2,17 @@
 -- Ported from src/HeadlessWrapper.lua @ bb52d6b368307457eb9c54bb13f1829993d390b1
 --
 -- Usage:
---   luajit run.lua /path/to/build.xml
---   BUILD_XML=/path/to/build.xml luajit run.lua
+--   Single build (prints JSON to stdout, or writes --out <file.json>):
+--     luajit run.lua /path/to/build.xml
+--     luajit run.lua /path/to/build-code.txt --out golden.json
+--     BUILD_XML=/path/to/build.xml luajit run.lua
 --
--- Loads a Path of Building 2 XML build, executes the full calculation pass,
--- and prints a single JSON object matching CalcSnapshot metrics to stdout.
+--   Corpus manifest mode (default when invoked with `--corpus` or no arguments):
+--     luajit run.lua --corpus /workspace/oracle/corpus/ladder.json --out-dir /workspace/oracle/golden
 
 package.path = "./?.lua;./?/init.lua;../runtime/lua/?.lua;../runtime/lua/?/init.lua;" .. package.path
+
+local POB2_COMMIT = "bb52d6b368307457eb9c54bb13f1829993d390b1"
 
 -- Provide minimal UTF-8 and curl stubs if native C modules are not installed in the container
 if not pcall(require, "lua-utf8") then
@@ -35,44 +39,100 @@ if not pcall(require, "lcurl.safe") then
 	end
 end
 
-local xmlPath = arg and arg[1] or os.getenv("BUILD_XML")
-if not xmlPath or xmlPath == "" then
-	io.stderr:write("Usage: luajit run.lua <build.xml>\n")
-	os.exit(1)
+local okJson, cjson = pcall(require, "cjson")
+local okZlib, zlib = pcall(require, "zlib")
+
+local function fileExists(path)
+	local f = io.open(path, "r")
+	if f then
+		f:close()
+		return true
+	end
+	return false
 end
 
-local xmlContent
-if xmlPath == "-" then
-	xmlContent = io.read("*a")
-else
-	local f, err = io.open(xmlPath, "r")
+local function readFile(path)
+	local f, err = io.open(path, "r")
 	if not f then
-		io.stderr:write("Failed to open build XML '" .. tostring(xmlPath) .. "': " .. tostring(err) .. "\n")
-		os.exit(1)
+		return nil, err
 	end
-	xmlContent = f:read("*a")
+	local content = f:read("*a")
 	f:close()
+	return content
 end
 
--- Silence HeadlessWrapper startup logs on stdout so stdout remains pure JSON
-local realPrint = print
-_G.print = function(...)
-	local parts = {}
-	for i = 1, select("#", ...) do
-		parts[i] = tostring(select(i, ...))
+local function writeFile(path, content)
+	local f, err = io.open(path, "w")
+	if not f then
+		return false, err
 	end
-	io.stderr:write(table.concat(parts, "\t") .. "\n")
+	f:write(content)
+	f:close()
+	return true
 end
 
-dofile("HeadlessWrapper.lua")
+local function ensureDir(dir)
+	if dir and dir ~= "" then
+		os.execute(string.format('mkdir -p "%s"', dir:gsub('"', '\\"')))
+	end
+end
 
-loadBuildFromXML(xmlContent, "OracleBuild")
-runCallback("OnFrame")
+local function decodeBase64Url(input)
+	local clean = input:gsub("%s+", ""):gsub("-", "+"):gsub("_", "/")
+	local rem = #clean % 4
+	if rem == 2 then
+		clean = clean .. "=="
+	elseif rem == 3 then
+		clean = clean .. "="
+	end
 
-local env = build and build.calcsTab and build.calcsTab.mainEnv
-local output = env and env.player and env.player.output or {}
-local mainSkill = env and env.player and env.player.mainSkill or {}
-local activeEffect = mainSkill.activeEffect and mainSkill.activeEffect.grantedEffect or {}
+	local b64chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	local lookup = {}
+	for i = 1, #b64chars do
+		lookup[b64chars:sub(i, i)] = i - 1
+	end
+
+	local out = {}
+	for i = 1, #clean, 4 do
+		local c1 = lookup[clean:sub(i, i)]
+		local c2 = lookup[clean:sub(i + 1, i + 1)]
+		local c3 = lookup[clean:sub(i + 2, i + 2)]
+		local c4 = lookup[clean:sub(i + 3, i + 3)]
+		if not c1 or not c2 then
+			break
+		end
+		local n = c1 * 262144 + c2 * 4096 + (c3 or 0) * 64 + (c4 or 0)
+		local b1 = math.floor(n / 65536) % 256
+		local b2 = math.floor(n / 256) % 256
+		local b3 = n % 256
+		out[#out + 1] = string.char(b1)
+		if c3 then
+			out[#out + 1] = string.char(b2)
+		end
+		if c4 then
+			out[#out + 1] = string.char(b3)
+		end
+	end
+	return table.concat(out)
+end
+
+local function decodePobCodeToXml(code)
+	local compressed = decodeBase64Url(code)
+	if type(Inflate) == "function" then
+		local xml = Inflate(compressed)
+		if xml and #xml > 0 then
+			return xml
+		end
+	end
+	if okZlib and zlib and zlib.inflate then
+		local stream = zlib.inflate()
+		local xml = stream(compressed)
+		if xml and #xml > 0 then
+			return xml
+		end
+	end
+	error("Unable to inflate PoB 2 share code (neither PoB Inflate nor lua-zlib succeeded)")
+end
 
 local function num(val, fallback)
 	if type(val) == "number" and val == val and val ~= math.huge and val ~= -math.huge then
@@ -91,45 +151,11 @@ local function escapeJsonString(str)
 	return '"' .. s .. '"'
 end
 
-local snapshot = {
-	pob2Commit = "bb52d6b368307457eb9c54bb13f1829993d390b1",
-	totalDps = num(output.TotalDPS or output.CombinedDPS, 0),
-	averageHit = num(output.AverageHit, 0),
-	averageDamage = num(output.AverageDamage or output.AverageHit, 0),
-	castRate = num(output.Speed, 0),
-	castTime = num(output.Time, 0),
-	critChance = num(output.CritChance, 0),
-	critEffect = num(output.CritEffect, 1),
-	critMultiplier = num(output.CritMultiplier, 1),
-	hitChance = num(output.HitChance, 100),
-	manaCost = num(output.ManaCost, 0),
-	numberOfChains = num(output.ChainMax or output.BeamChainCountMax, 0),
-	lightningMin = num(output.LightningMin, 0),
-	lightningMax = num(output.LightningMax, 0),
-	fireMin = num(output.FireMin, 0),
-	fireMax = num(output.FireMax, 0),
-	coldMin = num(output.ColdMin, 0),
-	coldMax = num(output.ColdMax, 0),
-	physicalMin = num(output.PhysicalMin, 0),
-	physicalMax = num(output.PhysicalMax, 0),
-	chaosMin = num(output.ChaosMin, 0),
-	chaosMax = num(output.ChaosMax, 0),
-	str = num(output.Str, 0),
-	dex = num(output.Dex, 0),
-	int = num(output.Int, 0),
-	life = num(output.Life, 0),
-	mana = num(output.Mana, 0),
-	energyShield = num(output.EnergyShield, 0),
-	spirit = num(output.Spirit, 0),
-	activeSkillName = tostring(activeEffect.name or "Arc"),
-	activeSkillId = tostring(activeEffect.id or "ArcPlayer"),
-}
-
-local orderedKeys = {
+local ORDERED_KEYS = {
 	"pob2Commit",
-	"totalDps",
+	"rungId",
+	"name",
 	"averageHit",
-	"averageDamage",
 	"castRate",
 	"castTime",
 	"critChance",
@@ -138,6 +164,7 @@ local orderedKeys = {
 	"hitChance",
 	"manaCost",
 	"numberOfChains",
+	"totalDps",
 	"lightningMin",
 	"lightningMax",
 	"fireMin",
@@ -155,22 +182,261 @@ local orderedKeys = {
 	"mana",
 	"energyShield",
 	"spirit",
+	"fireResist",
+	"coldResist",
+	"lightningResist",
+	"chaosResist",
+	"ehp",
+	"armour",
+	"evasion",
+	"blockChance",
 	"activeSkillName",
 	"activeSkillId",
 }
 
-local jsonLines = { "{" }
-for i, k in ipairs(orderedKeys) do
-	local v = snapshot[k]
-	local serializedVal
-	if type(v) == "string" then
-		serializedVal = escapeJsonString(v)
-	else
-		serializedVal = tostring(v)
+local function serializeSnapshot(snapshot)
+	local jsonLines = { "{" }
+	local presentKeys = {}
+	for _, k in ipairs(ORDERED_KEYS) do
+		if snapshot[k] ~= nil then
+			presentKeys[#presentKeys + 1] = k
+		end
 	end
-	local comma = (i < #orderedKeys) and "," or ""
-	table.insert(jsonLines, string.format('  "%s": %s%s', k, serializedVal, comma))
+	for i, k in ipairs(presentKeys) do
+		local v = snapshot[k]
+		local serializedVal = (type(v) == "string") and escapeJsonString(v) or tostring(v)
+		local comma = (i < #presentKeys) and "," or ""
+		table.insert(jsonLines, string.format('  "%s": %s%s', k, serializedVal, comma))
+	end
+	table.insert(jsonLines, "}")
+	return table.concat(jsonLines, "\n") .. "\n"
 end
-table.insert(jsonLines, "}")
 
-realPrint(table.concat(jsonLines, "\n"))
+-- Silence HeadlessWrapper startup logs on stdout so stdout remains pure JSON
+local realPrint = print
+_G.print = function(...)
+	local parts = {}
+	for i = 1, select("#", ...) do
+		parts[i] = tostring(select(i, ...))
+	end
+	io.stderr:write(table.concat(parts, "\t") .. "\n")
+end
+
+dofile("HeadlessWrapper.lua")
+
+local function evaluateBuildXml(xmlContent, meta)
+	loadBuildFromXML(xmlContent, (meta and meta.id) or "OracleBuild")
+	runCallback("OnFrame")
+
+	local env = build and build.calcsTab and build.calcsTab.mainEnv
+	local output = env and env.player and env.player.output or {}
+	local mainSkill = env and env.player and env.player.mainSkill or {}
+	local activeEffect = mainSkill.activeEffect and mainSkill.activeEffect.grantedEffect or {}
+
+	return {
+		pob2Commit = POB2_COMMIT,
+		rungId = meta and meta.id or nil,
+		name = meta and meta.name or nil,
+		averageHit = num(output.AverageHit, 0),
+		castRate = num(output.Speed, 0),
+		castTime = num(output.Time, 0),
+		critChance = num(output.CritChance, 0),
+		critEffect = num(output.CritEffect, 1),
+		critMultiplier = num(output.CritMultiplier, 1),
+		hitChance = num(output.HitChance, 100),
+		manaCost = num(output.ManaCost, 0),
+		numberOfChains = num(output.ChainMax or output.BeamChainCountMax, 0),
+		totalDps = num(output.TotalDPS or output.CombinedDPS, 0),
+		lightningMin = num(output.LightningMin, 0),
+		lightningMax = num(output.LightningMax, 0),
+		fireMin = num(output.FireMin, 0),
+		fireMax = num(output.FireMax, 0),
+		coldMin = num(output.ColdMin, 0),
+		coldMax = num(output.ColdMax, 0),
+		physicalMin = num(output.PhysicalMin, 0),
+		physicalMax = num(output.PhysicalMax, 0),
+		chaosMin = num(output.ChaosMin, 0),
+		chaosMax = num(output.ChaosMax, 0),
+		str = num(output.Str, 0),
+		dex = num(output.Dex, 0),
+		int = num(output.Int, 0),
+		life = num(output.Life, 0),
+		mana = num(output.Mana, 0),
+		energyShield = num(output.EnergyShield, 0),
+		spirit = num(output.Spirit, 0),
+		fireResist = num(output.FireResist, 0),
+		coldResist = num(output.ColdResist, 0),
+		lightningResist = num(output.LightningResist, 0),
+		chaosResist = num(output.ChaosResist, 0),
+		ehp = num(output.TotalEHP or output.EHP, 0),
+		armour = num(output.Armour, 0),
+		evasion = num(output.Evasion, 0),
+		blockChance = num(output.BlockChance, 0),
+		activeSkillName = tostring(activeEffect.name or "Unknown"),
+		activeSkillId = tostring(activeEffect.id or "Unknown"),
+	}
+end
+
+local function parseArgs()
+	local opts = {
+		corpus = nil,
+		outDir = nil,
+		outFile = nil,
+		inputPath = os.getenv("BUILD_XML"),
+		corpusMode = false,
+	}
+
+	local i = 1
+	while arg and i <= #arg do
+		local a = arg[i]
+		if a == "--corpus" then
+			opts.corpusMode = true
+			if arg[i + 1] and not arg[i + 1]:match("^%-%-") then
+				opts.corpus = arg[i + 1]
+				i = i + 1
+			end
+		elseif a == "--out-dir" then
+			opts.outDir = arg[i + 1]
+			i = i + 1
+		elseif a == "--out" then
+			opts.outFile = arg[i + 1]
+			i = i + 1
+		elseif not opts.inputPath or opts.inputPath == "" then
+			opts.inputPath = a
+		end
+		i = i + 1
+	end
+
+	if not opts.inputPath and not opts.corpusMode then
+		opts.corpusMode = true
+	end
+
+	return opts
+end
+
+local function defaultCorpusPath()
+	local candidates = {
+		os.getenv("CORPUS_MANIFEST"),
+		"/workspace/oracle/corpus/ladder.json",
+		"../oracle/corpus/ladder.json",
+	}
+	for _, p in ipairs(candidates) do
+		if p and p ~= "" and fileExists(p) then
+			return p
+		end
+	end
+	return "../oracle/corpus/ladder.json"
+end
+
+local function defaultGoldenDir(corpusPath)
+	if corpusPath:match("^/workspace/") then
+		return "/workspace/oracle/golden"
+	end
+	return "../oracle/golden"
+end
+
+local function runCorpusMode(opts)
+	if not okJson or not cjson then
+		io.stderr:write("Error: lua-cjson is required for --corpus mode.\n")
+		os.exit(1)
+	end
+
+	local manifestPath = opts.corpus or defaultCorpusPath()
+	local raw, err = readFile(manifestPath)
+	if not raw then
+		io.stderr:write("Failed to open corpus manifest '" .. tostring(manifestPath) .. "': " .. tostring(err) .. "\n")
+		os.exit(1)
+	end
+
+	local manifest = cjson.decode(raw)
+	local outDir = opts.outDir or defaultGoldenDir(manifestPath)
+	ensureDir(outDir)
+
+	local manifestDir = manifestPath:match("^(.*)/[^/]+$") or "."
+	local entries = {}
+	if type(manifest.rungs) == "table" then
+		for _, item in ipairs(manifest.rungs) do
+			entries[#entries + 1] = item
+		end
+	end
+	if type(manifest.communityBuilds) == "table" then
+		for _, item in ipairs(manifest.communityBuilds) do
+			entries[#entries + 1] = item
+		end
+	end
+
+	local generated = 0
+	local skipped = 0
+
+	for _, entry in ipairs(entries) do
+		local id = tostring(entry.id or ("entry-" .. tostring(generated + skipped + 1)))
+		local xmlContent = nil
+
+		if type(entry.xml) == "string" and entry.xml ~= "" then
+			xmlContent = entry.xml
+		elseif type(entry.xmlPath) == "string" and entry.xmlPath ~= "" then
+			local resolved = entry.xmlPath:match("^/") and entry.xmlPath or (manifestDir .. "/" .. entry.xmlPath)
+			local content, readErr = readFile(resolved)
+			if not content then
+				io.stderr:write(string.format("[oracle] Failed to read %s (%s): %s\n", id, resolved, tostring(readErr)))
+				os.exit(1)
+			end
+			xmlContent = content
+		elseif type(entry.code) == "string" and entry.code ~= "" then
+			xmlContent = decodePobCodeToXml(entry.code)
+		end
+
+		if not xmlContent then
+			skipped = skipped + 1
+			io.stderr:write(string.format("[oracle] Skipping '%s' (status=%s; awaiting PoB 2 export)\n", id, tostring(entry.status or "placeholder")))
+		else
+			local snap = evaluateBuildXml(xmlContent, { id = id, name = entry.name })
+			local outPath = outDir .. "/" .. id .. ".json"
+			local okWrite, writeErr = writeFile(outPath, serializeSnapshot(snap))
+			if not okWrite then
+				io.stderr:write(string.format("[oracle] Failed writing %s: %s\n", outPath, tostring(writeErr)))
+				os.exit(1)
+			end
+			generated = generated + 1
+			io.stderr:write(string.format("[oracle] Wrote %s (DPS=%.2f, Life=%.0f, Mana=%.0f, ES=%.0f)\n", outPath, snap.totalDps, snap.life, snap.mana, snap.energyShield))
+		end
+	end
+
+	realPrint(string.format('{"corpus":"%s","outDir":"%s","generated":%d,"skipped":%d}', manifestPath, outDir, generated, skipped))
+end
+
+local function runSingleMode(opts)
+	local content
+	if opts.inputPath == "-" then
+		content = io.read("*a")
+	else
+		local readErr
+		content, readErr = readFile(opts.inputPath)
+		if not content then
+			io.stderr:write("Failed to open build input '" .. tostring(opts.inputPath) .. "': " .. tostring(readErr) .. "\n")
+			os.exit(1)
+		end
+	end
+
+	local trimmed = content:match("^%s*(.-)%s*$")
+	local xmlContent = trimmed:match("^<") and content or decodePobCodeToXml(trimmed)
+	local snapshot = evaluateBuildXml(xmlContent, nil)
+	local jsonOut = serializeSnapshot(snapshot)
+
+	if opts.outFile and opts.outFile ~= "" then
+		local okWrite, writeErr = writeFile(opts.outFile, jsonOut)
+		if not okWrite then
+			io.stderr:write("Failed to write output '" .. opts.outFile .. "': " .. tostring(writeErr) .. "\n")
+			os.exit(1)
+		end
+	else
+		realPrint(jsonOut)
+	end
+end
+
+local opts = parseArgs()
+if opts.corpusMode then
+	runCorpusMode(opts)
+else
+	runSingleMode(opts)
+end
