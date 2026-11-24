@@ -968,7 +968,7 @@ export interface ParsedItem {
 export interface GameData {
   version: string;
   tree: PassiveTreePack;
-  skills: SkillsPack;
+  skills: SkillsPack | null;
   items: ItemsPack | null;
 }
 

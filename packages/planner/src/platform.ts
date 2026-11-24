@@ -1,10 +1,13 @@
 import type {
   Build,
   CalcSnapshot,
+  GameData,
   ItemsPack,
   PassiveTreePack,
   SkillsPack,
 } from '@poe2/core';
+
+export type { GameData };
 
 export interface SavedBuildSummary {
   id: string;
@@ -13,13 +16,6 @@ export interface SavedBuildSummary {
   ascendancyId: string;
   level: number;
   updatedAt: string;
-}
-
-export interface GameData {
-  version: string;
-  tree: PassiveTreePack;
-  skills: SkillsPack | null;
-  items: ItemsPack | null;
 }
 
 export interface GameRepository {

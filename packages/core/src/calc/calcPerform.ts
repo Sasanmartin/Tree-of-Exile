@@ -260,5 +260,8 @@ export function calculateBuild(
  * Unified calculation entry point accepting a `GameData` pack bundle.
  */
 export function compute(build: Build, data: GameData): CalcSnapshot {
+  if (!data.skills) {
+    throw new Error('Cannot run compute(): GameData.skills is null');
+  }
   return calculateBuild(build, data.tree, data.skills, data.items ?? undefined);
 }
