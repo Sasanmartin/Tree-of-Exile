@@ -5,5 +5,8 @@ export * from './calc/types';
 export * from './calc/modStore';
 export * from './calc/modParser';
 export * from './calc/item';
+export * from './calc/calcSetup';
+export * from './calc/calcActiveSkill';
+export * from './calc/calcPerform';
 export * from './calc/calcDefence';
 export * from './calc/calcOffence';

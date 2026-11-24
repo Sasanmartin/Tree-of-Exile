@@ -1,5 +1,7 @@
 // Ported from src/Data/Global.lua#L1-L638, src/Modules/Common.lua#L368-L418, and src/Modules/ModTools.lua#L1-L160 @ bb52d6b
 
+import type { PassiveTreePack } from '../schema/tree';
+
 export const ModFlag = {
   // Damage modes
   Attack: 0x0000000000000001,
@@ -961,6 +963,13 @@ export interface ParsedItem {
   armourData?: ArmourData;
   modList: Mod[];
   unsupportedLines: string[];
+}
+
+export interface GameData {
+  version: string;
+  tree: PassiveTreePack;
+  skills: SkillsPack;
+  items: ItemsPack | null;
 }
 
 export interface CalcSnapshot {

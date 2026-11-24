@@ -1,0 +1,633 @@
+// Ported from src/Modules/CalcSetup.lua#L956-L1150 @ bb52d6b
+
+import type { AttributeChoice, Build, SkillGroup, TreeSpec } from '../schema/build';
+import type { PassiveTreePack } from '../schema/tree';
+import type { AscendancyDef, ClassDef } from '../schema/tree';
+import {
+  getActiveClass,
+  getDefaultAttributeForClass,
+  getNodeAttributeChoice,
+  resolveSwitchableNode,
+} from '../tree/passiveSpec';
+import type {
+  ItemsPack,
+  Mod,
+  ParsedItem,
+  SkillsPack,
+  UnsupportedModLine,
+} from './types';
+import { ModDB, type ModActor } from './modStore';
+import { parseModLines } from './modParser';
+import { parseItem } from './item';
+
+const ITEM_METADATA_PREFIXES = [
+  'rarity:',
+  'unique id:',
+  'item level:',
+  'quality:',
+  'levelreq:',
+  'sockets:',
+  'implicits:',
+  'radius:',
+  'limited to:',
+  'variant:',
+  'selected variant:',
+  'has alt variant',
+  'league:',
+  'source:',
+  'crafted:',
+  'prefix:',
+  'suffix:',
+  'catalyst:',
+  'catalystquality:',
+  'talisman tier:',
+  'cluster jewel',
+  'requires ',
+  'charm slots:',
+  'weapon range:',
+  'physical damage:',
+  'elemental damage:',
+  'chaos damage:',
+  'critical hit chance:',
+  'critical strike chance:',
+  'attacks per second:',
+  'reload time:',
+  'block chance:',
+  'armour:',
+  'evasion:',
+  'evasion rating:',
+  'energy shield:',
+  'spirit:',
+];
+
+const ITEM_FOOTER_LINES = new Set([
+  'corrupted',
+  'unidentified',
+  'mirrored',
+  'split',
+  'synthesised',
+  'fractured item',
+  'searing exarch item',
+  'eater of worlds item',
+]);
+
+// Ported from src/Classes/Item.lua#L180-L360 @ bb52d6b
+export function extractItemModLines(raw: string): {
+  itemName: string;
+  statLines: string[];
+  baseEnergyShield: number;
+} {
+  const rawLines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0 && !/^-+$/.test(l));
+
+  let itemName = 'Equipped Item';
+  let baseEnergyShield = 0;
+
+  for (const line of rawLines) {
+    const esMatch = /^Energy Shield:\s*(\d+)/i.exec(line);
+    if (esMatch) {
+      baseEnergyShield = Number(esMatch[1]) || 0;
+    }
+  }
+
+  const hasRarity = rawLines.length > 0 && /^Rarity:/i.test(rawLines[0]!);
+  if (hasRarity && rawLines.length > 1) {
+    const candidateName = rawLines[1]!.replace(/^(\{[^}]*\})+/g, '').trim();
+    if (
+      candidateName &&
+      !ITEM_METADATA_PREFIXES.some((p) => candidateName.toLowerCase().startsWith(p))
+    ) {
+      itemName = candidateName;
+    }
+  }
+
+  const implicitsIndex = rawLines.findIndex((l) => /^Implicits:\s*\d+/i.test(l));
+  const candidateModLines =
+    implicitsIndex >= 0 ? rawLines.slice(implicitsIndex + 1) : rawLines;
+
+  const statLines: string[] = [];
+  let nonStatHeaderLinesSkipped = 0;
+
+  for (let i = 0; i < candidateModLines.length; i++) {
+    const rawLine = candidateModLines[i]!;
+    if (implicitsIndex < 0 && i === 0 && hasRarity) {
+      continue;
+    }
+    const cleaned = rawLine.replace(/^(\{[^}]*\})+/g, '').trim();
+    if (!cleaned) continue;
+
+    const lower = cleaned.toLowerCase();
+    if (ITEM_FOOTER_LINES.has(lower)) continue;
+    if (ITEM_METADATA_PREFIXES.some((prefix) => lower.startsWith(prefix))) {
+      continue;
+    }
+
+    // If there was no "Implicits:" divider after "Rarity:", up to 2 non-numeric lines right after Rarity are item name / base type
+    if (
+      implicitsIndex < 0 &&
+      hasRarity &&
+      nonStatHeaderLinesSkipped < 2 &&
+      !/\d/.test(cleaned) &&
+      !lower.includes('cannot ') &&
+      !lower.includes('never ') &&
+      !lower.includes('always ') &&
+      !lower.includes('lucky')
+    ) {
+      nonStatHeaderLinesSkipped++;
+      continue;
+    }
+
+    statLines.push(cleaned);
+  }
+
+  return { itemName, statLines, baseEnergyShield };
+}
+
+export interface CalcEnv {
+  build: Build;
+  tree: PassiveTreePack;
+  skills: SkillsPack;
+  itemsPack?: ItemsPack;
+  player: ModActor;
+  enemy: ModActor;
+  modDB: ModDB;
+  enemyDB: ModDB;
+  playerOutput: Record<string, number>;
+  enemyOutput: Record<string, number>;
+  charLevel: number;
+  enemyLevel: number;
+  activeSpec?: TreeSpec;
+  activeClass?: ClassDef | AscendancyDef;
+  defaultAttr: AttributeChoice;
+  activeWeaponSet: 1 | 2;
+  baseStr: number;
+  baseDex: number;
+  baseInt: number;
+  equippedBySlot: Record<string, ParsedItem>;
+  activeSkillGroups: SkillGroup[];
+  config: Record<string, number | boolean | string>;
+  unsupportedMods: UnsupportedModLine[];
+}
+
+export interface InitEnvOptions {
+  /** Skip applying passive tree nodes (useful when evaluating custom node sets in Phase 4). */
+  skipPassives?: boolean;
+  /** Additional passive node IDs to apply on top of the active spec (e.g. hovered node delta). */
+  extraNodes?: number[];
+  /** Passive node IDs to exclude from the active spec (e.g. removal delta). */
+  excludeNodes?: Set<number> | number[];
+  /** Pre-parsed equipped items keyed by normalized slot name (avoids re-parsing items in Power Report). */
+  preParsedEquippedBySlot?: Record<string, ParsedItem>;
+}
+
+/**
+ * Shallow-clones a `ModDB` onto a new `ModActor` so candidate passive-node deltas
+ * (Phase 4 hovered-node preview & Power Report) can mutate `mods`/`conditions`/`multipliers`
+ * without affecting the base environment.
+ */
+export function cloneModDB(source: ModDB, actor: ModActor): ModDB {
+  const copy = new ModDB(undefined, actor);
+  for (const [key, list] of Object.entries(source.mods)) {
+    copy.mods[key] = [...list] as Mod[];
+  }
+  copy.conditions = { ...source.conditions };
+  copy.multipliers = { ...source.multipliers };
+  copy.highPrecisionMods = source.highPrecisionMods;
+  return copy;
+}
+
+/**
+ * Clones a prepared `CalcEnv` while reusing immutable pack references and parsed items.
+ */
+export function cloneCalcEnv(env: CalcEnv): CalcEnv {
+  const playerOutput: Record<string, number> = { ...env.playerOutput };
+  const enemyOutput: Record<string, number> = { ...env.enemyOutput };
+  const player: ModActor = {
+    output: playerOutput,
+    ...(env.player.weaponData1 ? { weaponData1: env.player.weaponData1 } : {}),
+    ...(env.player.weaponData2 ? { weaponData2: env.player.weaponData2 } : {}),
+  };
+  const enemy: ModActor = { output: enemyOutput };
+  player.enemy = enemy;
+  player.player = player;
+  enemy.player = player;
+  enemy.enemy = enemy;
+
+  const modDB = cloneModDB(env.modDB, player);
+  const enemyDB = cloneModDB(env.enemyDB, enemy);
+  player.modDB = modDB;
+  enemy.modDB = enemyDB;
+
+  return {
+    ...env,
+    player,
+    enemy,
+    modDB,
+    enemyDB,
+    playerOutput,
+    enemyOutput,
+    unsupportedMods: [...env.unsupportedMods],
+  };
+}
+
+/**
+ * Applies a single passive tree node (including attribute choice overrides,
+ * switchable ascendancy options, and any jewel socketed in that node) to `env.modDB`.
+ */
+export function applyPassiveNodeToEnv(
+  env: CalcEnv,
+  nodeId: number,
+  spec?: TreeSpec,
+): void {
+  const { tree, build, itemsPack, modDB, unsupportedMods, defaultAttr } = env;
+  const rawNode = tree.nodes[String(nodeId)];
+  if (!rawNode || rawNode.isOnlyImage || rawNode.type === 'OnlyImage') {
+    return;
+  }
+  if (
+    (rawNode.type === 'ClassStart' ||
+      rawNode.type === 'AscendClassStart' ||
+      rawNode.isAscendancyStart) &&
+    (!rawNode.stats || rawNode.stats.length === 0)
+  ) {
+    return;
+  }
+
+  const normalizedSpec: TreeSpec | undefined = spec
+    ? {
+        ...spec,
+        attributeOverrides: spec.attributeOverrides ?? {
+          str: [],
+          dex: [],
+          int: [],
+        },
+      }
+    : undefined;
+  const node =
+    (normalizedSpec ? resolveSwitchableNode(tree, normalizedSpec, rawNode) : undefined) ??
+    rawNode;
+  const source = `Tree: ${node.name || node.id}`;
+
+  if (node.isAttribute) {
+    const choice =
+      (normalizedSpec ? getNodeAttributeChoice(normalizedSpec, nodeId) : null) ??
+      defaultAttr;
+    const attrStat =
+      choice === 'str' ? 'Str' : choice === 'dex' ? 'Dex' : 'Int';
+    modDB.newMod(attrStat, 'BASE', 5, source);
+  } else if (node.stats && node.stats.length > 0) {
+    const parsed = parseModLines(node.stats, source);
+    modDB.addList(parsed.mods);
+    if (parsed.unsupported.length > 0) {
+      unsupportedMods.push(...parsed.unsupported);
+    }
+  }
+
+  // Apply jewel socketed in this allocated passive node, if any
+  const socketedItemId = spec?.sockets?.[String(nodeId)];
+  if (socketedItemId !== undefined) {
+    const storedJewel = build.items?.[String(socketedItemId)];
+    if (storedJewel?.raw) {
+      const jewelSlot = `Jewel ${nodeId}`;
+      const parsedJewel = parseItem(storedJewel.raw, itemsPack, jewelSlot);
+      const jewelSource = `Tree: Jewel (${parsedJewel.name})`;
+      modDB.addList(parsedJewel.modList);
+      if (parsedJewel.spiritValue > 0) {
+        modDB.newMod('Spirit', 'BASE', parsedJewel.spiritValue, jewelSource);
+      }
+      if (parsedJewel.unsupportedLines.length > 0) {
+        for (const uLine of parsedJewel.unsupportedLines) {
+          unsupportedMods.push({ line: uLine, source: jewelSource });
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Prepares a base `CalcEnv` with actor/enemy `ModDB`s, class & level base stats,
+ * config flags, passive tree + ascendancy + attribute overrides + jewel sockets,
+ * and equipped items (with Weapon Set 1/2 slot swapping and rune/soul-core mods).
+ *
+ * Designed for reuse in Phase 4 hovered-node deltas & Power Report via `cloneCalcEnv`
+ * + `applyPassiveNodeToEnv` or `InitEnvOptions`.
+ *
+ * // Ported from src/Modules/CalcSetup.lua#L956-L1150 @ bb52d6b
+ */
+export function prepareBaseEnv(
+  build: Build,
+  tree: PassiveTreePack,
+  skills: SkillsPack,
+  itemsPack?: ItemsPack,
+  options?: InitEnvOptions,
+): CalcEnv {
+  const unsupportedMods: UnsupportedModLine[] = [];
+
+  const playerOutput: Record<string, number> = {};
+  const enemyOutput: Record<string, number> = {};
+  const player: ModActor = { output: playerOutput };
+  const enemy: ModActor = { output: enemyOutput };
+  player.enemy = enemy;
+  player.player = player;
+  enemy.player = player;
+  enemy.enemy = enemy;
+
+  const modDB = new ModDB(undefined, player);
+  const enemyDB = new ModDB(undefined, enemy);
+  player.modDB = modDB;
+  enemy.modDB = enemyDB;
+
+  if (skills.highPrecisionMods) {
+    modDB.highPrecisionMods = skills.highPrecisionMods;
+    enemyDB.highPrecisionMods = skills.highPrecisionMods;
+  }
+
+  const specIndex = Math.min(
+    Math.max(0, build.activeSpec ?? 0),
+    Math.max(0, build.specs.length - 1),
+  );
+  const activeSpec: TreeSpec | undefined = build.specs[specIndex] ?? build.specs[0];
+  const activeClass = activeSpec ? getActiveClass(tree, activeSpec) : undefined;
+  const defaultAttr = getDefaultAttributeForClass(activeClass);
+
+  const baseStr = activeClass?.baseStr ?? 7;
+  const baseDex = activeClass?.baseDex ?? 7;
+  const baseInt = activeClass?.baseInt ?? 15;
+
+  // Base character attributes & constants (CalcSetup.lua#L956-L1025)
+  modDB.newMod('Str', 'BASE', baseStr, 'Base');
+  modDB.newMod('Dex', 'BASE', baseDex, 'Base');
+  modDB.newMod('Int', 'BASE', baseInt, 'Base');
+
+  const charLevel = Math.max(1, Math.min(100, Math.round(build.level || 1)));
+  modDB.multipliers['Level'] = charLevel;
+  playerOutput['Level'] = charLevel;
+
+  const lifePerLevel = skills.characterConstants?.['life_per_level'] ?? 12;
+  const manaPerLevel = skills.characterConstants?.['mana_per_level'] ?? 4;
+  const baseCritBonus =
+    skills.characterConstants?.['base_critical_hit_damage_bonus'] ?? 100;
+
+  const cfgMap = build.config ?? {};
+  const resistPenalty =
+    typeof cfgMap['resistancePenalty'] === 'number' ? cfgMap['resistancePenalty'] : -60;
+
+  modDB.newMod('Life', 'BASE', lifePerLevel, 'Base', {
+    type: 'Multiplier',
+    var: 'Level',
+    base: 16,
+  });
+  modDB.newMod('Mana', 'BASE', manaPerLevel, 'Base', {
+    type: 'Multiplier',
+    var: 'Level',
+    base: 30,
+  });
+  modDB.newMod('Spirit', 'BASE', 0, 'Base');
+  modDB.newMod('CritMultiplier', 'BASE', baseCritBonus, 'Base');
+  modDB.newMod('CritChanceCap', 'BASE', 100, 'Base');
+  modDB.newMod('FireResist', 'BASE', resistPenalty, 'Base');
+  modDB.newMod('ColdResist', 'BASE', resistPenalty, 'Base');
+  modDB.newMod('LightningResist', 'BASE', resistPenalty, 'Base');
+  modDB.newMod('ChaosResist', 'BASE', 0, 'Base');
+  modDB.newMod('FireResistMax', 'BASE', 75, 'Base');
+  modDB.newMod('ColdResistMax', 'BASE', 75, 'Base');
+  modDB.newMod('LightningResistMax', 'BASE', 75, 'Base');
+  modDB.newMod('ChaosResistMax', 'BASE', 75, 'Base');
+  modDB.newMod('BaseBlockChanceMax', 'BASE', 75, 'Base');
+  modDB.newMod('PowerChargesMax', 'BASE', 3, 'Base');
+  modDB.newMod('FrenzyChargesMax', 'BASE', 3, 'Base');
+  modDB.newMod('EnduranceChargesMax', 'BASE', 3, 'Base');
+  modDB.newMod('ProjectileCount', 'BASE', 1, 'Base');
+
+  // Default conditions
+  modDB.conditions['Buffed'] = true;
+  modDB.conditions['Combat'] = true;
+  modDB.conditions['Effective'] = true;
+  const activeWeaponSet: 1 | 2 = build.activeWeaponSet === 2 ? 2 : 1;
+  modDB.conditions[`WeaponSet${activeWeaponSet}`] = true;
+
+  // Apply build.config toggles & numeric inputs
+  for (const [key, val] of Object.entries(cfgMap)) {
+    if (typeof val === 'boolean') {
+      modDB.conditions[key] = val;
+    } else if (typeof val === 'number') {
+      modDB.multipliers[key] = val;
+    }
+  }
+
+  if (cfgMap['ArcLightningInfused']) {
+    modDB.conditions['ArcLightningInfused'] = true;
+  }
+  if (cfgMap['enemyIsShocked']) {
+    enemyDB.conditions['Shocked'] = true;
+    modDB.conditions['EnemyShocked'] = true;
+    modDB.conditions['ShockedEnemy'] = true;
+  }
+  if (cfgMap['usePowerCharges']) {
+    modDB.conditions['UsePowerCharges'] = true;
+    modDB.conditions['HavePowerCharge'] = true;
+  }
+  if (cfgMap['useFrenzyCharges']) {
+    modDB.conditions['UseFrenzyCharges'] = true;
+    modDB.conditions['HaveFrenzyCharge'] = true;
+  }
+  if (cfgMap['useEnduranceCharges']) {
+    modDB.conditions['UseEnduranceCharges'] = true;
+    modDB.conditions['HaveEnduranceCharge'] = true;
+  }
+  if (cfgMap['arcaneSurge'] || modDB.conditions['ArcaneSurge']) {
+    modDB.conditions['ArcaneSurge'] = true;
+    modDB.conditions['HaveArcaneSurge'] = true;
+    modDB.conditions['arcaneSurge'] = true;
+  }
+  if (
+    typeof cfgMap['enemyLightningResist'] === 'number' &&
+    cfgMap['enemyLightningResist'] !== 0
+  ) {
+    enemyDB.newMod('LightningResist', 'BASE', cfgMap['enemyLightningResist'], 'Config');
+  }
+
+  const enemyLevel =
+    typeof cfgMap['enemyLevel'] === 'number'
+      ? cfgMap['enemyLevel']
+      : Math.min(85, charLevel);
+
+  const skillSetIndex = Math.min(
+    Math.max(0, build.activeSkillSet ?? 0),
+    Math.max(0, (build.skillSets?.length ?? 1) - 1),
+  );
+  const activeSkillSet = build.skillSets?.[skillSetIndex] ?? build.skillSets?.[0];
+  const activeSkillGroups = activeSkillSet?.groups ?? [];
+
+  const equippedBySlot: Record<string, ParsedItem> = {};
+  const env: CalcEnv = {
+    build,
+    tree,
+    skills,
+    itemsPack,
+    player,
+    enemy,
+    modDB,
+    enemyDB,
+    playerOutput,
+    enemyOutput,
+    charLevel,
+    enemyLevel,
+    activeSpec,
+    activeClass,
+    defaultAttr,
+    activeWeaponSet,
+    baseStr,
+    baseDex,
+    baseInt,
+    equippedBySlot,
+    activeSkillGroups,
+    config: cfgMap,
+    unsupportedMods,
+  };
+
+  // Collect allocated passive tree nodes (respecting Weapon Set 1 / 2 and optional overrides)
+  const excludeSet = options?.excludeNodes
+    ? options.excludeNodes instanceof Set
+      ? options.excludeNodes
+      : new Set(options.excludeNodes)
+    : undefined;
+  const appliedNodeIds = new Set<number>();
+
+  if (!options?.skipPassives && activeSpec) {
+    const ws1 = new Set(activeSpec.weaponSet1 ?? []);
+    const ws2 = new Set(activeSpec.weaponSet2 ?? []);
+
+    for (const nodeId of activeSpec.nodes) {
+      if (excludeSet?.has(nodeId)) continue;
+      const isGlobal = !ws1.has(nodeId) && !ws2.has(nodeId);
+      const isActiveSet =
+        isGlobal ||
+        (activeWeaponSet === 1 && ws1.has(nodeId)) ||
+        (activeWeaponSet === 2 && ws2.has(nodeId));
+      if (!isActiveSet) continue;
+
+      appliedNodeIds.add(nodeId);
+      applyPassiveNodeToEnv(env, nodeId, activeSpec);
+    }
+  }
+
+  if (options?.extraNodes) {
+    for (const nodeId of options.extraNodes) {
+      if (appliedNodeIds.has(nodeId) || excludeSet?.has(nodeId)) continue;
+      appliedNodeIds.add(nodeId);
+      applyPassiveNodeToEnv(env, nodeId, activeSpec);
+    }
+  }
+
+  // Collect equipped items from activeItemSet with strict Weapon Set 1 / 2 swapping
+  if (options?.preParsedEquippedBySlot) {
+    for (const [normalizedSlot, parsedItem] of Object.entries(
+      options.preParsedEquippedBySlot,
+    )) {
+      equippedBySlot[normalizedSlot] = parsedItem;
+      const source = `Item: ${normalizedSlot} (${parsedItem.name})`;
+      modDB.addList(parsedItem.modList);
+      if (parsedItem.spiritValue > 0) {
+        modDB.newMod('Spirit', 'BASE', parsedItem.spiritValue, source);
+      }
+      if (parsedItem.unsupportedLines.length > 0) {
+        for (const uLine of parsedItem.unsupportedLines) {
+          unsupportedMods.push({ line: uLine, source });
+        }
+      }
+    }
+  } else {
+    const itemSetIndex = Math.min(
+      Math.max(0, build.activeItemSet ?? 0),
+      Math.max(0, (build.itemSets?.length ?? 1) - 1),
+    );
+    const activeItemSet = build.itemSets?.[itemSetIndex] ?? build.itemSets?.[0];
+    if (activeItemSet && activeItemSet.slots) {
+      for (const [slotName, itemId] of Object.entries(activeItemSet.slots)) {
+        const isSwapSlot =
+          slotName === 'Weapon 1 Swap' ||
+          slotName === 'Weapon 2 Swap' ||
+          slotName.endsWith('Swap') ||
+          slotName.includes('Weapon Set 2');
+        const isPrimaryWeaponSlot =
+          slotName === 'Weapon 1' || slotName === 'Weapon 2';
+
+        // Strict weapon-set scoping: Set 1 uses Weapon 1/2 only; Set 2 uses Weapon 1/2 Swap only
+        if (activeWeaponSet === 1 && isSwapSlot) {
+          continue;
+        }
+        if (activeWeaponSet === 2 && isPrimaryWeaponSlot) {
+          continue;
+        }
+
+        const normalizedSlot =
+          activeWeaponSet === 2 && isSwapSlot
+            ? slotName.replace(' Swap', '').replace(' Weapon Set 2', '').trim()
+            : slotName;
+
+        const storedItem = build.items?.[String(itemId)];
+        if (!storedItem || !storedItem.raw) continue;
+
+        const parsedItem = parseItem(storedItem.raw, itemsPack, normalizedSlot);
+        equippedBySlot[normalizedSlot] = parsedItem;
+
+        const source = `Item: ${normalizedSlot} (${parsedItem.name})`;
+        modDB.addList(parsedItem.modList);
+
+        if (parsedItem.spiritValue > 0) {
+          modDB.newMod('Spirit', 'BASE', parsedItem.spiritValue, source);
+        }
+
+        if (parsedItem.unsupportedLines.length > 0) {
+          for (const uLine of parsedItem.unsupportedLines) {
+            unsupportedMods.push({ line: uLine, source });
+          }
+        }
+      }
+    }
+  }
+
+  // Set Using* weapon/offhand conditions
+  const mainHand = equippedBySlot['Weapon 1'];
+  const offHand = equippedBySlot['Weapon 2'];
+  if (mainHand) {
+    if (mainHand.type) {
+      modDB.conditions[`Using${mainHand.type.replace(/\s+/g, '')}`] = true;
+    }
+    if (mainHand.weaponData) {
+      player.weaponData1 = mainHand.weaponData;
+    }
+  } else {
+    modDB.conditions['Unarmed'] = true;
+  }
+  if (offHand) {
+    if (offHand.type) {
+      modDB.conditions[`Using${offHand.type.replace(/\s+/g, '')}`] = true;
+    }
+    if (offHand.weaponData) {
+      player.weaponData2 = offHand.weaponData;
+    }
+  } else {
+    modDB.conditions['OffHandIsEmpty'] = true;
+  }
+
+  return env;
+}
+
+/**
+ * Initializes the PoB 2 calculation environment (`CalcSetup.initEnv`).
+ *
+ * // Ported from src/Modules/CalcSetup.lua#L956-L1150 @ bb52d6b
+ */
+export function initEnv(
+  build: Build,
+  tree: PassiveTreePack,
+  skills: SkillsPack,
+  itemsPack?: ItemsPack,
+  options?: InitEnvOptions,
+): CalcEnv {
+  return prepareBaseEnv(build, tree, skills, itemsPack, options);
+}
