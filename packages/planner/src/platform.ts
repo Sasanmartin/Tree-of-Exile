@@ -96,4 +96,5 @@ export interface Platform {
   calc?: CalcEngineAdapter;
   getAssetUrl(relativePath: string): string;
   openExternal(url: string): void;
+  fetchShareLink?(url: string): Promise<string>;
 }

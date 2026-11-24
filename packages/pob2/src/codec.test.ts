@@ -565,5 +565,109 @@ Implicits: 0
       const reparsed = parsePob2Xml(exported);
       expect(reparsed).toEqual(parsed);
     });
+
+    it('preserves full round-trip equality across a corpus of multi-spec, jewel, mastery, and multi-set PoB 2 builds', () => {
+      const corpusXmls = [
+        // Corpus 1: Multi-spec with WeaponSet1/2, Str/Dex/Int overrides, sockets, masteryEffects, nodeNotes, secondary ascendancy & unknown bags
+        `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2 customRootAttr="preserved">
+	<Build level="92" className="Sorceress" ascendClassName="Stormweaver" mainSocketGroup="2" activeWeaponSet="1">
+		<PlayerStat stat="Life" value="1850"/>
+	</Build>
+	<Tree activeSpec="2">
+		<Spec title="Leveling" treeVersion="0_5" classId="3" ascendClassId="1" secondaryAscendClassId="0" nodes="54447,1001" masteryEffects="">
+			<WeaponSet1 nodes=""/>
+			<WeaponSet2 nodes=""/>
+			<Sockets/>
+			<Overrides><AttributeOverride strNodes="" dexNodes="" intNodes=""/></Overrides>
+		</Spec>
+		<Spec title="Endgame Swap" treeVersion="0_5" classId="3" ascendClassId="1" secondaryAscendClassId="2" nodes="54447,2001,2002,2003,2004" masteryEffects="{12345,67890}">
+			<WeaponSet1 nodes="2001"/>
+			<WeaponSet2 nodes="2002"/>
+			<Sockets>
+				<Socket nodeId="2003" itemId="3"/>
+			</Sockets>
+			<Overrides>
+				<AttributeOverride strNodes="2004" dexNodes="2001" intNodes="2002"/>
+			</Overrides>
+			<Notes>
+				<Note nodeId="2003">Diamond / Time-Lost Jewel slot</Note>
+			</Notes>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="2" useSecondWeaponSet="true">
+		<Item id="1">Rarity: RARE
+Storm Wand
+Attuned Wand
+Implicits: 0
+60% increased Spell Damage</Item>
+		<Item id="2">Rarity: RARE
+Aegis Focus
+Crystal Focus
+Sockets: S
+Rune: Soul Core of Azcapa
+Implicits: 0
++50 to maximum Energy Shield</Item>
+		<Item id="3">Rarity: RARE
+Time-Lost Emerald
+Emerald
+Implicits: 0
+15% increased Spell Damage</Item>
+		<ItemSet id="1" title="Early Map" useSecondWeaponSet="false">
+			<Slot name="Weapon 1" itemId="1"/>
+		</ItemSet>
+		<ItemSet id="2" title="Boss Setup" useSecondWeaponSet="true">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Weapon 2 Swap" itemId="2"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Clear">
+			<Skill enabled="true" mainActiveSkill="1" label="Spark Setup">
+				<Gem gemId="Spark" skillId="SparkPlayer" level="20" quality="20" enabled="true"/>
+			</Skill>
+			<Skill enabled="true" mainActiveSkill="1" label="Arc Setup">
+				<Gem gemId="Arc" skillId="ArcPlayer" level="21" quality="20" enabled="true"/>
+				<Gem gemId="Controlled Destruction" skillId="SupportControlledDestructionPlayer" level="20" quality="0" enabled="true"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Uber Pinnacle">
+			<Input name="enemyLevel" number="85"/>
+			<Input name="enemyLightningResist" number="75"/>
+			<Input name="resistancePenalty" number="-60"/>
+			<Input name="enemyIsShocked" boolean="true"/>
+			<Input name="arcaneSurge" boolean="true"/>
+			<Input name="customNote" string="boss preset"/>
+		</ConfigSet>
+	</Config>
+	<Notes>Corpus build 1 notes</Notes>
+</PathOfBuilding2>`,
+        // Corpus 2: Minimal fresh Ranger build round-trip
+        `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="1" className="Ranger" ascendClassName="None" mainSocketGroup="1"/>
+	<Tree activeSpec="1">
+		<Spec title="Default" treeVersion="0_5" classId="2" ascendClassId="0" secondaryAscendClassId="0" nodes="50459" masteryEffects="">
+			<WeaponSet1 nodes=""/>
+			<WeaponSet2 nodes=""/>
+			<Sockets/>
+			<Overrides><AttributeOverride strNodes="" dexNodes="" intNodes=""/></Overrides>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1"><ItemSet id="1" title="Default"/></Items>
+	<Skills activeSkillSet="1"><SkillSet id="1" title="Default"/></Skills>
+	<Config activeConfigSet="1"><ConfigSet id="1" title="Default"/></Config>
+</PathOfBuilding2>`,
+      ];
+
+      for (const rawXml of corpusXmls) {
+        const firstDecode = parsePob2Xml(rawXml);
+        const encoded = encodePob2Build(firstDecode);
+        const reDecoded = decodePob2Build(encoded);
+        expect(reDecoded).toEqual(firstDecode);
+      }
+    });
   });
 });

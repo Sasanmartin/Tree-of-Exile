@@ -153,6 +153,48 @@ const repo = {
   },
 };
 
+const SHARE_LINK_TIMEOUT_MS = 10_000;
+
+/**
+ * Resolves supported PoB 2 share URLs (e.g., `pobb.in`, `pastebin.com`) into
+ * raw code download endpoints while rejecting unsafe protocols.
+ */
+export function resolveShareLinkRawUrl(rawUrl: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new Error('Invalid share URL.');
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Unsupported share URL protocol "${parsed.protocol}". Expected http(s).`);
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const cleanPath = parsed.pathname.replace(/\/+$/, '');
+
+  if (host === 'pobb.in' || host === 'www.pobb.in') {
+    if (!cleanPath || cleanPath === '/') {
+      throw new Error('Incomplete pobb.in link (missing build ID).');
+    }
+    const base = `https://pobb.in${cleanPath.startsWith('/pob/') ? cleanPath.slice(4) : cleanPath}`;
+    return base.endsWith('/raw') ? base : `${base}/raw`;
+  }
+
+  if (host === 'pastebin.com' || host === 'www.pastebin.com') {
+    if (!cleanPath || cleanPath === '/') {
+      throw new Error('Incomplete pastebin.com link (missing paste ID).');
+    }
+    if (cleanPath.startsWith('/raw/')) {
+      return `https://pastebin.com${cleanPath}`;
+    }
+    return `https://pastebin.com/raw${cleanPath}`;
+  }
+
+  return parsed.toString();
+}
+
 export const browserDevPlatform = {
   repo,
 
@@ -250,5 +292,42 @@ export const browserDevPlatform = {
 
   openExternal(url: string): void {
     window.open(url, '_blank', 'noopener,noreferrer');
+  },
+
+  async fetchShareLink(url: string): Promise<string> {
+    const rawUrl = resolveShareLinkRawUrl(url);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SHARE_LINK_TIMEOUT_MS);
+
+    try {
+      const response = await fetch(rawUrl, {
+        signal: controller.signal,
+        headers: { Accept: 'text/plain, application/xml, */*' },
+      });
+      if (!response.ok) {
+        throw new Error(
+          `Share link returned HTTP ${response.status} (${response.statusText || 'request failed'})`,
+        );
+      }
+      const text = (await response.text()).trim();
+      if (!text) {
+        throw new Error('Share link returned an empty response.');
+      }
+      return text;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw new Error('Timed out fetching build share link.');
+      }
+      if (err instanceof Error) {
+        throw new Error(
+          err.message.includes('Failed to fetch')
+            ? `Unable to fetch ${rawUrl} (network or CORS blocked in browser; paste the raw code instead).`
+            : err.message,
+        );
+      }
+      throw new Error('Failed to fetch share link.');
+    } finally {
+      clearTimeout(timer);
+    }
   },
 } satisfies Platform;

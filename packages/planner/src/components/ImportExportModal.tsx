@@ -7,7 +7,7 @@ import {
   parsePob2Xml,
   serializePob2Xml,
 } from '@poe2/pob2';
-import { AlertCircle, Check, ClipboardPaste, Copy, Download, Upload, X } from 'lucide-react';
+import { AlertCircle, Check, ClipboardPaste, Copy, Download, Loader2, Upload, X } from 'lucide-react';
 import type { Platform } from '../platform';
 import { useBuildStore } from '../store/buildStore';
 import { useUiStore } from '../store/uiStore';
@@ -25,6 +25,7 @@ export function ImportExportModal({ platform }: ImportExportModalProps) {
 
   const [importInput, setImportInput] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
   const [copiedTarget, setCopiedTarget] = useState<'code' | 'xml' | null>(null);
 
   const importTextareaId = useId();
@@ -45,18 +46,29 @@ export function ImportExportModal({ platform }: ImportExportModalProps) {
     }
   }, [build, importModalOpen]);
 
-  const handleImport = () => {
+  const handleImport = async () => {
     setImportError(null);
     const trimmed = importInput.trim();
     if (!trimmed) {
-      setImportError('Please paste a PoB 2 Share Code or raw PathOfBuilding2 XML.');
+      setImportError(
+        'Please paste a PoB 2 Share Code, share URL (pobb.in / pastebin), or raw PathOfBuilding2 XML.',
+      );
       return;
     }
 
+    setIsImporting(true);
     try {
-      const importedBuild = trimmed.startsWith('<')
-        ? parsePob2Xml(trimmed)
-        : decodePob2Build(trimmed);
+      let payload = trimmed;
+      if (/^https?:\/\//i.test(trimmed)) {
+        if (!platform.fetchShareLink) {
+          throw new Error('Share-link fetching is not supported in this platform.');
+        }
+        payload = (await platform.fetchShareLink(trimmed)).trim();
+      }
+
+      const importedBuild = payload.startsWith('<')
+        ? parsePob2Xml(payload)
+        : decodePob2Build(payload);
       setBuild(importedBuild, `imported-${Date.now()}`);
       setImportInput('');
       setImportError(null);
@@ -69,6 +81,8 @@ export function ImportExportModal({ platform }: ImportExportModalProps) {
       } else {
         setImportError('Unknown error while decoding PoB 2 build.');
       }
+    } finally {
+      setIsImporting(false);
     }
   };
 
@@ -168,7 +182,7 @@ export function ImportExportModal({ platform }: ImportExportModalProps) {
                   setImportInput(e.target.value);
                   if (importError) setImportError(null);
                 }}
-                placeholder="Paste a PoB 2 share code (e.g. eNrt...) or raw <PathOfBuilding2> XML..."
+                placeholder="Paste a PoB 2 share code (eNrt...), share URL (https://pobb.in/...), or raw <PathOfBuilding2> XML..."
                 className="w-full rounded border border-zinc-800 bg-zinc-900 p-2.5 font-mono text-[11px] text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400"
               />
 
@@ -185,11 +199,21 @@ export function ImportExportModal({ platform }: ImportExportModalProps) {
               <div className="flex justify-end">
                 <button
                   type="button"
-                  onClick={handleImport}
-                  className="inline-flex min-h-6 items-center gap-1.5 rounded border border-amber-500/60 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-500/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400"
+                  disabled={isImporting}
+                  onClick={() => void handleImport()}
+                  className="inline-flex min-h-6 items-center gap-1.5 rounded border border-amber-500/60 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-500/30 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400"
                 >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Import Build</span>
+                  {isImporting ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      <span>Importing...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Import Build</span>
+                    </>
+                  )}
                 </button>
               </div>
             </section>

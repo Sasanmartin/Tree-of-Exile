@@ -301,4 +301,45 @@ describe('useBuildStore & useUiStore with real 0_5 tree pack', () => {
     expect(useBuildStore.getState().build.items['1']).toBeUndefined();
     expect(useBuildStore.getState().build.itemSets[0]?.slots['Weapon 1']).toBeUndefined();
   });
+
+  it('toggles build.config with undo/redo and manages Power Report UI store state', () => {
+    useBuildStore.temporal.getState().clear();
+
+    useBuildStore.getState().setConfigValue('enemyIsShocked', true);
+    useBuildStore.getState().setConfigValue('enemyLevel', 85);
+    expect(useBuildStore.getState().build.config['enemyIsShocked']).toBe(true);
+    expect(useBuildStore.getState().build.config['enemyLevel']).toBe(85);
+
+    useBuildStore.temporal.getState().undo();
+    expect(useBuildStore.getState().build.config['enemyLevel']).toBeUndefined();
+    expect(useBuildStore.getState().build.config['enemyIsShocked']).toBe(true);
+
+    useBuildStore.temporal.getState().redo();
+    expect(useBuildStore.getState().build.config['enemyLevel']).toBe(85);
+
+    const ui = useUiStore.getState();
+    ui.setSidebarTab('power');
+    ui.setPowerReportMetric('ehp');
+    ui.setPowerHeatmapEnabled(true);
+    ui.setPowerNodeScores({
+      1234: {
+        nodeId: 1234,
+        pathLength: 2,
+        dpsDelta: 450,
+        ehpDelta: 1200,
+        lifeDelta: 80,
+        esDelta: 150,
+        manaDelta: 40,
+      },
+    });
+
+    const updated = useUiStore.getState();
+    expect(updated.sidebarTab).toBe('power');
+    expect(updated.powerReportMetric).toBe('ehp');
+    expect(updated.powerHeatmapEnabled).toBe(true);
+    expect(updated.powerNodeScores[1234]?.ehpDelta).toBe(1200);
+
+    updated.clearPowerNodeScores();
+    expect(useUiStore.getState().powerNodeScores).toEqual({});
+  });
 });

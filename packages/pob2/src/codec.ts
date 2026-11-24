@@ -1783,11 +1783,16 @@ export function serializePob2Xml(build: Build): string {
     }
   }
 
+  const activeItemSetObj = validated.itemSets[validated.activeItemSet];
+
   // 1. <Build>
   const buildAttrs: Record<string, string> = {
     level: String(validated.level),
     mainSocketGroup: String(validated.mainSocketGroup),
   };
+  if (validated.activeWeaponSet === 2 || activeItemSetObj?.useSecondWeaponSet === true) {
+    buildAttrs.activeWeaponSet = String(validated.activeWeaponSet);
+  }
   if (validated.name !== DEFAULT_BUILD_NAME && !('buildName' in buildExtraAttrs)) {
     buildAttrs.name = validated.name;
   }
@@ -1820,7 +1825,6 @@ export function serializePob2Xml(build: Build): string {
   };
 
   // 3. <Items>
-  const activeItemSetObj = validated.itemSets[validated.activeItemSet];
   const activeItemSetAttrVal = activeItemSetObj?.id ?? String(validated.activeItemSet + 1);
   const itemsAttrs: Record<string, string> = {
     activeItemSet: activeItemSetAttrVal,

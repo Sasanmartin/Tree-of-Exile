@@ -3,10 +3,15 @@ import {
   type AllocMode,
   type AscendancyDef,
   type AttributeChoice,
+  type CalcSnapshot,
   type ClassDef,
+  type ItemsPack,
+  type NodeDeltaCandidate,
   type PassiveNode,
   type PassiveTreePack,
+  type SkillsPack,
   type TreeSpec,
+  calculateNodeDeltas,
   getActiveAscendancy,
   getActiveClass,
   getAllocationPath,
@@ -18,10 +23,52 @@ import {
   getNodeAttributeChoice,
   resolveSwitchableNode,
 } from '@poe2/core';
+import type { Platform } from '../platform';
 import { useBuildStore } from '../store/buildStore';
-import { useUiStore } from '../store/uiStore';
-import { NodeTooltip } from './NodeTooltip';
+import {
+  type PowerNodeScore,
+  type PowerReportMetric,
+  useUiStore,
+} from '../store/uiStore';
+import { type HoveredNodeDeltaState, NodeTooltip } from './NodeTooltip';
 import { AttributeNodePopover } from './AttributeNodePopover';
+
+export interface PassiveTreeCanvasProps {
+  tree: PassiveTreePack;
+  skills?: SkillsPack | null;
+  itemsPack?: ItemsPack | null;
+  platform?: Platform;
+  snapshot?: CalcSnapshot | null;
+}
+
+function getMetricDelta(
+  score: PowerNodeScore,
+  metric: PowerReportMetric,
+): number {
+  switch (metric) {
+    case 'dps':
+      return score.dpsDelta;
+    case 'ehp':
+      return score.ehpDelta;
+    case 'life':
+      return score.lifeDelta;
+    case 'es':
+      return score.esDelta;
+    case 'mana':
+      return score.manaDelta;
+  }
+}
+
+function getHeatmapHaloColor(intensity: number): string {
+  const clamped = Math.max(0, Math.min(1, intensity));
+  if (clamped >= 0.7) {
+    return `rgba(249, 115, 22, ${(0.55 + clamped * 0.35).toFixed(2)})`;
+  }
+  if (clamped >= 0.35) {
+    return `rgba(245, 158, 11, ${(0.45 + clamped * 0.35).toFixed(2)})`;
+  }
+  return `rgba(16, 185, 129, ${(0.35 + clamped * 0.35).toFixed(2)})`;
+}
 
 const MIN_ZOOM = 0.03;
 const MAX_ZOOM = 1.5;
@@ -125,7 +172,13 @@ function getClassStartCoords(
   return { x: 0, y: 0 };
 }
 
-export function PassiveTreeCanvas({ tree }: { tree: PassiveTreePack }) {
+export function PassiveTreeCanvas({
+  tree,
+  skills,
+  itemsPack,
+  platform,
+  snapshot,
+}: PassiveTreeCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const build = useBuildStore((s) => s.build);
@@ -137,8 +190,14 @@ export function PassiveTreeCanvas({ tree }: { tree: PassiveTreePack }) {
   const searchQuery = useUiStore((s) => s.searchQuery);
   const hoveredNodeId = useUiStore((s) => s.hoveredNodeId);
   const cameraTarget = useUiStore((s) => s.cameraTarget);
+  const powerHeatmapEnabled = useUiStore((s) => s.powerHeatmapEnabled);
+  const powerReportMetric = useUiStore((s) => s.powerReportMetric);
+  const powerNodeScores = useUiStore((s) => s.powerNodeScores);
   const setHoveredNode = useUiStore((s) => s.setHoveredNode);
   const openAttributePopover = useUiStore((s) => s.openAttributePopover);
+
+  const [hoveredDelta, setHoveredDelta] = useState<HoveredNodeDeltaState | null>(null);
+  const hoveredDeltaNonceRef = useRef(0);
 
   const spec = build.specs[build.activeSpec] ?? build.specs[0]!;
   const activeClass = useMemo(() => getActiveClass(tree, spec), [tree, spec]);
@@ -278,6 +337,16 @@ export function PassiveTreeCanvas({ tree }: { tree: PassiveTreePack }) {
     [visibleNodes],
   );
 
+  const maxHeatmapGain = useMemo(() => {
+    if (!powerHeatmapEnabled) return 0;
+    let max = 0;
+    for (const score of Object.values(powerNodeScores)) {
+      const val = getMetricDelta(score, powerReportMetric);
+      if (val > max) max = val;
+    }
+    return max;
+  }, [powerHeatmapEnabled, powerNodeScores, powerReportMetric]);
+
   // Hover Path & Refund Previews (only recomputed when hoveredNodeId, spec, or allocMode changes)
   const { previewPathIds, previewRefundIds, previewPathSet, previewRefundSet } = useMemo(() => {
     if (hoveredNodeId === null) {
@@ -308,6 +377,101 @@ export function PassiveTreeCanvas({ tree }: { tree: PassiveTreePack }) {
       };
     }
   }, [tree, spec, hoveredNodeId, allocMode]);
+
+  // Lazy debounced hovered-node delta computation using worker-cached cloneCalcEnv
+  useEffect(() => {
+    const nonce = ++hoveredDeltaNonceRef.current;
+
+    if (hoveredNodeId === null || !skills) {
+      setHoveredDelta(null);
+      return;
+    }
+
+    const hoveredNode = tree.nodes[String(hoveredNodeId)];
+    if (
+      !hoveredNode ||
+      hoveredNode.type === 'OnlyImage' ||
+      hoveredNode.isOnlyImage ||
+      hoveredNode.type === 'ClassStart' ||
+      hoveredNode.type === 'AscendClassStart' ||
+      hoveredNode.isAscendancyStart
+    ) {
+      setHoveredDelta(null);
+      return;
+    }
+
+    const isAllocated = previewRefundIds.length > 0;
+    const isReachableAdd = previewPathIds.length > 0;
+    if (!isAllocated && !isReachableAdd) {
+      setHoveredDelta(null);
+      return;
+    }
+
+    const pointCost = isAllocated ? previewRefundIds.length : previewPathIds.length;
+    const candidate: NodeDeltaCandidate = isAllocated
+      ? { nodeId: hoveredNodeId, action: 'remove', pathNodeIds: previewRefundIds }
+      : { nodeId: hoveredNodeId, action: 'add', pathNodeIds: previewPathIds };
+
+    setHoveredDelta((prev) => ({
+      nodeId: hoveredNodeId,
+      pointCost,
+      loading: true,
+      result: prev?.nodeId === hoveredNodeId ? prev.result : null,
+      baseline: snapshot ?? prev?.baseline ?? null,
+    }));
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      const run = async () => {
+        try {
+          const report = platform?.calc?.calculateNodeDeltas
+            ? await platform.calc.calculateNodeDeltas(
+                build,
+                [candidate],
+                tree,
+                skills,
+                itemsPack ?? undefined,
+              )
+            : calculateNodeDeltas(
+                build,
+                [candidate],
+                tree,
+                skills,
+                itemsPack ?? undefined,
+              );
+          if (cancelled || hoveredDeltaNonceRef.current !== nonce) return;
+          setHoveredDelta({
+            nodeId: hoveredNodeId,
+            pointCost,
+            loading: false,
+            result: report.results[0] ?? null,
+            baseline: report.baseline,
+          });
+        } catch {
+          if (cancelled || hoveredDeltaNonceRef.current !== nonce) return;
+          setHoveredDelta((prev) =>
+            prev?.nodeId === hoveredNodeId ? { ...prev, loading: false } : prev,
+          );
+        }
+      };
+      void run();
+    }, 60);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    hoveredNodeId,
+    build,
+    tree,
+    skills,
+    itemsPack,
+    platform,
+    snapshot,
+    previewPathIds,
+    previewRefundIds,
+  ]);
 
   // Search Matches
   const searchMatchSet = useMemo(() => {
@@ -674,6 +838,22 @@ export function PassiveTreeCanvas({ tree }: { tree: PassiveTreePack }) {
       const isSearchMatch = searchMatchSet.has(node.id);
       const isHovered = hoveredNodeId === node.id;
 
+      // Power Report Heatmap outer halo for unallocated scored nodes
+      if (powerHeatmapEnabled && !isAllocated && maxHeatmapGain > 0) {
+        const nodeScore = powerNodeScores[node.id];
+        const metricGain = nodeScore
+          ? getMetricDelta(nodeScore, powerReportMetric)
+          : 0;
+        if (metricGain > 0) {
+          const intensity = metricGain / maxHeatmapGain;
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, r + Math.max(9, 3.8 / camera.zoom), 0, Math.PI * 2);
+          ctx.strokeStyle = getHeatmapHaloColor(intensity);
+          ctx.lineWidth = Math.max(7, 3 / camera.zoom);
+          ctx.stroke();
+        }
+      }
+
       // Search Match outer glowing cyan ring
       if (isSearchMatch) {
         ctx.beginPath();
@@ -814,6 +994,10 @@ export function PassiveTreeCanvas({ tree }: { tree: PassiveTreePack }) {
     hoveredNodeId,
     allocMode,
     defaultAttribute,
+    powerHeatmapEnabled,
+    powerReportMetric,
+    powerNodeScores,
+    maxHeatmapGain,
     camera,
     dimensions,
   ]);
@@ -868,6 +1052,7 @@ export function PassiveTreeCanvas({ tree }: { tree: PassiveTreePack }) {
         tree={tree}
         previewPathIds={previewPathIds}
         previewRefundIds={previewRefundIds}
+        hoveredDelta={hoveredDelta}
       />
 
       {/* Attribute Override Popover */}

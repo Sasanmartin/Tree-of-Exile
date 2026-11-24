@@ -265,10 +265,17 @@ export function PlannerApp({ platform }: PlannerAppProps) {
           tree={tree}
           skills={skills}
           itemsPack={itemsPack}
+          snapshot={snapshot}
           platform={platform}
         />
         <main className="relative min-h-0 flex-1 overflow-hidden">
-          <PassiveTreeCanvas tree={tree} />
+          <PassiveTreeCanvas
+            tree={tree}
+            skills={skills}
+            itemsPack={itemsPack}
+            platform={platform}
+            snapshot={snapshot}
+          />
         </main>
       </div>
       <StatsBreakdownBar snapshot={snapshot} isCalculating={isCalculating} />

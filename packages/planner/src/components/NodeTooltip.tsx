@@ -1,21 +1,52 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   type AttributeChoice,
+  type CalcSnapshot,
+  type NodeDeltaResult,
   type PassiveNode,
   type PassiveTreePack,
   getActiveClass,
   getDefaultAttributeForClass,
   getNodeAllocMode,
   getNodeAttributeChoice,
+  parseModLines,
   resolveSwitchableNode,
 } from '@poe2/core';
+import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useBuildStore } from '../store/buildStore';
 import { useUiStore } from '../store/uiStore';
+
+export interface HoveredNodeDeltaState {
+  nodeId: number;
+  pointCost: number;
+  loading: boolean;
+  result: NodeDeltaResult | null;
+  baseline: CalcSnapshot | null;
+}
 
 export interface NodeTooltipProps {
   tree: PassiveTreePack;
   previewPathIds: number[];
   previewRefundIds: number[];
+  hoveredDelta?: HoveredNodeDeltaState | null;
+}
+
+function formatSignedDelta(value: number, fractionDigits = 0): string {
+  const sign = value > 0 ? '+' : '';
+  if (Math.abs(value) >= 1000 && fractionDigits === 0) {
+    return `${sign}${Math.round(value).toLocaleString('en-US')}`;
+  }
+  const rounded =
+    fractionDigits > 0 ? Number(value.toFixed(fractionDigits)) : Math.round(value);
+  return `${sign}${rounded.toLocaleString('en-US')}`;
+}
+
+function formatPctDelta(delta: number, baselineVal: number): string {
+  if (!Number.isFinite(baselineVal) || Math.abs(baselineVal) < 1e-6) return '';
+  const pct = (delta / baselineVal) * 100;
+  if (Math.abs(pct) < 0.05) return '';
+  const sign = pct > 0 ? '+' : '';
+  return ` (${sign}${pct.toFixed(1)}%)`;
 }
 
 type NodeBadgeType =
@@ -72,6 +103,7 @@ export const NodeTooltip: React.FC<NodeTooltipProps> = ({
   tree,
   previewPathIds,
   previewRefundIds,
+  hoveredDelta,
 }) => {
   const hoveredNodeId = useUiStore((s) => s.hoveredNodeId);
   const hoverScreenPos = useUiStore((s) => s.hoverScreenPos);
@@ -79,18 +111,31 @@ export const NodeTooltip: React.FC<NodeTooltipProps> = ({
   const build = useBuildStore((s) => s.build);
   const spec = build.specs[build.activeSpec] ?? build.specs[0];
 
+  const rawHoveredNode =
+    hoveredNodeId !== null ? tree.nodes[String(hoveredNodeId)] : undefined;
+  const resolvedTooltipNode =
+    rawHoveredNode && spec && rawHoveredNode.isSwitchable
+      ? (resolveSwitchableNode(tree, spec, rawHoveredNode) ?? rawHoveredNode)
+      : rawHoveredNode;
+
+  const unsupportedStatLines = useMemo(() => {
+    if (!resolvedTooltipNode || resolvedTooltipNode.isAttribute || resolvedTooltipNode.stats.length === 0) {
+      return new Set<string>();
+    }
+    const parsed = parseModLines(resolvedTooltipNode.stats, `Node: ${resolvedTooltipNode.name}`);
+    return new Set(parsed.unsupported.map((u) => u.line));
+  }, [resolvedTooltipNode]);
+
   if (hoveredNodeId === null || !hoverScreenPos || !spec) {
     return null;
   }
 
-  const rawNode = tree.nodes[String(hoveredNodeId)];
+  const rawNode = rawHoveredNode;
   if (!rawNode || rawNode.type === 'OnlyImage' || rawNode.isOnlyImage) {
     return null;
   }
 
-  const node = rawNode.isSwitchable
-    ? (resolveSwitchableNode(tree, spec, rawNode) ?? rawNode)
-    : rawNode;
+  const node = resolvedTooltipNode ?? rawNode;
 
   const typeBadge = getNodeTypeBadge(node);
   const allocMode = getNodeAllocMode(spec, node.id);
@@ -179,14 +224,107 @@ export const NodeTooltip: React.FC<NodeTooltipProps> = ({
           </div>
         ) : node.stats.length > 0 ? (
           <ul className="space-y-1">
-            {node.stats.map((stat, idx) => (
-              <li key={idx} className="text-xs text-sky-200/95 leading-relaxed">
-                {stat}
-              </li>
-            ))}
+            {node.stats.map((stat, idx) => {
+              const isUnsupported = unsupportedStatLines.has(stat);
+              return (
+                <li
+                  key={idx}
+                  className={`flex items-start justify-between gap-1.5 text-xs leading-relaxed ${
+                    isUnsupported ? 'text-amber-300/95' : 'text-sky-200/95'
+                  }`}
+                >
+                  <span>{stat}</span>
+                  {isUnsupported && (
+                    <span className="mt-0.5 inline-flex shrink-0 items-center gap-0.5 rounded border border-amber-500/40 bg-amber-950/50 px-1 py-0 text-[9px] font-semibold text-amber-300">
+                      <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
+                      Unparsed
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <div className="text-xs italic text-slate-500">No explicit modifiers</div>
+        )}
+
+        {/* Lazy Stat Impact Preview */}
+        {hoveredDelta && hoveredDelta.nodeId === node.id && (
+          <div className="border-t border-slate-800/80 pt-2">
+            <div className="mb-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <span>
+                Stat Impact
+                {hoveredDelta.pointCost > 1 ? ` (${hoveredDelta.pointCost} pts)` : ''}
+              </span>
+              {hoveredDelta.loading && (
+                <Loader2 className="h-3 w-3 animate-spin text-amber-400" aria-hidden="true" />
+              )}
+            </div>
+            {hoveredDelta.loading && !hoveredDelta.result ? (
+              <p className="text-[11px] text-slate-400">Calculating impact...</p>
+            ) : hoveredDelta.result ? (
+              (() => {
+                const { result, baseline, pointCost } = hoveredDelta;
+                const rows: Array<{
+                  label: string;
+                  delta: number;
+                  pct: string;
+                  perPoint: string;
+                }> = [];
+                const pushRow = (
+                  label: string,
+                  delta: number,
+                  baseVal: number,
+                  digits = 0,
+                ) => {
+                  if (Math.abs(delta) < 0.05) return;
+                  rows.push({
+                    label,
+                    delta,
+                    pct: formatPctDelta(delta, baseVal),
+                    perPoint:
+                      pointCost > 1
+                        ? ` · ${formatSignedDelta(delta / pointCost, digits)}/pt`
+                        : '',
+                  });
+                };
+                pushRow('DPS', result.dpsDelta, baseline?.totalDps ?? 0, 1);
+                pushRow('EHP', result.ehpDelta, baseline?.effectiveHealthPool ?? 0, 0);
+                pushRow('Life', result.lifeDelta, baseline?.life ?? 0, 0);
+                pushRow('ES', result.esDelta, baseline?.energyShield ?? 0, 0);
+                pushRow('Mana', result.manaDelta, baseline?.mana ?? 0, 0);
+
+                if (rows.length === 0) {
+                  return (
+                    <p className="text-[11px] text-slate-500">
+                      No direct change to tracked DPS/Defence pools
+                    </p>
+                  );
+                }
+
+                return (
+                  <div className="grid grid-cols-1 gap-0.5 font-mono text-[11px]">
+                    {rows.map((row) => (
+                      <div key={row.label} className="flex items-center justify-between gap-2">
+                        <span className="text-slate-400">{row.label}</span>
+                        <span
+                          className={
+                            row.delta > 0 ? 'text-emerald-400' : 'text-rose-400'
+                          }
+                        >
+                          {formatSignedDelta(row.delta, row.label === 'DPS' ? 1 : 0)}
+                          {row.pct}
+                          {row.perPoint && (
+                            <span className="text-[10px] text-slate-400">{row.perPoint}</span>
+                          )}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()
+            ) : null}
+          </div>
         )}
 
         {node.flavourText && node.flavourText.length > 0 && (

@@ -413,9 +413,13 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
                     )}
 
                     {parsed.unsupportedLines.length > 0 && (
-                      <p className="text-[10px] text-amber-300">
-                        {parsed.unsupportedLines.length} unparsed mod(s)
-                      </p>
+                      <div
+                        title={parsed.unsupportedLines.join('\n')}
+                        className="mt-1 inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-950/40 px-1.5 py-0.5 text-[10px] font-medium text-amber-300"
+                      >
+                        <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400" aria-hidden="true" />
+                        <span>{parsed.unsupportedLines.length} unparsed mod(s)</span>
+                      </div>
                     )}
                   </div>
                 ) : (
@@ -456,6 +460,15 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
                     <p className="truncate text-[10px] text-zinc-500">
                       #{id} • {parsed.type} • {parsed.modList.length} mods
                     </p>
+                    {parsed.unsupportedLines.length > 0 && (
+                      <div
+                        title={parsed.unsupportedLines.join('\n')}
+                        className="mt-0.5 inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-950/35 px-1 py-0 text-[9px] text-amber-300"
+                      >
+                        <AlertTriangle className="h-2.5 w-2.5 shrink-0 text-amber-400" aria-hidden="true" />
+                        <span>{parsed.unsupportedLines.length} unparsed</span>
+                      </div>
+                    )}
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <button

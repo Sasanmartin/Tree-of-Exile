@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import {
   type AllocMode,
+  type CalcSnapshot,
   type ItemsPack,
   type PassiveNode,
   type PassiveTreePack,
@@ -13,12 +14,14 @@ import {
 import {
   AlertTriangle,
   Crosshair,
+  Flame,
   FolderOpen,
   GitBranch,
   Plus,
   RefreshCw,
   Search,
   Shield,
+  Sliders,
   Sparkles,
   Trash2,
   X,
@@ -26,13 +29,16 @@ import {
 import type { Platform, SavedBuildSummary } from '../platform';
 import { useBuildStore } from '../store/buildStore';
 import { useUiStore } from '../store/uiStore';
+import { ConfigPanel } from './ConfigPanel';
 import { ItemsPanel } from './ItemsPanel';
+import { PowerReportPanel } from './PowerReportPanel';
 import { SkillsPanel } from './SkillsPanel';
 
 export interface SidebarPanelProps {
   tree: PassiveTreePack;
   skills?: SkillsPack | null;
   itemsPack?: ItemsPack | null;
+  snapshot?: CalcSnapshot | null;
   platform: Platform;
 }
 
@@ -70,7 +76,13 @@ function formatAllocBadge(mode: AllocMode | null): {
   };
 }
 
-export function SidebarPanel({ tree, skills, itemsPack, platform }: SidebarPanelProps) {
+export function SidebarPanel({
+  tree,
+  skills,
+  itemsPack,
+  snapshot,
+  platform,
+}: SidebarPanelProps) {
   const buildId = useBuildStore((s) => s.buildId);
   const build = useBuildStore((s) => s.build);
   const lastConversionReport = useBuildStore((s) => s.lastConversionReport);
@@ -229,30 +241,36 @@ export function SidebarPanel({ tree, skills, itemsPack, platform }: SidebarPanel
   }
 
   const versionMismatch = activeSpec.treeVersion !== tree.treeVersion;
+  const unsupportedCount = snapshot?.unsupportedLineCount ?? 0;
+  const isTreeTabActive =
+    sidebarTab !== 'skills' &&
+    sidebarTab !== 'items' &&
+    sidebarTab !== 'config' &&
+    sidebarTab !== 'power';
 
   return (
     <aside
       aria-label="Build Planner Sidebar"
       className="flex h-full w-80 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950/95 text-xs text-zinc-200"
     >
-      {/* Top Tab Switcher: Tree Nodes, Skills & Gems, Items & Gear */}
+      {/* Top Tab Switcher: Tree, Skills, Items, Config, Power */}
       <div
         role="tablist"
         aria-label="Sidebar sections"
-        className="grid grid-cols-3 gap-1 border-b border-zinc-800 bg-zinc-950 p-2"
+        className="grid grid-cols-5 gap-1 border-b border-zinc-800 bg-zinc-950 p-1.5"
       >
         <button
           type="button"
           role="tab"
-          aria-selected={sidebarTab !== 'skills' && sidebarTab !== 'items'}
+          aria-selected={isTreeTabActive}
           onClick={() => setSidebarTab('tree')}
-          className={`inline-flex min-h-7 items-center justify-center gap-1 rounded border px-1.5 py-1 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
-            sidebarTab !== 'skills' && sidebarTab !== 'items'
+          className={`inline-flex min-h-7 items-center justify-center gap-1 rounded border px-1 py-1 text-[10px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
+            isTreeTabActive
               ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
               : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
           }`}
         >
-          <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+          <GitBranch className="h-3 w-3 shrink-0" aria-hidden="true" />
           <span>Tree</span>
         </button>
         <button
@@ -260,13 +278,13 @@ export function SidebarPanel({ tree, skills, itemsPack, platform }: SidebarPanel
           role="tab"
           aria-selected={sidebarTab === 'skills'}
           onClick={() => setSidebarTab('skills')}
-          className={`inline-flex min-h-7 items-center justify-center gap-1 rounded border px-1.5 py-1 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
+          className={`inline-flex min-h-7 items-center justify-center gap-1 rounded border px-1 py-1 text-[10px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
             sidebarTab === 'skills'
               ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
               : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
           }`}
         >
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
           <span>Skills</span>
         </button>
         <button
@@ -274,14 +292,50 @@ export function SidebarPanel({ tree, skills, itemsPack, platform }: SidebarPanel
           role="tab"
           aria-selected={sidebarTab === 'items'}
           onClick={() => setSidebarTab('items')}
-          className={`inline-flex min-h-7 items-center justify-center gap-1 rounded border px-1.5 py-1 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
+          className={`inline-flex min-h-7 items-center justify-center gap-1 rounded border px-1 py-1 text-[10px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
             sidebarTab === 'items'
               ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
               : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
           }`}
         >
-          <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+          <Shield className="h-3 w-3 shrink-0" aria-hidden="true" />
           <span>Items</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={sidebarTab === 'config'}
+          onClick={() => setSidebarTab('config')}
+          className={`relative inline-flex min-h-7 items-center justify-center gap-1 rounded border px-1 py-1 text-[10px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
+            sidebarTab === 'config'
+              ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+              : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+          }`}
+        >
+          <Sliders className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>Config</span>
+          {unsupportedCount > 0 && (
+            <span
+              title={`${unsupportedCount} unsupported modifier line(s)`}
+              className="rounded-full bg-amber-500/30 px-1 font-mono text-[9px] text-amber-200"
+            >
+              {unsupportedCount}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={sidebarTab === 'power'}
+          onClick={() => setSidebarTab('power')}
+          className={`inline-flex min-h-7 items-center justify-center gap-1 rounded border px-1 py-1 text-[10px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
+            sidebarTab === 'power'
+              ? 'border-orange-500/60 bg-orange-500/15 text-orange-200'
+              : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+          }`}
+        >
+          <Flame className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>Power</span>
         </button>
       </div>
 
@@ -353,6 +407,19 @@ export function SidebarPanel({ tree, skills, itemsPack, platform }: SidebarPanel
       ) : sidebarTab === 'items' ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <ItemsPanel itemsPack={itemsPack} />
+        </div>
+      ) : sidebarTab === 'config' ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <ConfigPanel snapshot={snapshot} />
+        </div>
+      ) : sidebarTab === 'power' ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <PowerReportPanel
+            tree={tree}
+            skills={skills}
+            itemsPack={itemsPack}
+            platform={platform}
+          />
         </div>
       ) : (
         <>
