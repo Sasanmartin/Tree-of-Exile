@@ -780,6 +780,189 @@ export interface UnsupportedModLine {
   line: string;
 }
 
+export interface ItemBaseWeaponDef {
+  PhysicalMin?: number;
+  PhysicalMax?: number;
+  FireMin?: number;
+  FireMax?: number;
+  ColdMin?: number;
+  ColdMax?: number;
+  LightningMin?: number;
+  LightningMax?: number;
+  ChaosMin?: number;
+  ChaosMax?: number;
+  CritChanceBase: number;
+  AttackRateBase: number;
+  Range: number;
+  ReloadTimeBase?: number;
+}
+
+export interface ItemBaseArmourDef {
+  Armour?: number;
+  Evasion?: number;
+  EnergyShield?: number;
+  Ward?: number;
+  BlockChance?: number;
+  MovementPenalty?: number;
+}
+
+export interface ItemBaseFlaskDef {
+  life?: number;
+  mana?: number;
+  duration: number;
+  chargesUsed: number;
+  chargesMax: number;
+  buff?: string[];
+}
+
+export interface ItemBaseCharmDef {
+  duration: number;
+  chargesUsed: number;
+  chargesMax: number;
+  buff?: string[];
+}
+
+export interface ItemBaseDef {
+  name: string;
+  type: string;
+  subType?: string;
+  quality?: number;
+  socketLimit?: number;
+  spirit?: number;
+  charmLimit?: number;
+  tags: Record<string, boolean>;
+  implicit?: string;
+  weapon?: ItemBaseWeaponDef;
+  armour?: ItemBaseArmourDef;
+  flask?: ItemBaseFlaskDef;
+  charm?: ItemBaseCharmDef;
+  req?: {
+    level?: number;
+    str?: number;
+    dex?: number;
+    int?: number;
+  };
+}
+
+export interface RuneSlotModDef {
+  type: 'Rune' | 'SoulCore' | 'Idol';
+  levelReq: number;
+  limit?: number;
+  localMod?: boolean;
+  lines: string[];
+  bondedLines?: string[];
+}
+
+export interface RuneDef {
+  name: string;
+  slots: Record<string, RuneSlotModDef>;
+}
+
+export interface ItemsPack {
+  version: string;
+  pob2Commit: string;
+  extractedAt: string;
+  itemBases: Record<string, ItemBaseDef>;
+  runes: Record<string, RuneDef>;
+  monsterAccuracyTable: number[];
+  monsterDamageTable: number[];
+  monsterArmourTable: number[];
+  monsterEvasionTable: number[];
+  miscConstants: {
+    AccuracyPerDexBase: number;
+    ArmourRatio: number;
+    MaxResistCap: number;
+    ResistFloor: number;
+    BlockChanceCap: number;
+    EvadeChanceCap: number;
+    DeflectionChanceCap: number;
+    DeflectEffect: number;
+    EnergyShieldRechargeBase: number;
+    EnergyShieldRechargeDelay: number;
+    DamageReductionCap: number;
+  };
+}
+
+export interface ItemModLine {
+  raw: string;
+  line: string;
+  implicit?: boolean;
+  enchant?: boolean;
+  rune?: boolean;
+  crafted?: boolean;
+  fractured?: boolean;
+  desecrated?: boolean;
+  disabled?: boolean;
+  bonded?: boolean;
+  augmentType?: 'Rune' | 'SoulCore' | 'Idol';
+}
+
+export interface WeaponData {
+  type: string;
+  name: string;
+  attackRate: number;
+  attackSpeedInc: number;
+  critChance: number;
+  range: number;
+  physicalMin: number;
+  physicalMax: number;
+  fireMin: number;
+  fireMax: number;
+  coldMin: number;
+  coldMax: number;
+  lightningMin: number;
+  lightningMax: number;
+  chaosMin: number;
+  chaosMax: number;
+  physicalDps: number;
+  elementalDps: number;
+  chaosDps: number;
+  totalDps: number;
+}
+
+export interface ArmourData {
+  armourBase: number;
+  armour: number;
+  evasionBase: number;
+  evasion: number;
+  energyShieldBase: number;
+  energyShield: number;
+  wardBase: number;
+  ward: number;
+  blockChance: number;
+}
+
+export interface ParsedItem {
+  raw: string;
+  rarity: 'NORMAL' | 'MAGIC' | 'RARE' | 'UNIQUE' | 'RELIC';
+  name: string;
+  title?: string;
+  baseName: string;
+  type: string;
+  subType?: string;
+  base?: ItemBaseDef;
+  quality: number;
+  itemLevel?: number;
+  levelReq: number;
+  reqStr: number;
+  reqDex: number;
+  reqInt: number;
+  socketCount: number;
+  runes: string[];
+  corrupted: boolean;
+  mirrored: boolean;
+  spiritValue: number;
+  charmLimit: number;
+  implicitModLines: ItemModLine[];
+  enchantModLines: ItemModLine[];
+  runeModLines: ItemModLine[];
+  explicitModLines: ItemModLine[];
+  weaponData?: WeaponData;
+  armourData?: ArmourData;
+  modList: Mod[];
+  unsupportedLines: string[];
+}
+
 export interface CalcSnapshot {
   totalDps: number;
   averageHit: number;
@@ -809,6 +992,40 @@ export interface CalcSnapshot {
   mana: number;
   energyShield: number;
   spirit: number;
+  // Phase 3: Defence, Spirit, Resistances, Accuracy & Weapon Set snapshot
+  activeWeaponSet: 1 | 2;
+  spiritReserved: number;
+  spiritUnreserved: number;
+  armour: number;
+  evasion: number;
+  ward: number;
+  physicalDamageReduction: number;
+  evadeChance: number;
+  blockChance: number;
+  spellBlockChance: number;
+  fireResist: number;
+  fireResistMax: number;
+  fireResistOverCap: number;
+  coldResist: number;
+  coldResistMax: number;
+  coldResistOverCap: number;
+  lightningResist: number;
+  lightningResistMax: number;
+  lightningResistOverCap: number;
+  chaosResist: number;
+  chaosResistMax: number;
+  chaosResistOverCap: number;
+  energyShieldRechargeRate: number;
+  energyShieldRechargeDelay: number;
+  accuracy: number;
+  effectiveHealthPool: number;
+  maxHitTaken: {
+    physical: number;
+    fire: number;
+    cold: number;
+    lightning: number;
+    chaos: number;
+  };
   activeSkillName: string;
   activeSkillId: string;
   supportedGems: string[];

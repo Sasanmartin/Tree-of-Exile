@@ -466,4 +466,48 @@ describe('Integration with extracted data packs (0_5)', () => {
     expect(coreTreeParsed.unsupported).toHaveLength(0);
     expect(coreTreeParsed.mods.length).toBe(lightningAndSpellStats.length);
   });
+
+  it('parses Phase 3 local/global defences, Spirit, slot-scoped ES, block, and keystones', () => {
+    const combinedEs = parseModLine('80% increased Armour and Energy Shield', 'Body');
+    expect(combinedEs.supported).toBe(true);
+    expect(combinedEs.mods[0]).toMatchObject({
+      name: 'ArmourAndEnergyShield',
+      type: 'INC',
+      value: 80,
+    });
+
+    const focusEs = parseModLine('40% increased Energy Shield from Equipped Focus', 'Body');
+    expect(focusEs.supported).toBe(true);
+    expect(focusEs.mods[0]).toMatchObject({
+      name: 'EnergyShield',
+      type: 'INC',
+      value: 40,
+      tags: [{ type: 'SlotName', slotName: 'Weapon 2' }],
+    });
+
+    const spiritFlat = parseModLine('+15 to Spirit', 'Amulet');
+    expect(spiritFlat.supported).toBe(true);
+    expect(spiritFlat.mods[0]).toMatchObject({ name: 'Spirit', type: 'BASE', value: 15 });
+
+    const spiritInc = parseModLine('30% increased Spirit', 'Sceptre');
+    expect(spiritInc.supported).toBe(true);
+    expect(spiritInc.mods[0]).toMatchObject({ name: 'Spirit', type: 'INC', value: 30 });
+
+    const blockMod = parseModLine('25% increased Block chance', 'Shield');
+    expect(blockMod.supported).toBe(true);
+    expect(blockMod.mods[0]).toMatchObject({ name: 'BlockChance', type: 'INC', value: 25 });
+
+    const ci = parseModLine('Chaos Inoculation', 'Keystone');
+    expect(ci.supported).toBe(true);
+    expect(ci.mods[0]).toMatchObject({ name: 'ChaosInoculation', type: 'FLAG', value: true });
+
+    const eb = parseModLine('Eldritch Battery', 'Keystone');
+    expect(eb.supported).toBe(true);
+    expect(eb.mods).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'EldritchBattery', type: 'FLAG', value: true }),
+        expect.objectContaining({ name: 'EnergyShieldConvertToMana', type: 'BASE', value: 100 }),
+      ]),
+    );
+  });
 });

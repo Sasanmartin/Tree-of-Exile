@@ -1,4 +1,10 @@
-import type { Build, CalcSnapshot, PassiveTreePack, SkillsPack } from '@poe2/core';
+import type {
+  Build,
+  CalcSnapshot,
+  ItemsPack,
+  PassiveTreePack,
+  SkillsPack,
+} from '@poe2/core';
 
 export interface SavedBuildSummary {
   id: string;
@@ -12,6 +18,7 @@ export interface SavedBuildSummary {
 export interface GameRepository {
   loadTreePack(treeVersion: string): Promise<PassiveTreePack>;
   loadSkillsPack?(version: string): Promise<SkillsPack>;
+  loadItemsPack?(version: string): Promise<ItemsPack>;
 }
 
 export interface BuildStoreAdapter {
@@ -31,6 +38,7 @@ export interface CalcEngineAdapter {
     build: Build,
     tree: PassiveTreePack,
     skills: SkillsPack,
+    items?: ItemsPack,
   ): Promise<CalcSnapshot>;
 }
 

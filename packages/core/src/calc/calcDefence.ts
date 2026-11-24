@@ -1,0 +1,734 @@
+// Ported from src/Modules/CalcDefence.lua#L32-L1750 @ bb52d6b
+
+import type { SkillGroup } from '../schema/build';
+import {
+  floor,
+  round,
+  SkillType,
+  type ItemsPack,
+  type ParsedItem,
+  type SkillsPack,
+  type StatBreakdown,
+  type StatBreakdownRow,
+} from './types';
+import { buildStatBreakdown, calcMod, calcMods, calcVal, type ModDB } from './modStore';
+
+const ARMOUR_SLOTS = ['Helmet', 'Gloves', 'Boots', 'Body Armour', 'Weapon 2'] as const;
+const RESIST_TYPES = ['Fire', 'Cold', 'Lightning', 'Chaos'] as const;
+const IS_ELEMENTAL_RESIST: Record<(typeof RESIST_TYPES)[number], boolean> = {
+  Fire: true,
+  Cold: true,
+  Lightning: true,
+  Chaos: false,
+};
+
+export interface DefenceResult {
+  life: number;
+  mana: number;
+  energyShield: number;
+  spirit: number;
+  spiritReserved: number;
+  spiritUnreserved: number;
+  armour: number;
+  evasion: number;
+  ward: number;
+  physicalDamageReduction: number;
+  evadeChance: number;
+  blockChance: number;
+  spellBlockChance: number;
+  fireResist: number;
+  fireResistMax: number;
+  fireResistOverCap: number;
+  coldResist: number;
+  coldResistMax: number;
+  coldResistOverCap: number;
+  lightningResist: number;
+  lightningResistMax: number;
+  lightningResistOverCap: number;
+  chaosResist: number;
+  chaosResistMax: number;
+  chaosResistOverCap: number;
+  energyShieldRechargeRate: number;
+  energyShieldRechargeDelay: number;
+  accuracy: number;
+  enemyEvasion: number;
+  enemyAccuracy: number;
+  effectiveHealthPool: number;
+  maxHitTaken: {
+    physical: number;
+    fire: number;
+    cold: number;
+    lightning: number;
+    chaos: number;
+  };
+  breakdowns: Record<string, StatBreakdown>;
+}
+
+// Ported from src/Modules/CalcDefence.lua#L33-L39 @ bb52d6b
+export function calcHitChance(
+  evasion: number,
+  accuracy: number,
+  uncapped = false,
+): number {
+  if (accuracy < 0) return 5;
+  const rawChance = ((accuracy * 1.25) / (accuracy + evasion * 0.3)) * 100;
+  return uncapped
+    ? Math.max(round(rawChance), 5)
+    : Math.max(Math.min(round(rawChance), 100), 5);
+}
+
+// Ported from src/Modules/CalcDefence.lua#L41-L47 @ bb52d6b
+export function calcMonsterHitChance(evasion: number, accuracy: number): number {
+  if (accuracy < 0) return 5;
+  const rawChance = (1 - (0.95 * evasion) / (evasion + 4 * accuracy)) * 100;
+  return Math.max(Math.min(round(rawChance), 100), 5);
+}
+
+// Ported from src/Modules/CalcDefence.lua#L49-L55 @ bb52d6b
+export function calcDeflectChance(
+  deflection: number,
+  accuracy: number,
+  cap = 95,
+): number {
+  if (deflection < 1) return 0;
+  const chanceToNotDeflect = (accuracy / (accuracy + deflection * 0.12)) * 150 - 50;
+  return Math.max(Math.min(100 - round(chanceToNotDeflect), cap), 0);
+}
+
+// Ported from src/Modules/CalcDefence.lua#L57-L69 @ bb52d6b
+export function calcArmourReductionF(
+  armour: number,
+  rawDamage: number,
+  armourRatio = 10,
+): number {
+  if (armour === 0 && rawDamage === 0) return 0;
+  if (armour < 0) {
+    const pos = -armour;
+    return -((pos / (pos + rawDamage * armourRatio)) * 100);
+  }
+  if (armour + rawDamage * armourRatio === 0) return 0;
+  return (armour / (armour + rawDamage * armourRatio)) * 100;
+}
+
+export function calcArmourReduction(
+  armour: number,
+  rawDamage: number,
+  armourRatio = 10,
+): number {
+  return round(calcArmourReductionF(armour, rawDamage, armourRatio));
+}
+
+function getSpiritReservationFromSkillGroups(
+  modDB: ModDB,
+  activeSkillGroups: SkillGroup[],
+  skills: SkillsPack,
+  config: Record<string, number | boolean | string>,
+): { spiritReserved: number; reservedBreakdownRows: StatBreakdownRow[] } {
+  let spiritReserved = 0;
+  const reservedBreakdownRows: StatBreakdownRow[] = [];
+  const countedSkillIds = new Set<string>();
+
+  for (const group of activeSkillGroups) {
+    if (group.enabled === false) continue;
+    for (const gem of group.gems) {
+      if (gem.enabled === false) continue;
+      const gemDef = skills.gems[gem.gemId];
+      const effectId = gem.skillId ?? gemDef?.grantedEffectId ?? gem.gemId;
+      const effectDef = skills.skills[effectId];
+      if (!effectDef) continue;
+
+      const isArchmage = effectDef.id === 'ArchmagePlayer';
+      const hasReservationFlag = Boolean(
+        effectDef.skillTypes?.[SkillType.HasReservation] &&
+          !effectDef.skillTypes?.[SkillType.ReservationBecomesCost],
+      );
+
+      let baseFlat = 0;
+      const lvlData = effectDef.levels?.[String(gem.level ?? 1)] as
+        | (Record<string, unknown> & { spiritReservationFlat?: number })
+        | undefined;
+      if (lvlData && typeof lvlData['spiritReservationFlat'] === 'number') {
+        baseFlat = lvlData['spiritReservationFlat'];
+      } else if (isArchmage) {
+        baseFlat = 100;
+      }
+
+      if ((hasReservationFlag || isArchmage) && baseFlat > 0) {
+        countedSkillIds.add(effectDef.id);
+        const qualEfficiency =
+          isArchmage && gem.quality > 0 ? Math.trunc(0.5 * gem.quality) : 0;
+        const effInc = Math.max(
+          -100,
+          modDB.sum('INC', null, 'SpiritReservationEfficiency', 'ReservationEfficiency') +
+            qualEfficiency,
+        );
+        const effMore = modDB.more(
+          null,
+          'SpiritReservationEfficiency',
+          'ReservationEfficiency',
+        );
+        const reserved = Math.max(0, round(baseFlat / (1 + effInc / 100) / effMore));
+        spiritReserved += reserved;
+        reservedBreakdownRows.push({
+          value: -reserved,
+          modType: 'BASE',
+          source: `Skill: ${effectDef.name}`,
+          name: 'Spirit Reserved',
+          flags: 0,
+          keywordFlags: 0,
+        });
+      }
+    }
+  }
+
+  if (config['enableArchmage'] && !countedSkillIds.has('ArchmagePlayer')) {
+    const effInc = Math.max(
+      -100,
+      modDB.sum('INC', null, 'SpiritReservationEfficiency', 'ReservationEfficiency'),
+    );
+    const effMore = modDB.more(
+      null,
+      'SpiritReservationEfficiency',
+      'ReservationEfficiency',
+    );
+    const reserved = Math.max(0, round(100 / (1 + effInc / 100) / effMore));
+    spiritReserved += reserved;
+    reservedBreakdownRows.push({
+      value: -reserved,
+      modType: 'BASE',
+      source: 'Config: Archmage',
+      name: 'Spirit Reserved',
+      flags: 0,
+      keywordFlags: 0,
+    });
+  }
+
+  return { spiritReserved, reservedBreakdownRows };
+}
+
+/**
+ * Ported core CalcDefence pipeline for PoE 2:
+ * - Resistances (caps, elemental combined, overcap)
+ * - Armour / Evasion / Energy Shield / Ward with slot-scoped scaling & Eldritch Battery conversion
+ * - Physical Damage Reduction (`ArmourRatio = 10`), Evade Chance (`monsterHitChance`), Block Chance
+ * - Spirit budget & persistent reservation (Archmage)
+ * - Accuracy, Max Hit Taken (Physical/Fire/Cold/Lightning/Chaos, incl. MoM & PoE 2 Chaos 2x ES), EHP
+ *
+ * // Ported from src/Modules/CalcDefence.lua#L860-L1750 @ bb52d6b
+ */
+export function calculateDefence(params: {
+  modDB: ModDB;
+  enemyDB: ModDB;
+  playerOutput: Record<string, number>;
+  equippedBySlot: Record<string, ParsedItem>;
+  activeSkillGroups: SkillGroup[];
+  skills: SkillsPack;
+  itemsPack?: ItemsPack;
+  enemyLevel: number;
+  config: Record<string, number | boolean | string>;
+}): DefenceResult {
+  const {
+    modDB,
+    playerOutput,
+    equippedBySlot,
+    activeSkillGroups,
+    skills,
+    itemsPack,
+    enemyLevel,
+    config,
+  } = params;
+
+  const maxResistCap = itemsPack?.miscConstants.MaxResistCap ?? 90;
+  const resistFloor = itemsPack?.miscConstants.ResistFloor ?? -200;
+  const armourRatio = itemsPack?.miscConstants.ArmourRatio ?? 10;
+  const blockChanceCap = itemsPack?.miscConstants.BlockChanceCap ?? 90;
+  const evadeChanceCap = itemsPack?.miscConstants.EvadeChanceCap ?? 95;
+  const dmgReductionCap = itemsPack?.miscConstants.DamageReductionCap ?? 90;
+  const esRechargeBase = itemsPack?.miscConstants.EnergyShieldRechargeBase ?? 0.33;
+  const esRechargeDelayBase = itemsPack?.miscConstants.EnergyShieldRechargeDelay ?? 4;
+
+  // 1. Resistances (CalcDefence.lua#L928-L988)
+  const resists: Record<string, { val: number; max: number; overCap: number }> = {};
+  for (const elem of RESIST_TYPES) {
+    const isElem = IS_ELEMENTAL_RESIST[elem];
+    const overrideTotal = modDB.override(null, `${elem}Resist`);
+    let total: number;
+    if (typeof overrideTotal === 'number') {
+      total = overrideTotal;
+    } else {
+      const resNames = isElem ? [`${elem}Resist`, 'ElementalResist'] : [`${elem}Resist`];
+      const base = modDB.sum('BASE', null, ...resNames);
+      const mult = Math.max(calcMod(modDB, null, ...resNames), 0);
+      total = base * mult;
+    }
+    total = Math.trunc(total);
+
+    const maxNames = isElem
+      ? [`${elem}ResistMax`, 'ElementalResistMax']
+      : [`${elem}ResistMax`];
+    const maxOverride = modDB.override(null, `${elem}ResistMax`);
+    const maxVal = Math.trunc(
+      typeof maxOverride === 'number'
+        ? maxOverride
+        : Math.min(maxResistCap, modDB.sum('BASE', null, ...maxNames)),
+    );
+
+    const final = Math.max(Math.min(total, maxVal), resistFloor);
+    const overCap = Math.max(0, total - maxVal);
+    resists[elem] = { val: final, max: maxVal, overCap };
+    playerOutput[`${elem}Resist`] = final;
+    playerOutput[`${elem}ResistMax`] = maxVal;
+    playerOutput[`${elem}ResistOverCap`] = overCap;
+  }
+
+  // 2. Primary Defences (Armour, Evasion, Energy Shield, Ward) & Eldritch Battery ES->Mana conversion
+  const esToManaPct = modDB.flag(null, 'EldritchBattery')
+    ? 100
+    : Math.min(100, Math.max(0, modDB.sum('BASE', null, 'EnergyShieldConvertToMana')));
+
+  let armour = 0;
+  let evasion = 0;
+  let energyShield = 0;
+  let ward = 0;
+
+  const esSlotRows: StatBreakdownRow[] = [];
+  const armourSlotRows: StatBreakdownRow[] = [];
+  const evasionSlotRows: StatBreakdownRow[] = [];
+  let convertedEsToManaBase = 0;
+
+  for (const slot of ARMOUR_SLOTS) {
+    const item = equippedBySlot[slot];
+    const ad = item?.armourData;
+    if (!ad) continue;
+
+    const slotCfg = { slotName: slot };
+    const slotTagSource = `Item: ${slot} (${item.name})`;
+
+    if (ad.armour > 0) {
+      const { inc, more } = calcMods(
+        modDB,
+        slotCfg,
+        'Armour',
+        'ArmourAndEvasion',
+        'ArmourAndEnergyShield',
+        'Defences',
+      );
+      armour += ad.armour * (1 + inc / 100) * more;
+      armourSlotRows.push({
+        value: ad.armour,
+        modType: 'BASE',
+        source: slotTagSource,
+        name: 'Armour (Local Slot Base)',
+        flags: 0,
+        keywordFlags: 0,
+      });
+    }
+
+    if (ad.evasion > 0) {
+      const { inc, more } = calcMods(
+        modDB,
+        slotCfg,
+        'Evasion',
+        'ArmourAndEvasion',
+        'EvasionAndEnergyShield',
+        'Defences',
+      );
+      evasion += ad.evasion * (1 + inc / 100) * more;
+      evasionSlotRows.push({
+        value: ad.evasion,
+        modType: 'BASE',
+        source: slotTagSource,
+        name: 'Evasion (Local Slot Base)',
+        flags: 0,
+        keywordFlags: 0,
+      });
+    }
+
+    if (ad.energyShield > 0) {
+      if (esToManaPct > 0) {
+        convertedEsToManaBase += ad.energyShield * (esToManaPct / 100);
+      }
+      const remainingFraction = 1 - esToManaPct / 100;
+      if (remainingFraction > 0) {
+        const { inc, more } = calcMods(
+          modDB,
+          slotCfg,
+          'EnergyShield',
+          'ArmourAndEnergyShield',
+          'EvasionAndEnergyShield',
+          'Defences',
+        );
+        energyShield += ad.energyShield * remainingFraction * (1 + inc / 100) * more;
+      }
+      esSlotRows.push({
+        value: ad.energyShield,
+        modType: 'BASE',
+        source: slotTagSource,
+        name: 'Energy Shield (Local Slot Base)',
+        flags: 0,
+        keywordFlags: 0,
+      });
+    }
+
+    if (ad.ward > 0) {
+      const { inc, more } = calcMods(modDB, slotCfg, 'Ward', 'Defences');
+      ward += ad.ward * (1 + inc / 100) * more;
+    }
+  }
+
+  // Global Armour, Evasion, EnergyShield, Ward
+  {
+    const globalArmourBase = modDB.sum('BASE', null, 'Armour', 'ArmourAndEvasion');
+    if (globalArmourBase > 0) {
+      armour +=
+        globalArmourBase * calcMod(modDB, null, 'Armour', 'ArmourAndEvasion', 'Defences');
+    }
+
+    const globalEvaBase = modDB.sum('BASE', null, 'Evasion', 'ArmourAndEvasion');
+    if (globalEvaBase > 0) {
+      evasion +=
+        globalEvaBase * calcMod(modDB, null, 'Evasion', 'ArmourAndEvasion', 'Defences');
+    }
+
+    const globalEsBase = modDB.sum('BASE', null, 'EnergyShield');
+    if (globalEsBase > 0) {
+      if (esToManaPct > 0) {
+        convertedEsToManaBase += globalEsBase * (esToManaPct / 100);
+      }
+      const remainingFraction = 1 - esToManaPct / 100;
+      if (remainingFraction > 0) {
+        energyShield += globalEsBase * remainingFraction * calcMod(modDB, null, 'EnergyShield', 'Defences');
+      }
+    }
+
+    const globalWardBase = modDB.sum('BASE', null, 'Ward');
+    if (globalWardBase > 0) {
+      ward += globalWardBase * calcMod(modDB, null, 'Ward', 'Defences');
+    }
+  }
+
+  if (convertedEsToManaBase > 0) {
+    modDB.newMod('ExtraMana', 'BASE', round(convertedEsToManaBase), 'Eldritch Battery');
+  }
+
+  // Recompute Life / Mana pools cleanly (accounting for Life/Mana conversion, CI, and EB)
+  const chaosInoculation = modDB.flag(null, 'ChaosInoculation');
+  if (chaosInoculation) {
+    resists['Chaos'] = { val: 100, max: 100, overCap: 0 };
+    playerOutput['ChaosResist'] = 100;
+    playerOutput['ChaosResistMax'] = 100;
+  }
+
+  const { val: lifeVal } = calcMods(modDB, null, 'Life');
+  const lifeOverride = modDB.override(null, 'Life');
+  const life = chaosInoculation
+    ? 1
+    : typeof lifeOverride === 'number'
+      ? lifeOverride
+      : Math.max(round(lifeVal + modDB.sum('BASE', null, 'LifeTotal')), 1);
+
+  const manaBase = modDB.sum('BASE', null, 'Mana') + modDB.sum('BASE', null, 'ExtraMana');
+  const manaInc = modDB.sum('INC', null, 'Mana');
+  const manaMore = modDB.more(null, 'Mana');
+  const manaOverride = modDB.override(null, 'Mana');
+  const mana =
+    typeof manaOverride === 'number'
+      ? manaOverride
+      : Math.max(round(manaBase * (1 + manaInc / 100) * manaMore + modDB.sum('BASE', null, 'ManaTotal')), 0);
+
+  const esOverride = modDB.override(null, 'EnergyShield');
+  energyShield = modDB.flag(null, 'CannotHaveES') || modDB.flag(null, 'EldritchBattery')
+    ? 0
+    : typeof esOverride === 'number'
+      ? esOverride
+      : Math.max(round(energyShield), 0);
+
+  armour = Math.max(round(armour), 0);
+  evasion = Math.max(round(evasion), 0);
+  ward = Math.max(round(ward), 0);
+
+  playerOutput['Life'] = life;
+  playerOutput['Mana'] = mana;
+  playerOutput['EnergyShield'] = energyShield;
+  playerOutput['Armour'] = armour;
+  playerOutput['Evasion'] = evasion;
+  playerOutput['Ward'] = ward;
+  modDB.multipliers['Life'] = life;
+  modDB.multipliers['Mana'] = mana;
+  modDB.multipliers['EnergyShield'] = energyShield;
+
+  // ES Recharge Rate & Delay
+  const rechargeRateMod = calcMod(modDB, null, 'EnergyShieldRecharge', 'EnergyShieldRecoveryRate');
+  const rechargeFasterMod = Math.max(0.1, calcMod(modDB, null, 'EnergyShieldRechargeFaster'));
+  const energyShieldRechargeRate = round(energyShield * esRechargeBase * rechargeRateMod, 1);
+  const energyShieldRechargeDelay = round(esRechargeDelayBase / rechargeFasterMod, 2);
+
+  // 3. Spirit Budget & Reservations
+  const spirit = Math.max(0, round(calcVal(modDB, 'Spirit')));
+  playerOutput['Spirit'] = spirit;
+  const { spiritReserved, reservedBreakdownRows } = getSpiritReservationFromSkillGroups(
+    modDB,
+    activeSkillGroups,
+    skills,
+    config,
+  );
+  const spiritUnreserved = spirit - spiritReserved;
+  playerOutput['SpiritReserved'] = spiritReserved;
+  playerOutput['SpiritUnreserved'] = spiritUnreserved;
+
+  // 4. Enemy Accuracy, Physical Damage Reduction, Evade Chance, Block Chance, Accuracy
+  const clampedEnemyLevel = Math.max(1, Math.min(100, Math.round(enemyLevel)));
+  const enemyAccuracy =
+    itemsPack?.monsterAccuracyTable[clampedEnemyLevel - 1] ?? 140;
+  const enemyEvasion =
+    itemsPack?.monsterEvasionTable[clampedEnemyLevel - 1] ?? 160;
+  const defaultMonsterDmg =
+    (itemsPack?.monsterDamageTable[clampedEnemyLevel - 1] ?? 100) * 1.5;
+  const enemyPhysHitDamage =
+    typeof config['enemyPhysicalHitDamage'] === 'number' && config['enemyPhysicalHitDamage'] > 0
+      ? config['enemyPhysicalHitDamage']
+      : defaultMonsterDmg;
+
+  const armourPdr = calcArmourReduction(armour, enemyPhysHitDamage, armourRatio);
+  const extraPdr = modDB.sum('BASE', null, 'PhysicalDamageReduction');
+  const physicalDamageReduction = Math.min(
+    dmgReductionCap,
+    Math.max(0, armourPdr + extraPdr),
+  );
+
+  let evadeChance = 0;
+  if (!modDB.flag(null, 'CannotEvade')) {
+    const evadeBase = modDB.sum('BASE', null, 'EvadeChance');
+    const evadeMod = calcMod(modDB, null, 'EvadeChance');
+    const rawEvade = (100 - calcMonsterHitChance(evasion, enemyAccuracy) + evadeBase) * evadeMod;
+    const maxEvade = modDB.max(null, 'EvadeChanceMax') ?? evadeChanceCap;
+    evadeChance = Math.max(0, Math.min(maxEvade, round(rawEvade)));
+  }
+
+  const shieldBaseBlock = equippedBySlot['Weapon 2']?.armourData?.blockChance ?? 0;
+  const blockMax = Math.min(
+    blockChanceCap,
+    modDB.sum('BASE', null, 'BaseBlockChanceMax') + modDB.sum('BASE', null, 'BlockChanceMax') ||
+      75,
+  );
+  const blockTotal = round(
+    (shieldBaseBlock + modDB.sum('BASE', null, 'BlockChance')) *
+      calcMod(modDB, null, 'BlockChance'),
+  );
+  const blockChance = modDB.flag(null, 'CannotBlockAttacks')
+    ? 0
+    : Math.max(0, Math.min(blockMax, blockTotal));
+  const spellBlockChance = modDB.flag(null, 'CannotBlockSpells')
+    ? 0
+    : modDB.flag(null, 'SpellBlockChanceIsBlockChance')
+      ? blockChance
+      : Math.max(
+          0,
+          Math.min(
+            blockMax,
+            round(modDB.sum('BASE', null, 'SpellBlockChance') * calcMod(modDB, null, 'BlockChance')),
+          ),
+        );
+
+  const accuracy = Math.max(0, round(calcVal(modDB, 'Accuracy')));
+  playerOutput['Accuracy'] = accuracy;
+
+  // 5. Max Hit Taken & Effective Health Pool (CalcDefence.lua#L588-L699)
+  const momPct = Math.min(
+    100,
+    Math.max(0, modDB.sum('BASE', null, 'DamageTakenFromManaBeforeLife', 'MindOverMatter')),
+  );
+  const momFraction = momPct / 100;
+  const momManaPool =
+    momFraction > 0 && momFraction < 1
+      ? Math.min(life / (1 - momFraction) - life, mana)
+      : momFraction >= 1
+        ? mana
+        : 0;
+
+  const computeMaxHit = (dmgType: 'Physical' | 'Fire' | 'Cold' | 'Lightning' | 'Chaos'): number => {
+    if (dmgType === 'Chaos' && chaosInoculation) {
+      return 999999;
+    }
+
+    let mult = 1;
+    if (dmgType === 'Physical') {
+      mult = 1 - physicalDamageReduction / 100;
+    } else {
+      mult = 1 - (resists[dmgType]?.val ?? 0) / 100;
+      const armourAppliesPct = modDB.sum('BASE', null, `ArmourAppliesTo${dmgType}DamageTaken`);
+      if (armourAppliesPct > 0 && armour > 0) {
+        const effectiveArmour = armour * (armourAppliesPct / 100);
+        const elemPdr = calcArmourReduction(effectiveArmour, enemyPhysHitDamage, armourRatio);
+        mult *= 1 - elemPdr / 100;
+      }
+    }
+
+    const damageTakenMore = modDB.more(null, 'DamageTakenWhenHit');
+    mult *= damageTakenMore;
+
+    if (mult <= 0) return 999999;
+
+    // In PoE 2, Chaos damage deals 2x damage to Energy Shield unless ChaosNotDoubleESDamage
+    const esMult =
+      dmgType === 'Chaos' && !modDB.flag(null, 'ChaosNotDoubleESDamage') ? 2 : 1;
+    const effectiveEs = energyShield / esMult;
+    const rawPool = life + effectiveEs + momManaPool;
+    return Math.max(0, round(rawPool / mult));
+  };
+
+  const maxHitTaken = {
+    physical: computeMaxHit('Physical'),
+    fire: computeMaxHit('Fire'),
+    cold: computeMaxHit('Cold'),
+    lightning: computeMaxHit('Lightning'),
+    chaos: computeMaxHit('Chaos'),
+  };
+
+  const avgHitPool =
+    (maxHitTaken.physical +
+      maxHitTaken.fire +
+      maxHitTaken.cold +
+      maxHitTaken.lightning +
+      Math.min(maxHitTaken.chaos, 50_000)) /
+    5;
+  const hitThroughChance = Math.max(
+    0.05,
+    (1 - evadeChance / 100) * (1 - blockChance / 100),
+  );
+  const effectiveHealthPool = round(avgHitPool / hitThroughChance);
+
+  // 6. Breakdowns
+  const esBreakdown = buildStatBreakdown(modDB, 'Maximum Energy Shield', ['EnergyShield', 'Defences'], null, {
+    finalOverride: energyShield,
+    includeBaseMods: false,
+  });
+  for (const row of esSlotRows) {
+    esBreakdown.rows.unshift(row);
+  }
+  esBreakdown.formulaLines.unshift(
+    `Gear Base ES: ${esSlotRows.reduce((s, r) => s + r.value, 0)}`,
+    `Final Energy Shield: ${energyShield} (Recharge ${energyShieldRechargeRate}/s after ${energyShieldRechargeDelay}s)`,
+  );
+
+  const armourBreakdown = buildStatBreakdown(modDB, 'Armour', ['Armour', 'Defences'], null, {
+    finalOverride: armour,
+    includeBaseMods: false,
+  });
+  for (const row of armourSlotRows) {
+    armourBreakdown.rows.unshift(row);
+  }
+  armourBreakdown.formulaLines.unshift(
+    `Estimated PDR vs Lv${clampedEnemyLevel} Hit (${round(enemyPhysHitDamage)} dmg): ${physicalDamageReduction}%`,
+  );
+
+  const evasionBreakdown = buildStatBreakdown(modDB, 'Evasion Rating', ['Evasion', 'Defences'], null, {
+    finalOverride: evasion,
+    includeBaseMods: false,
+  });
+  for (const row of evasionSlotRows) {
+    evasionBreakdown.rows.unshift(row);
+  }
+  evasionBreakdown.formulaLines.unshift(
+    `Estimated Evade vs Lv${clampedEnemyLevel} Acc (${enemyAccuracy}): ${evadeChance}%`,
+  );
+
+  const spiritBreakdown = buildStatBreakdown(modDB, 'Spirit', ['Spirit'], null, {
+    finalOverride: spiritUnreserved,
+  });
+  spiritBreakdown.rows.push(...reservedBreakdownRows);
+  spiritBreakdown.formulaLines = [
+    `Maximum Spirit: ${spirit}`,
+    `Reserved: ${spiritReserved}`,
+    `Unreserved: ${spiritUnreserved}`,
+  ];
+
+  const makeResistBd = (elem: (typeof RESIST_TYPES)[number]): StatBreakdown => {
+    const r = resists[elem]!;
+    const bd = buildStatBreakdown(
+      modDB,
+      `${elem} Resistance`,
+      IS_ELEMENTAL_RESIST[elem] ? [`${elem}Resist`, 'ElementalResist'] : [`${elem}Resist`],
+      null,
+      { finalOverride: r.val },
+    );
+    bd.formulaLines = [
+      `Uncapped Total: ${r.val + r.overCap}%`,
+      `Maximum Cap: ${r.max}%`,
+      `Effective ${elem} Resist: ${r.val}% (${r.overCap}% over cap)`,
+    ];
+    return bd;
+  };
+
+  const ehpBreakdown: StatBreakdown = {
+    stat: 'EHP',
+    label: 'Effective Hit Pool',
+    finalValue: effectiveHealthPool,
+    base: life + energyShield + round(momManaPool),
+    inc: 0,
+    more: round(1 / hitThroughChance, 3),
+    formulaLines: [
+      `Raw Pool: ${life} Life + ${energyShield} ES${momManaPool > 0 ? ` + ${round(momManaPool)} MoM Mana` : ''}`,
+      `Max Hit (Phys/Fire/Cold/Light/Chaos): ${maxHitTaken.physical} / ${maxHitTaken.fire} / ${maxHitTaken.cold} / ${maxHitTaken.lightning} / ${maxHitTaken.chaos}`,
+      `Avoidance Multiplier: x${round(1 / hitThroughChance, 2)} (Evade ${evadeChance}%, Block ${blockChance}%)`,
+      `Estimated Effective Hit Pool: ${effectiveHealthPool}`,
+    ],
+    rows: [
+      { value: life, modType: 'BASE', source: 'Pools', name: 'Maximum Life', flags: 0, keywordFlags: 0 },
+      { value: energyShield, modType: 'BASE', source: 'Pools', name: 'Maximum Energy Shield', flags: 0, keywordFlags: 0 },
+      { value: physicalDamageReduction, modType: 'BASE', source: 'Mitigation', name: 'Physical Damage Reduction %', flags: 0, keywordFlags: 0 },
+      { value: evadeChance, modType: 'BASE', source: 'Avoidance', name: 'Evade Chance %', flags: 0, keywordFlags: 0 },
+      { value: blockChance, modType: 'BASE', source: 'Avoidance', name: 'Block Chance %', flags: 0, keywordFlags: 0 },
+    ],
+  };
+
+  return {
+    life,
+    mana,
+    energyShield,
+    spirit,
+    spiritReserved,
+    spiritUnreserved,
+    armour,
+    evasion,
+    ward,
+    physicalDamageReduction,
+    evadeChance,
+    blockChance,
+    spellBlockChance,
+    fireResist: resists['Fire']!.val,
+    fireResistMax: resists['Fire']!.max,
+    fireResistOverCap: resists['Fire']!.overCap,
+    coldResist: resists['Cold']!.val,
+    coldResistMax: resists['Cold']!.max,
+    coldResistOverCap: resists['Cold']!.overCap,
+    lightningResist: resists['Lightning']!.val,
+    lightningResistMax: resists['Lightning']!.max,
+    lightningResistOverCap: resists['Lightning']!.overCap,
+    chaosResist: resists['Chaos']!.val,
+    chaosResistMax: resists['Chaos']!.max,
+    chaosResistOverCap: resists['Chaos']!.overCap,
+    energyShieldRechargeRate,
+    energyShieldRechargeDelay,
+    accuracy,
+    enemyEvasion,
+    enemyAccuracy,
+    effectiveHealthPool,
+    maxHitTaken,
+    breakdowns: {
+      EnergyShield: esBreakdown,
+      Armour: armourBreakdown,
+      Evasion: evasionBreakdown,
+      Spirit: spiritBreakdown,
+      FireResist: makeResistBd('Fire'),
+      ColdResist: makeResistBd('Cold'),
+      LightningResist: makeResistBd('Lightning'),
+      ChaosResist: makeResistBd('Chaos'),
+      BlockChance: buildStatBreakdown(modDB, 'Block Chance', ['BlockChance'], null, {
+        baseOverride: shieldBaseBlock + modDB.sum('BASE', null, 'BlockChance'),
+        finalOverride: blockChance,
+      }),
+      EHP: ehpBreakdown,
+    },
+  };
+}

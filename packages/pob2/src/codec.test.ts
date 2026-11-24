@@ -500,5 +500,70 @@ describe('PoB 2 Share-Code & XML Codec (@poe2/pob2)', () => {
 
       expect(decoded).toEqual(original);
     });
+
+    it('round-trips <Items> with Runes, Weapon Set 2 swap slots, and <ConfigSet>', () => {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="75" mainSocketGroup="1" activeWeaponSet="2">
+		<PlayerStat stat="Life" value="1200"/>
+	</Build>
+	<Tree activeSpec="1">
+		<Spec title="SetSwap" treeVersion="0_5" classId="3" ascendClassId="1" secondaryAscendClassId="0" nodes="54447,123,456" masteryEffects="">
+			<WeaponSet1 nodes="123"/>
+			<WeaponSet2 nodes="456"/>
+			<Sockets/>
+			<Overrides>
+				<AttributeOverride strNodes="" dexNodes="" intNodes=""/>
+			</Overrides>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1" useSecondWeaponSet="true">
+		<Item id="1">Rarity: RARE
+Tempest Wand
+Attuned Wand
+Implicits: 0
++3 to Level of all Lightning Spell Skills</Item>
+		<Item id="2">Rarity: RARE
+Soul Beacon
+Crystal Focus
+Quality: 20
+Sockets: S
+Rune: Atmohua's Soul Core of Retreat
+Implicits: 0
++40 to maximum Energy Shield</Item>
+		<ItemSet id="1" title="Main" useSecondWeaponSet="true">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Weapon 2 Swap" itemId="2"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Default">
+			<Skill enabled="true" mainActiveSkill="1" label="Arc">
+				<Gem gemId="Arc" skillId="ArcPlayer" level="20" quality="20" enabled="true"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Mapping">
+			<Input name="enemyIsShocked" boolean="true"/>
+			<Input name="ArcLightningInfused" boolean="true"/>
+			<Input name="enemyLightningResist" number="30"/>
+		</ConfigSet>
+	</Config>
+</PathOfBuilding2>`;
+
+      const parsed = parsePob2Xml(xml);
+      expect(parsed.activeWeaponSet).toBe(2);
+      expect(parsed.items['2']?.raw).toContain("Rune: Atmohua's Soul Core of Retreat");
+      expect(parsed.itemSets[0]?.slots['Weapon 1']).toBe(1);
+      expect(parsed.itemSets[0]?.slots['Weapon 2 Swap']).toBe(2);
+      expect(parsed.config['enemyIsShocked']).toBe(true);
+      expect(parsed.config['ArcLightningInfused']).toBe(true);
+      expect(parsed.config['enemyLightningResist']).toBe(30);
+
+      const exported = serializePob2Xml(parsed);
+      const reparsed = parsePob2Xml(exported);
+      expect(reparsed).toEqual(parsed);
+    });
   });
 });

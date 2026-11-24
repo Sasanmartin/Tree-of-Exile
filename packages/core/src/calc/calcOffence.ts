@@ -19,9 +19,11 @@ import {
   type CalcSnapshot,
   type GemDef,
   type GrantedEffectDef,
+  type ItemsPack,
   type Mod,
   type ModCfg,
   type ModTag,
+  type ParsedItem,
   type SkillLevelData,
   type SkillStatSet,
   type SkillsPack,
@@ -43,6 +45,8 @@ import {
   type ModStore,
 } from './modStore';
 import { parseModLines } from './modParser';
+import { parseItem } from './item';
+import { calcHitChance, calculateDefence } from './calcDefence';
 
 const DMG_TYPES = ['Physical', 'Lightning', 'Cold', 'Fire', 'Chaos'] as const;
 type DamageType = (typeof DMG_TYPES)[number];
@@ -607,6 +611,7 @@ export function calculateBuild(
   build: Build,
   tree: PassiveTreePack,
   skills: SkillsPack,
+  itemsPack?: ItemsPack,
 ): CalcSnapshot {
   const unsupportedMods: UnsupportedModLine[] = [];
 
@@ -658,6 +663,10 @@ export function calculateBuild(
   const baseCritBonus =
     skills.characterConstants?.['base_critical_hit_damage_bonus'] ?? 100;
 
+  const cfgMap = build.config ?? {};
+  const resistPenalty =
+    typeof cfgMap['resistancePenalty'] === 'number' ? cfgMap['resistancePenalty'] : -60;
+
   modDB.newMod('Life', 'BASE', lifePerLevel, 'Base', {
     type: 'Multiplier',
     var: 'Level',
@@ -671,6 +680,15 @@ export function calculateBuild(
   modDB.newMod('Spirit', 'BASE', 0, 'Base');
   modDB.newMod('CritMultiplier', 'BASE', baseCritBonus, 'Base');
   modDB.newMod('CritChanceCap', 'BASE', 100, 'Base');
+  modDB.newMod('FireResist', 'BASE', resistPenalty, 'Base');
+  modDB.newMod('ColdResist', 'BASE', resistPenalty, 'Base');
+  modDB.newMod('LightningResist', 'BASE', resistPenalty, 'Base');
+  modDB.newMod('ChaosResist', 'BASE', 0, 'Base');
+  modDB.newMod('FireResistMax', 'BASE', 75, 'Base');
+  modDB.newMod('ColdResistMax', 'BASE', 75, 'Base');
+  modDB.newMod('LightningResistMax', 'BASE', 75, 'Base');
+  modDB.newMod('ChaosResistMax', 'BASE', 75, 'Base');
+  modDB.newMod('BaseBlockChanceMax', 'BASE', 75, 'Base');
   modDB.newMod('PowerChargesMax', 'BASE', 3, 'Base');
   modDB.newMod('FrenzyChargesMax', 'BASE', 3, 'Base');
   modDB.newMod('EnduranceChargesMax', 'BASE', 3, 'Base');
@@ -680,10 +698,10 @@ export function calculateBuild(
   modDB.conditions['Buffed'] = true;
   modDB.conditions['Combat'] = true;
   modDB.conditions['Effective'] = true;
-  modDB.conditions[`WeaponSet${build.activeWeaponSet ?? 1}`] = true;
+  const activeWeaponSet: 1 | 2 = build.activeWeaponSet === 2 ? 2 : 1;
+  modDB.conditions[`WeaponSet${activeWeaponSet}`] = true;
 
   // Apply build.config toggles & numeric inputs
-  const cfgMap = build.config ?? {};
   for (const [key, val] of Object.entries(cfgMap)) {
     if (typeof val === 'boolean') {
       modDB.conditions[key] = val;
@@ -776,52 +794,82 @@ export function calculateBuild(
     }
   }
 
-  // Collect equipped items from activeItemSet
+  // Collect equipped items from activeItemSet with strict Weapon Set 1 / 2 swapping
+  const equippedBySlot: Record<string, ParsedItem> = {};
   const itemSetIndex = Math.min(
     Math.max(0, build.activeItemSet ?? 0),
     Math.max(0, (build.itemSets?.length ?? 1) - 1),
   );
   const activeItemSet = build.itemSets?.[itemSetIndex] ?? build.itemSets?.[0];
   if (activeItemSet && activeItemSet.slots) {
-    const activeWeaponSet = build.activeWeaponSet ?? 1;
     for (const [slotName, itemId] of Object.entries(activeItemSet.slots)) {
-      if (
-        activeWeaponSet === 1 &&
-        (slotName.endsWith('Swap') || slotName.includes('Weapon Set 2'))
-      ) {
+      const isSwapSlot =
+        slotName === 'Weapon 1 Swap' ||
+        slotName === 'Weapon 2 Swap' ||
+        slotName.endsWith('Swap') ||
+        slotName.includes('Weapon Set 2');
+      const isPrimaryWeaponSlot = slotName === 'Weapon 1' || slotName === 'Weapon 2';
+
+      // Strict weapon-set scoping: Set 1 uses Weapon 1/2 only; Set 2 uses Weapon 1/2 Swap only
+      if (activeWeaponSet === 1 && isSwapSlot) {
         continue;
       }
-      if (
-        activeWeaponSet === 2 &&
-        (slotName === 'Weapon 1' || slotName === 'Weapon 2') &&
-        (activeItemSet.slots[`${slotName} Swap`] !== undefined ||
-          activeItemSet.slots[`${slotName} Set 2`] !== undefined)
-      ) {
+      if (activeWeaponSet === 2 && isPrimaryWeaponSlot) {
         continue;
       }
+
+      const normalizedSlot =
+        activeWeaponSet === 2 && isSwapSlot
+          ? slotName.replace(' Swap', '').replace(' Weapon Set 2', '').trim()
+          : slotName;
+
       const storedItem = build.items?.[String(itemId)];
       if (!storedItem || !storedItem.raw) continue;
 
-      const { itemName, statLines, baseEnergyShield } = extractItemModLines(
-        storedItem.raw,
-      );
-      const source = `Item: ${slotName} (${itemName})`;
-      const parsed = parseModLines(statLines, source);
-      modDB.addList(parsed.mods);
-      if (
-        baseEnergyShield > 0 &&
-        !parsed.mods.some((m) => m.name === 'EnergyShield' && m.type === 'BASE')
-      ) {
-        modDB.newMod('EnergyShield', 'BASE', baseEnergyShield, source);
+      const parsedItem = parseItem(storedItem.raw, itemsPack, normalizedSlot);
+      equippedBySlot[normalizedSlot] = parsedItem;
+
+      const source = `Item: ${normalizedSlot} (${parsedItem.name})`;
+      modDB.addList(parsedItem.modList);
+
+      if (parsedItem.spiritValue > 0) {
+        modDB.newMod('Spirit', 'BASE', parsedItem.spiritValue, source);
       }
-      if (parsed.unsupported.length > 0) {
-        unsupportedMods.push(...parsed.unsupported);
+
+      if (parsedItem.unsupportedLines.length > 0) {
+        for (const uLine of parsedItem.unsupportedLines) {
+          unsupportedMods.push({ line: uLine, source });
+        }
       }
     }
   }
 
+  // Set Using* weapon/offhand conditions
+  const mainHand = equippedBySlot['Weapon 1'];
+  const offHand = equippedBySlot['Weapon 2'];
+  if (mainHand) {
+    if (mainHand.type) {
+      modDB.conditions[`Using${mainHand.type.replace(/\s+/g, '')}`] = true;
+    }
+    if (mainHand.weaponData) {
+      player.weaponData1 = mainHand.weaponData;
+    }
+  } else {
+    modDB.conditions['Unarmed'] = true;
+  }
+  if (offHand) {
+    if (offHand.type) {
+      modDB.conditions[`Using${offHand.type.replace(/\s+/g, '')}`] = true;
+    }
+    if (offHand.weaponData) {
+      player.weaponData2 = offHand.weaponData;
+    }
+  } else {
+    modDB.conditions['OffHandIsEmpty'] = true;
+  }
+
   // =========================================================================
-  // Step 2: CalcPerform & CalcDefence — Attributes, Inherent Bonuses, Pools, Charges
+  // Step 2: CalcPerform & CalcDefence — Attributes, Inherent Bonuses, Pools, Charges, Defences
   // =========================================================================
   // Calculate Str, Dex, Int twice so PerStat / PercentStat dependencies resolve
   for (let pass = 0; pass < 2; pass++) {
@@ -832,8 +880,9 @@ export function calculateBuild(
     }
   }
 
-  // PoE 2 inherent attribute bonuses (CalcPerform.lua#L496-L520):
-  // +2 Life per Strength, +2 Mana per Intelligence, +5 Accuracy per Dexterity
+  // PoE 2 inherent attribute bonuses (CalcPerform.lua#L496-L520, Data.lua#L242):
+  // +2 Life per Strength, +2 Mana per Intelligence, +6 Accuracy per Dexterity
+  const accPerDex = itemsPack?.miscConstants.AccuracyPerDexBase ?? 6;
   if (!modDB.flag(null, 'NoAttributeBonuses')) {
     const inherentMult = modDB.flag(null, 'DoubledInherentAttributeBonuses') ? 2 : 1;
     if (
@@ -866,23 +915,23 @@ export function calculateBuild(
       modDB.newMod(
         'Accuracy',
         'BASE',
-        playerOutput['Dex']! * 5 * inherentMult,
+        playerOutput['Dex']! * accPerDex * inherentMult,
         'Dexterity',
       );
     }
   }
 
-  // Calculate pools: Life, Mana, Spirit, EnergyShield
-  for (const pool of ['Life', 'Mana', 'Spirit', 'EnergyShield'] as const) {
-    const override = modDB.override(null, pool);
-    if (typeof override === 'number') {
-      playerOutput[pool] = override;
-    } else {
-      const { val } = calcMods(modDB, null, pool);
-      playerOutput[pool] = Math.max(round(val), pool === 'Life' ? 1 : 0);
-    }
-    modDB.multipliers[pool] = playerOutput[pool]!;
-  }
+  const skillSetIndex = Math.min(
+    Math.max(0, build.activeSkillSet ?? 0),
+    Math.max(0, (build.skillSets?.length ?? 1) - 1),
+  );
+  const activeSkillSet = build.skillSets?.[skillSetIndex] ?? build.skillSets?.[0];
+  const groups = activeSkillSet?.groups ?? [];
+
+  const enemyLevel =
+    typeof cfgMap['enemyLevel'] === 'number'
+      ? cfgMap['enemyLevel']
+      : Math.min(85, charLevel);
 
   // Calculate charges
   for (const charge of ['Power', 'Frenzy', 'Endurance'] as const) {
@@ -922,15 +971,68 @@ export function calculateBuild(
     modDB.newMod('ManaRegen', 'INC', floor(20 * surgeEffect), surgeSource);
   }
 
+  // Run CalcDefence (pools incl. Eldritch Battery & CI, Armour, Evasion, ES, Resistances, Block, Spirit, EHP)
+  const defence = calculateDefence({
+    modDB,
+    enemyDB,
+    playerOutput,
+    equippedBySlot,
+    activeSkillGroups: groups,
+    skills,
+    itemsPack,
+    enemyLevel,
+    config: cfgMap,
+  });
+
+  // Apply Archmage persistent buff if enabled and Spirit allows
+  let archmageGem: Gem | undefined;
+  for (const group of groups) {
+    if (group.enabled === false) continue;
+    for (const gem of group.gems) {
+      if (gem.enabled === false) continue;
+      if (gem.skillId === 'ArchmagePlayer' || gem.gemId === 'Archmage') {
+        archmageGem = gem;
+        break;
+      }
+    }
+    if (archmageGem) break;
+  }
+  if (
+    (archmageGem || cfgMap['enableArchmage']) &&
+    (defence.spiritUnreserved >= 0 || cfgMap['ignoreSpiritLimit'])
+  ) {
+    const amDef = skills.skills['ArchmagePlayer'];
+    const amLvl = archmageGem?.level ?? 20;
+    const amQual = archmageGem?.quality ?? 0;
+    const baseGainPer100 =
+      amDef?.constantStats?.find((c) => c[0].includes('gain_as_lightning'))?.[1] ?? 4;
+    const gainPer100 = baseGainPer100 + amQual * 0.05;
+    modDB.newMod(
+      'DamageGainAsLightning',
+      'BASE',
+      gainPer100,
+      `Buff: Archmage (Lv ${amLvl})`,
+      ModFlag.Spell,
+      0,
+      { type: 'PerStat', stat: 'Mana', div: 100 },
+    );
+    const extraManaPermyriad =
+      amDef?.levels?.[String(amLvl)]?.values?.[0] ?? 600;
+    const extraManaCost = round((defence.mana * extraManaPermyriad) / 10000);
+    if (extraManaCost > 0) {
+      modDB.newMod(
+        'ManaCostBase',
+        'BASE',
+        extraManaCost,
+        `Buff: Archmage (Lv ${amLvl})`,
+        ModFlag.Spell,
+      );
+    }
+  }
+
   // =========================================================================
   // Step 3: CalcActiveSkill & CalcOffence — Main Skill, Supports, Offence
   // =========================================================================
-  const skillSetIndex = Math.min(
-    Math.max(0, build.activeSkillSet ?? 0),
-    Math.max(0, (build.skillSets?.length ?? 1) - 1),
-  );
-  const activeSkillSet = build.skillSets?.[skillSetIndex] ?? build.skillSets?.[0];
-  const groups = activeSkillSet?.groups ?? [];
   const mainGroupIndex = Math.max(0, (build.mainSocketGroup ?? 1) - 1);
   let mainGroup: SkillGroup | undefined = groups[mainGroupIndex];
   if (!mainGroup || mainGroup.enabled === false) {
@@ -1362,7 +1464,13 @@ export function calculateBuild(
   playerOutput['CastTime'] = castTime;
 
   // Critical Hit Chance & Critical Damage Bonus (CalcOffence.lua#L3817-L4040)
-  const hitChance = 100;
+  const isAttackSkill =
+    Boolean(skillTypes[SkillType.Attack] || baseFlags['attack']) &&
+    !Boolean(skillTypes[SkillType.Spell] || baseFlags['spell']);
+  const hitChance =
+    isAttackSkill && !skillModList.flag(skillCfg, 'CannotBeEvaded')
+      ? calcHitChance(defence.enemyEvasion, defence.accuracy)
+      : 100;
   let critChance = 0;
   let critMultiplier = 1;
   let critEffect = 1;
@@ -1762,6 +1870,26 @@ export function calculateBuild(
       keywordFlags: minEntry?.mod.keywordFlags ?? 0,
     });
   }
+  const gainAsLightningTab = skillModList.tabulate(
+    'BASE',
+    skillCfg,
+    'DamageGainAsLightning',
+    'ElementalDamageGainAsLightning',
+    'PhysicalDamageGainAsLightning',
+    'LightningDamageGainAsLightning',
+    'ColdDamageGainAsLightning',
+    'FireDamageGainAsLightning',
+  );
+  for (const gainEntry of gainAsLightningTab) {
+    lightningBreakdown.rows.push({
+      value: Number(gainEntry.value) || 0,
+      modType: 'BASE',
+      source: gainEntry.mod.source ?? 'Unknown',
+      name: `${gainEntry.mod.name} (%)`,
+      flags: gainEntry.mod.flags,
+      keywordFlags: gainEntry.mod.keywordFlags,
+    });
+  }
 
   const totalDpsBreakdown: StatBreakdown = {
     stat: 'TotalDPS',
@@ -1864,15 +1992,9 @@ export function calculateBuild(
       finalOverride: playerOutput['Life'],
     }),
     Mana: buildStatBreakdown(modDB, 'Maximum Mana', ['Mana'], null, {
-      finalOverride: playerOutput['Mana'],
+      finalOverride: defence.mana,
     }),
-    EnergyShield: buildStatBreakdown(
-      modDB,
-      'Maximum Energy Shield',
-      ['EnergyShield'],
-      null,
-      { finalOverride: playerOutput['EnergyShield'] },
-    ),
+    ...defence.breakdowns,
     Int: buildStatBreakdown(modDB, 'Intelligence', ['Int'], null, {
       finalOverride: playerOutput['Int'],
     }),
@@ -1909,10 +2031,37 @@ export function calculateBuild(
     str: playerOutput['Str'] ?? baseStr,
     dex: playerOutput['Dex'] ?? baseDex,
     int: playerOutput['Int'] ?? baseInt,
-    life: playerOutput['Life'] ?? 42,
-    mana: playerOutput['Mana'] ?? 64,
-    energyShield: playerOutput['EnergyShield'] ?? 0,
-    spirit: playerOutput['Spirit'] ?? 0,
+    life: defence.life,
+    mana: defence.mana,
+    energyShield: defence.energyShield,
+    spirit: defence.spirit,
+    activeWeaponSet,
+    spiritReserved: defence.spiritReserved,
+    spiritUnreserved: defence.spiritUnreserved,
+    armour: defence.armour,
+    evasion: defence.evasion,
+    ward: defence.ward,
+    physicalDamageReduction: defence.physicalDamageReduction,
+    evadeChance: defence.evadeChance,
+    blockChance: defence.blockChance,
+    spellBlockChance: defence.spellBlockChance,
+    fireResist: defence.fireResist,
+    fireResistMax: defence.fireResistMax,
+    fireResistOverCap: defence.fireResistOverCap,
+    coldResist: defence.coldResist,
+    coldResistMax: defence.coldResistMax,
+    coldResistOverCap: defence.coldResistOverCap,
+    lightningResist: defence.lightningResist,
+    lightningResistMax: defence.lightningResistMax,
+    lightningResistOverCap: defence.lightningResistOverCap,
+    chaosResist: defence.chaosResist,
+    chaosResistMax: defence.chaosResistMax,
+    chaosResistOverCap: defence.chaosResistOverCap,
+    energyShieldRechargeRate: defence.energyShieldRechargeRate,
+    energyShieldRechargeDelay: defence.energyShieldRechargeDelay,
+    accuracy: defence.accuracy,
+    effectiveHealthPool: defence.effectiveHealthPool,
+    maxHitTaken: defence.maxHitTaken,
     activeSkillName,
     activeSkillId,
     supportedGems: supportedGemNames,

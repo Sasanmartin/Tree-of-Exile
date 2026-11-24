@@ -1,4 +1,10 @@
-import { BuildSchema, type Build, type PassiveTreePack, type SkillsPack } from '@poe2/core';
+import {
+  BuildSchema,
+  type Build,
+  type ItemsPack,
+  type PassiveTreePack,
+  type SkillsPack,
+} from '@poe2/core';
 import type { Platform, SavedBuildSummary } from '@poe2/planner';
 import { createBrowserCalcEngine } from './calcWorker';
 
@@ -9,6 +15,8 @@ const treePackCache = new Map<string, PassiveTreePack>();
 const treePackInFlight = new Map<string, Promise<PassiveTreePack>>();
 const skillsPackCache = new Map<string, SkillsPack>();
 const skillsPackInFlight = new Map<string, Promise<SkillsPack>>();
+const itemsPackCache = new Map<string, ItemsPack>();
+const itemsPackInFlight = new Map<string, Promise<ItemsPack>>();
 
 let memoryClipboardFallback = '';
 
@@ -105,6 +113,37 @@ export const browserDevPlatform: Platform = {
       })();
 
       skillsPackInFlight.set(version, request);
+      return request;
+    },
+
+    async loadItemsPack(version: string): Promise<ItemsPack> {
+      const cached = itemsPackCache.get(version);
+      if (cached) {
+        return cached;
+      }
+
+      const existingPromise = itemsPackInFlight.get(version);
+      if (existingPromise) {
+        return existingPromise;
+      }
+
+      const request = (async () => {
+        try {
+          const response = await fetch(`/packs/${version}/items.json`);
+          if (!response.ok) {
+            throw new Error(
+              `Failed to load items pack "${version}": ${response.status} ${response.statusText}`,
+            );
+          }
+          const pack = (await response.json()) as ItemsPack;
+          itemsPackCache.set(version, pack);
+          return pack;
+        } finally {
+          itemsPackInFlight.delete(version);
+        }
+      })();
+
+      itemsPackInFlight.set(version, request);
       return request;
     },
   },

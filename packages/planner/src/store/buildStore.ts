@@ -58,6 +58,14 @@ export interface BuildStoreState {
   updateGemInGroup: (groupIndex: number, gemIndex: number, patch: Partial<Gem>) => void;
   removeGemFromGroup: (groupIndex: number, gemIndex: number) => void;
   setConfigValue: (key: string, value: number | boolean | string | undefined) => void;
+
+  // Phase 3: Items & ItemSet actions
+  addItem: (raw: string) => number;
+  updateItem: (itemId: number, raw: string) => void;
+  deleteItem: (itemId: number) => void;
+  equipItem: (slotName: string, itemId: number | null) => void;
+  setActiveItemSet: (index: number) => void;
+  addItemSet: (title?: string) => void;
 }
 
 function updateActiveSpec(build: Build, updater: (spec: TreeSpec) => TreeSpec): Build {
@@ -396,6 +404,111 @@ export const useBuildStore = create<BuildStoreState>()(
             },
           };
         }),
+
+      addItem: (raw) => {
+        const existingIds = Object.keys(get().build.items ?? {})
+          .map((k) => Number(k))
+          .filter((n) => Number.isFinite(n));
+        const nextId = existingIds.length > 0 ? Math.max(...existingIds) + 1 : 1;
+        set((state) => ({
+          build: {
+            ...state.build,
+            items: {
+              ...state.build.items,
+              [String(nextId)]: { id: nextId, raw },
+            },
+          },
+        }));
+        return nextId;
+      },
+
+      updateItem: (itemId, raw) =>
+        set((state) => {
+          const existing = state.build.items?.[String(itemId)];
+          if (!existing) return state;
+          return {
+            build: {
+              ...state.build,
+              items: {
+                ...state.build.items,
+                [String(itemId)]: { ...existing, raw },
+              },
+            },
+          };
+        }),
+
+      deleteItem: (itemId) =>
+        set((state) => {
+          const nextItems = { ...state.build.items };
+          delete nextItems[String(itemId)];
+          const nextItemSets = state.build.itemSets.map((itemSet) => {
+            const nextSlots: Record<string, number> = {};
+            for (const [slotName, id] of Object.entries(itemSet.slots)) {
+              if (id !== itemId) {
+                nextSlots[slotName] = id;
+              }
+            }
+            return { ...itemSet, slots: nextSlots };
+          });
+          return {
+            build: {
+              ...state.build,
+              items: nextItems,
+              itemSets: nextItemSets,
+            },
+          };
+        }),
+
+      equipItem: (slotName, itemId) =>
+        set((state) => {
+          const sets =
+            state.build.itemSets.length > 0 ? state.build.itemSets : [{ slots: {} }];
+          const idx = Math.min(
+            Math.max(0, state.build.activeItemSet),
+            sets.length - 1,
+          );
+          const currentSet = sets[idx]!;
+          const nextSlots = { ...currentSet.slots };
+          if (itemId === null) {
+            delete nextSlots[slotName];
+          } else {
+            nextSlots[slotName] = itemId;
+          }
+          const nextSets = [...sets];
+          nextSets[idx] = { ...currentSet, slots: nextSlots };
+          return {
+            build: {
+              ...state.build,
+              itemSets: nextSets,
+            },
+          };
+        }),
+
+      setActiveItemSet: (index) =>
+        set((state) => ({
+          build: {
+            ...state.build,
+            activeItemSet: Math.min(
+              Math.max(0, index),
+              Math.max(0, state.build.itemSets.length - 1),
+            ),
+          },
+        })),
+
+      addItemSet: (title) =>
+        set((state) => ({
+          build: {
+            ...state.build,
+            itemSets: [
+              ...state.build.itemSets,
+              {
+                title: title ?? `Gear Set ${state.build.itemSets.length + 1}`,
+                slots: {},
+              },
+            ],
+            activeItemSet: state.build.itemSets.length,
+          },
+        })),
     }),
     {
       partialize: (state) => ({ build: state.build }),

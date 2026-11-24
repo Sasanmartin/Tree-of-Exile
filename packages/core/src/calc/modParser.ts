@@ -576,7 +576,16 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
   // ---------------------------------------------------------------------------
   // 1. Keystones & Special Flags / Mechanics
   // ---------------------------------------------------------------------------
-  if (/^all damage from hits is taken from your mana before life$/i.test(coreText)) {
+  if (/^chaos inoculation$/i.test(coreText) || /^maximum life becomes 1, immune to chaos damage$/i.test(coreText)) {
+    return [makeMod('ChaosInoculation', 'FLAG', true, source, 0, 0, tags, originalLine)];
+  }
+  if (/^eldritch battery$/i.test(coreText) || /^converts all energy shield to mana$/i.test(coreText)) {
+    return [
+      makeMod('EldritchBattery', 'FLAG', true, source, 0, 0, tags, originalLine),
+      makeMod('EnergyShieldConvertToMana', 'BASE', 100, source, 0, 0, tags, originalLine),
+    ];
+  }
+  if (/^mind over matter$/i.test(coreText) || /^all damage(?: from hits)? is taken from(?: your)? mana before life$/i.test(coreText)) {
     return [makeMod('DamageTakenFromManaBeforeLife', 'BASE', 100, source, 0, 0, tags, originalLine)];
   }
   if (/^you have (\d+)% less mana regeneration rate$/i.test(coreText)) {
@@ -706,7 +715,7 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
   // ---------------------------------------------------------------------------
   // 3. Pools & Defences (Life, Mana, Energy Shield, Spirit, Armour, Evasion)
   // ---------------------------------------------------------------------------
-  if ((m = /^([+-]?\d+(?:\.\d+)?) to maximum (life|mana|energy shield|spirit)$/i.exec(coreText))) {
+  if ((m = /^([+-]?\d+(?:\.\d+)?) to (?:maximum )?(life|mana|energy shield|spirit)$/i.exec(coreText))) {
     const val = Number(m[1]);
     const pool = m[2]!.toLowerCase();
     const map: Record<string, string> = {
@@ -744,7 +753,7 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
     };
     return [makeMod(map[m[3]!.toLowerCase()]!, modType, rawVal * sign, source, 0, 0, tags, originalLine)];
   }
-  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) (energy shield|armour|evasion rating|evasion)$/i.exec(coreText))) {
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) (energy shield|armour|evasion rating|evasion|spirit)$/i.exec(coreText))) {
     const rawVal = Number(m[1]);
     const kw = m[2]!.toLowerCase();
     const modType: ModType = kw === 'more' || kw === 'less' ? 'MORE' : 'INC';
@@ -754,6 +763,7 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
       armour: 'Armour',
       'evasion rating': 'Evasion',
       evasion: 'Evasion',
+      spirit: 'Spirit',
     };
     return [makeMod(map[m[3]!.toLowerCase()]!, modType, rawVal * sign, source, 0, 0, tags, originalLine)];
   }
@@ -763,6 +773,98 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
       makeMod('EnergyShield', 'INC', val, source, 0, 0, tags, originalLine),
       makeMod('Mana', 'INC', val, source, 0, 0, tags, originalLine),
     ];
+  }
+  if ((m = /^([+-]?\d+(?:\.\d+)?) to (armour and evasion(?: rating)?|armour and energy shield|evasion(?: rating)? and energy shield|armour, evasion(?: rating)? and energy shield)$/i.exec(coreText))) {
+    const val = Number(m[1]);
+    const target = m[2]!.toLowerCase().replace(/\s+rating/g, '');
+    const map: Record<string, string> = {
+      'armour and evasion': 'ArmourAndEvasion',
+      'armour and energy shield': 'ArmourAndEnergyShield',
+      'evasion and energy shield': 'EvasionAndEnergyShield',
+      'armour, evasion and energy shield': 'Defences',
+    };
+    return [makeMod(map[target]!, 'BASE', val, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) (armour and evasion(?: rating)?|armour and energy shield|evasion(?: rating)? and energy shield|armour, evasion(?: rating)? and energy shield|defences)$/i.exec(coreText))) {
+    const rawVal = Number(m[1]);
+    const kw = m[2]!.toLowerCase();
+    const modType: ModType = kw === 'more' || kw === 'less' ? 'MORE' : 'INC';
+    const sign = kw === 'reduced' || kw === 'less' ? -1 : 1;
+    const target = m[3]!.toLowerCase().replace(/\s+rating/g, '');
+    const map: Record<string, string> = {
+      'armour and evasion': 'ArmourAndEvasion',
+      'armour and energy shield': 'ArmourAndEnergyShield',
+      'evasion and energy shield': 'EvasionAndEnergyShield',
+      'armour, evasion and energy shield': 'Defences',
+      defences: 'Defences',
+    };
+    return [makeMod(map[target]!, modType, rawVal * sign, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) (armour|evasion rating|evasion|energy shield) from equipped (focus|body armour|helmet|gloves|boots|shield)$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    const statRaw = m[3]!.toLowerCase();
+    const slotRaw = m[4]!.toLowerCase();
+    const statMap: Record<string, string> = {
+      armour: 'Armour',
+      'evasion rating': 'Evasion',
+      evasion: 'Evasion',
+      'energy shield': 'EnergyShield',
+    };
+    const slotMap: Record<string, string> = {
+      focus: 'Weapon 2',
+      shield: 'Weapon 2',
+      'body armour': 'Body Armour',
+      helmet: 'Helmet',
+      gloves: 'Gloves',
+      boots: 'Boots',
+    };
+    return [
+      makeMod(
+        statMap[statRaw]!,
+        'INC',
+        val,
+        source,
+        0,
+        0,
+        [{ type: 'SlotName', slotName: slotMap[slotRaw]! }, ...tags],
+        originalLine,
+      ),
+    ];
+  }
+  if ((m = /^([+-]?\d+(?:\.\d+)?)% to(?: chance to)? block(?: chance)?$/i.exec(coreText)) ||
+      (m = /^([+-]?\d+(?:\.\d+)?)% block chance$/i.exec(coreText))) {
+    return [makeMod('BlockChance', 'BASE', Number(m[1]), source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) (?:chance to block|block chance)$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('BlockChance', 'INC', val, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% additional physical damage reduction$/i.exec(coreText))) {
+    return [makeMod('PhysicalDamageReduction', 'BASE', Number(m[1]), source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^\+?(\d+(?:\.\d+)?)% of armour also applies to (fire|cold|lightning|elemental) damage(?: taken(?: from hits)?)?$/i.exec(coreText))) {
+    const val = Number(m[1]);
+    const target = m[2]!.toLowerCase();
+    if (target === 'elemental') {
+      return [
+        makeMod('ArmourAppliesToFireDamageTaken', 'BASE', val, source, 0, 0, tags, originalLine),
+        makeMod('ArmourAppliesToColdDamageTaken', 'BASE', val, source, 0, 0, tags, originalLine),
+        makeMod('ArmourAppliesToLightningDamageTaken', 'BASE', val, source, 0, 0, tags, originalLine),
+      ];
+    }
+    const elem = ELEMENT_MAP[target]!;
+    return [makeMod(`ArmourAppliesTo${elem}DamageTaken`, 'BASE', val, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) effect of socketed (runes|soul cores|augments)$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    const kind = m[3]!.toLowerCase();
+    const stat =
+      kind === 'runes'
+        ? 'SocketedRuneEffect'
+        : kind === 'soul cores'
+          ? 'SocketedSoulCoreEffect'
+          : 'SocketedAugmentItemEffect';
+    return [makeMod(stat, 'INC', val, source, 0, 0, tags, originalLine)];
   }
 
   // ---------------------------------------------------------------------------
@@ -860,9 +962,9 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
       makeMod(`${e2}Resist`, 'BASE', val, source, 0, 0, tags, originalLine),
     ];
   }
-  if ((m = /^([+-]?\d+(?:\.\d+)?)% to maximum (fire|cold|lightning|chaos|all elemental) resistances?$/i.exec(coreText))) {
+  if ((m = /^([+-]?\d+(?:\.\d+)?)% to (?:maximum (fire|cold|lightning|chaos|all elemental)|all maximum elemental) resistances?$/i.exec(coreText))) {
     const val = Number(m[1]);
-    const target = m[2]!.toLowerCase();
+    const target = (m[2] ?? 'all elemental').toLowerCase();
     if (target === 'all elemental') {
       return [
         makeMod('FireResistMax', 'BASE', val, source, 0, 0, tags, originalLine),

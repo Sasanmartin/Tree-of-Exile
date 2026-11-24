@@ -1,0 +1,1029 @@
+// Ported from src/Classes/Item.lua#L90-L2908 @ bb52d6b
+
+import {
+  and64,
+  ModFlag,
+  round,
+  type ArmourData,
+  type ItemBaseDef,
+  type ItemModLine,
+  type ItemsPack,
+  type Mod,
+  type ModType,
+  type ParsedItem,
+  type WeaponData,
+} from './types';
+import { parseModLine } from './modParser';
+import { setSource } from './modStore';
+
+const DMG_TYPES = ['Physical', 'Lightning', 'Cold', 'Fire', 'Chaos'] as const;
+
+export const EQUIPMENT_SLOTS = [
+  'Weapon 1',
+  'Weapon 2',
+  'Weapon 1 Swap',
+  'Weapon 2 Swap',
+  'Helmet',
+  'Body Armour',
+  'Gloves',
+  'Boots',
+  'Amulet',
+  'Ring 1',
+  'Ring 2',
+  'Belt',
+  'Flask 1',
+  'Flask 2',
+] as const;
+
+const METADATA_LINE_PREFIXES = [
+  'item class:',
+  'rarity:',
+  'unique id:',
+  'item level:',
+  'quality:',
+  'levelreq:',
+  'requires level',
+  'requires class',
+  'requires:',
+  'sockets:',
+  'rune:',
+  'implicits:',
+  'radius:',
+  'limited to:',
+  'variant:',
+  'selected variant:',
+  'base variant:',
+  'selected base variant:',
+  'version:',
+  'selected version:',
+  'has alt variant',
+  'selected alt variant',
+  'league:',
+  'source:',
+  'crafted:',
+  'implicit:',
+  'prefix:',
+  'suffix:',
+  'catalyst:',
+  'catalystquality:',
+  'talisman tier:',
+  'cluster jewel',
+  'charm slots:',
+  'spirit:',
+  'weapon range:',
+  'physical damage:',
+  'elemental damage:',
+  'chaos damage:',
+  'critical hit chance:',
+  'critical strike chance:',
+  'attacks per second:',
+  'reload time:',
+  'chance to block:',
+  'block chance:',
+  'armour:',
+  'evasion:',
+  'evasion rating:',
+  'energy shield:',
+  'ward:',
+  'runic ward:',
+];
+
+const FOOTER_LINES = new Set([
+  'corrupted',
+  'twice corrupted',
+  'unidentified',
+  'mirrored',
+  'split',
+  'synthesised',
+  'sanctified',
+  'fractured item',
+  'searing exarch item',
+  'eater of worlds item',
+  'requirements:',
+  'desecrated prefix',
+  'desecrated suffix',
+]);
+
+function applyRange(line: string, range = 0.5): string {
+  // Replace PoB `(min-max)` roll ranges cleanly, preserving negative signs
+  return line.replace(
+    /\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g,
+    (_full, rawMin: string, rawMax: string) => {
+      const min = Number(rawMin);
+      const max = Number(rawMax);
+      const val = min + (max - min) * range;
+      const isFloat = rawMin.includes('.') || rawMax.includes('.');
+      return isFloat ? String(round(val, 2)) : String(Math.round(val));
+    },
+  );
+}
+
+// Ported from src/Classes/Item.lua#L2424-L2451 @ bb52d6b
+function calcLocal(
+  mods: Mod[],
+  name: string,
+  type: ModType,
+  flags: number,
+): number {
+  let result = type === 'MORE' ? 1 : 0;
+  let i = 0;
+  while (i < mods.length) {
+    const mod = mods[i]!;
+    if (
+      mod.name === name &&
+      mod.type === type &&
+      mod.flags === flags &&
+      mod.keywordFlags === 0 &&
+      mod.tags.length === 0
+    ) {
+      if (type === 'MORE') {
+        result *= (100 + Number(mod.value)) / 100;
+      } else if (type === 'FLAG') {
+        if (mod.value) result = 1;
+      } else {
+        result += Number(mod.value) || 0;
+      }
+      mods.splice(i, 1);
+    } else {
+      i++;
+    }
+  }
+  return result;
+}
+
+function getSocketedAugmentTypes(base: ItemBaseDef): {
+  baseType?: 'weapon' | 'armour' | 'caster';
+  specificType: string;
+} {
+  const subType = base.subType?.toLowerCase();
+  const itemType = base.type.toLowerCase();
+  const baseType: 'weapon' | 'armour' | 'caster' | undefined = base.weapon
+    ? 'weapon'
+    : base.armour
+      ? 'armour'
+      : base.tags?.['wand'] || base.tags?.['staff'] || base.tags?.['sceptre']
+        ? 'caster'
+        : undefined;
+
+  const specificType =
+    subType === 'warstaff'
+      ? 'quarterstaff'
+      : itemType === 'shield' && subType === 'evasion'
+        ? 'buckler'
+        : itemType;
+
+  return { baseType, specificType };
+}
+
+function findItemBase(
+  candidateLines: string[],
+  itemBases: Record<string, ItemBaseDef> | undefined,
+): { baseName: string; base?: ItemBaseDef; matchedLineIndex: number } {
+  if (!itemBases) {
+    const fallbackName = candidateLines[1] || candidateLines[0] || 'Custom Item';
+    return { baseName: fallbackName, matchedLineIndex: -1 };
+  }
+
+  // Exact match on any early non-metadata line
+  for (let i = 0; i < Math.min(candidateLines.length, 6); i++) {
+    const stripped = candidateLines[i]!.replace(/^Superior\s+/i, '').trim();
+    if (itemBases[stripped]) {
+      return { baseName: stripped, base: itemBases[stripped], matchedLineIndex: i };
+    }
+  }
+
+  // Longest substring match for NORMAL/MAGIC items with prefix/suffix in name
+  let best: { name: string; base: ItemBaseDef; lineIdx: number } | null = null;
+  for (let i = 0; i < Math.min(candidateLines.length, 3); i++) {
+    const line = candidateLines[i]!.replace(/^Superior\s+/i, '').trim();
+    for (const [baseName, baseDef] of Object.entries(itemBases)) {
+      if (line.includes(baseName)) {
+        if (!best || baseName.length > best.name.length) {
+          best = { name: baseName, base: baseDef, lineIdx: i };
+        }
+      }
+    }
+  }
+  if (best) {
+    return {
+      baseName: best.name,
+      base: best.base,
+      matchedLineIndex: best.lineIdx,
+    };
+  }
+
+  return {
+    baseName: candidateLines[1] || candidateLines[0] || 'Custom Item',
+    matchedLineIndex: -1,
+  };
+}
+
+function parseLeadingNumber(text: string): number {
+  const m = /([+-]?\d+(?:\.\d+)?)/.exec(text);
+  return m ? Number(m[1]) : 0;
+}
+
+/**
+ * Parses a raw PoB 2 or in-game PoE 2 copied item text into a structured `ParsedItem`
+ * with resolved base stats, local weapon/armour/spirit properties, socketed runes, and global `Mod[]`.
+ *
+ * // Ported from src/Classes/Item.lua#L93-L2908 @ bb52d6b
+ */
+export function parseItem(
+  raw: string,
+  itemsPack?: ItemsPack,
+  slotName = 'Item',
+): ParsedItem {
+  const rawLines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0 && !/^-+$/.test(l));
+
+  let rarity: ParsedItem['rarity'] = 'RARE';
+  let quality = 0;
+  let itemLevel: number | undefined;
+  let levelReq = 1;
+  let socketCount = 0;
+  const runes: string[] = [];
+  let corrupted = false;
+  let mirrored = false;
+  let rawSpirit: number | undefined;
+  let rawCharmLimit: number | undefined;
+
+  const rawArmourHeader: {
+    Armour?: number;
+    Evasion?: number;
+    EnergyShield?: number;
+    Ward?: number;
+    BlockChance?: number;
+  } = {};
+
+  const nonMetaHeaderCandidates: string[] = [];
+  let implicitDividerSeen = false;
+  let expectedImplicitsCount = -1;
+  const modRawLines: Array<{
+    raw: string;
+    cleaned: string;
+    flags: Omit<ItemModLine, 'raw' | 'line'>;
+    range?: number;
+  }> = [];
+
+  for (let i = 0; i < rawLines.length; i++) {
+    const line = rawLines[i]!;
+    const lower = line.toLowerCase();
+
+    if (lower.startsWith('rarity:')) {
+      const val = line.slice('rarity:'.length).trim().toUpperCase();
+      if (
+        val === 'NORMAL' ||
+        val === 'MAGIC' ||
+        val === 'RARE' ||
+        val === 'UNIQUE' ||
+        val === 'RELIC'
+      ) {
+        rarity = val;
+      }
+      continue;
+    }
+
+    if (lower.startsWith('quality:')) {
+      quality = parseLeadingNumber(line.slice('quality:'.length));
+      continue;
+    }
+
+    if (lower.startsWith('item level:')) {
+      itemLevel = parseLeadingNumber(line.slice('item level:'.length));
+      continue;
+    }
+
+    if (lower.startsWith('levelreq:')) {
+      levelReq = parseLeadingNumber(line.slice('levelreq:'.length)) || 1;
+      continue;
+    }
+
+    if (lower.startsWith('requires level')) {
+      levelReq = parseLeadingNumber(line.slice('requires level'.length)) || 1;
+      continue;
+    }
+
+    if (lower.startsWith('sockets:')) {
+      const socketVal = line.slice('sockets:'.length);
+      const matches = socketVal.match(/[SsRrGgBbWwAa]/g);
+      socketCount = matches ? matches.length : 0;
+      continue;
+    }
+
+    if (lower.startsWith('rune:')) {
+      const runeName = line.slice('rune:'.length).trim();
+      runes.push(runeName);
+      continue;
+    }
+
+    if (lower.startsWith('spirit:')) {
+      rawSpirit = parseLeadingNumber(line.slice('spirit:'.length));
+      continue;
+    }
+
+    if (lower.startsWith('charm slots:')) {
+      rawCharmLimit = parseLeadingNumber(line.slice('charm slots:'.length));
+      continue;
+    }
+
+    if (lower.startsWith('armour:')) {
+      rawArmourHeader.Armour = parseLeadingNumber(line.slice('armour:'.length));
+      continue;
+    }
+    if (lower.startsWith('evasion rating:')) {
+      rawArmourHeader.Evasion = parseLeadingNumber(line.slice('evasion rating:'.length));
+      continue;
+    }
+    if (lower.startsWith('evasion:')) {
+      rawArmourHeader.Evasion = parseLeadingNumber(line.slice('evasion:'.length));
+      continue;
+    }
+    if (lower.startsWith('energy shield:')) {
+      rawArmourHeader.EnergyShield = parseLeadingNumber(
+        line.slice('energy shield:'.length),
+      );
+      continue;
+    }
+    if (lower.startsWith('ward:') || lower.startsWith('runic ward:')) {
+      rawArmourHeader.Ward = parseLeadingNumber(line.slice(line.indexOf(':') + 1));
+      continue;
+    }
+    if (lower.startsWith('chance to block:') || lower.startsWith('block chance:')) {
+      rawArmourHeader.BlockChance = parseLeadingNumber(line.slice(line.indexOf(':') + 1));
+      continue;
+    }
+
+    if (lower.startsWith('implicits:')) {
+      implicitDividerSeen = true;
+      expectedImplicitsCount = Math.max(
+        0,
+        Math.floor(parseLeadingNumber(line.slice('implicits:'.length))),
+      );
+      continue;
+    }
+
+    if (FOOTER_LINES.has(lower)) {
+      if (lower === 'corrupted' || lower === 'twice corrupted') corrupted = true;
+      if (lower === 'mirrored') mirrored = true;
+      continue;
+    }
+
+    // Reminder text in parentheses e.g. "(Local modifiers increase this weapon's stats)"
+    if (line.startsWith('(') && line.endsWith(')')) {
+      continue;
+    }
+
+    if (METADATA_LINE_PREFIXES.some((prefix) => lower.startsWith(prefix))) {
+      continue;
+    }
+
+    // Check if still in item title / base name header section
+    const hasBracesOrSuffix =
+      /\{(?:rune|enchant|crafted|fractured|desecrated|implicit|range:)/i.test(line) ||
+      /\s+\((?:implicit|enchant|rune|crafted|fractured|desecrated)\)$/i.test(line);
+    if (!implicitDividerSeen && !hasBracesOrSuffix && nonMetaHeaderCandidates.length < 2) {
+      // If a header line doesn't look like a mod line yet (or is in top 2 header lines), record it as title/base candidate
+      const looksLikeModifier =
+        /^\+?\d/.test(line) ||
+        /^adds \d/i.test(line) ||
+        /^grants skill:/i.test(line) ||
+        /^gain \d/i.test(line);
+      if (!looksLikeModifier) {
+        nonMetaHeaderCandidates.push(line);
+        continue;
+      }
+    }
+
+    // Parse inline PoB flags and trailing in-game suffix tags
+    const lineFlags: Omit<ItemModLine, 'raw' | 'line'> = {};
+    let rangeVal: number | undefined;
+    let working = line.replace(/\{([a-zA-Z]+):?([^}]*)\}/g, (_m, k: string, v: string) => {
+      const key = k.toLowerCase();
+      if (key === 'range') {
+        const parsed = Number(v);
+        if (Number.isFinite(parsed)) rangeVal = parsed;
+      } else if (key === 'rune') {
+        lineFlags.rune = true;
+        lineFlags.enchant = true;
+        lineFlags.implicit = true;
+      } else if (key === 'enchant') {
+        lineFlags.enchant = true;
+        lineFlags.implicit = true;
+      } else if (key === 'implicit') {
+        lineFlags.implicit = true;
+      } else if (key === 'crafted') {
+        lineFlags.crafted = true;
+      } else if (key === 'fractured') {
+        lineFlags.fractured = true;
+      } else if (key === 'desecrated') {
+        lineFlags.desecrated = true;
+      } else if (key === 'disabled') {
+        lineFlags.disabled = true;
+      }
+      return '';
+    });
+
+    working = working.replace(
+      /\s*\((implicit|enchant|rune|crafted|fractured|desecrated)\)\s*$/i,
+      (_m, tag: string) => {
+        const t = tag.toLowerCase();
+        if (t === 'rune') {
+          lineFlags.rune = true;
+          lineFlags.enchant = true;
+          lineFlags.implicit = true;
+        } else if (t === 'enchant') {
+          lineFlags.enchant = true;
+          lineFlags.implicit = true;
+        } else if (t === 'implicit') {
+          lineFlags.implicit = true;
+        } else if (t === 'crafted') {
+          lineFlags.crafted = true;
+        } else if (t === 'fractured') {
+          lineFlags.fractured = true;
+        } else if (t === 'desecrated') {
+          lineFlags.desecrated = true;
+        }
+        return '';
+      },
+    );
+
+    if (
+      implicitDividerSeen &&
+      expectedImplicitsCount > 0 &&
+      modRawLines.length < expectedImplicitsCount &&
+      !lineFlags.enchant &&
+      !lineFlags.rune
+    ) {
+      lineFlags.implicit = true;
+    }
+
+    const cleaned = applyRange(working.trim(), rangeVal ?? 0.5);
+    if (cleaned.length > 0) {
+      modRawLines.push({
+        raw: line,
+        cleaned,
+        flags: lineFlags,
+        ...(rangeVal !== undefined ? { range: rangeVal } : {}),
+      });
+    }
+  }
+
+  // Resolve base item definition from itemsPack
+  const { baseName, base } = findItemBase(
+    nonMetaHeaderCandidates,
+    itemsPack?.itemBases,
+  );
+  const title =
+    nonMetaHeaderCandidates.length >= 2 && nonMetaHeaderCandidates[0] !== baseName
+      ? nonMetaHeaderCandidates[0]
+      : undefined;
+  const name = title ? `${title}, ${baseName}` : nonMetaHeaderCandidates[0] || baseName;
+
+  if (base?.req?.level && levelReq === 1) {
+    levelReq = base.req.level;
+  }
+
+  const type =
+    base?.type ?? inferItemTypeFromNameOrHeaders(baseName, rawArmourHeader, rawLines);
+  const subType = base?.subType;
+
+  const implicitModLines: ItemModLine[] = [];
+  const enchantModLines: ItemModLine[] = [];
+  const runeModLines: ItemModLine[] = [];
+  const explicitModLines: ItemModLine[] = [];
+
+  for (const ml of modRawLines) {
+    const entry: ItemModLine = {
+      raw: ml.raw,
+      line: ml.cleaned,
+      ...ml.flags,
+    };
+    if (ml.flags.rune) {
+      runeModLines.push(entry);
+    } else if (ml.flags.enchant) {
+      enchantModLines.push(entry);
+    } else if (ml.flags.implicit) {
+      implicitModLines.push(entry);
+    } else {
+      explicitModLines.push(entry);
+    }
+  }
+
+  // Resolve socketed Runes / Soul Cores from itemsPack.runes (Item.lua#L2140-L2212)
+  if (runes.length > 0 && base && itemsPack?.runes) {
+    const { baseType, specificType } = getSocketedAugmentTypes(base);
+    const existingRuneLines = new Set(runeModLines.map((r) => r.line.toLowerCase()));
+    for (const runeName of runes) {
+      if (!runeName || runeName.toLowerCase() === 'none') continue;
+      const runeDef = itemsPack.runes[runeName];
+      if (!runeDef) continue;
+
+      const matchedSlots = [];
+      if (baseType && runeDef.slots[baseType]) {
+        matchedSlots.push(runeDef.slots[baseType]!);
+      }
+      if (runeDef.slots[specificType] && specificType !== baseType) {
+        matchedSlots.push(runeDef.slots[specificType]!);
+      }
+
+      for (const slotDef of matchedSlots) {
+        if (slotDef.levelReq > levelReq) {
+          levelReq = slotDef.levelReq;
+        }
+        for (const statText of slotDef.lines) {
+          const norm = statText.trim().toLowerCase();
+          if (existingRuneLines.has(norm)) continue;
+          runeModLines.push({
+            raw: `{rune}${statText}`,
+            line: statText,
+            rune: true,
+            enchant: true,
+            implicit: true,
+            augmentType: slotDef.type,
+          });
+        }
+      }
+    }
+  }
+
+  // Parse all non-disabled mod lines into a local working array
+  const itemSource = `Item: ${slotName} (${name})`;
+  const baseModArray: Mod[] = [];
+  const unsupportedLines: string[] = [];
+
+  const allModEntries: ItemModLine[] = [
+    ...enchantModLines,
+    ...runeModLines,
+    ...implicitModLines,
+    ...explicitModLines,
+  ];
+
+  // Track which mods belong to Runes vs SoulCores for effect scaling
+  let socketedRuneEffectInc = 0;
+  let socketedSoulCoreEffectInc = 0;
+  let socketedAugmentEffectInc = 0;
+
+  const entryMods: Array<{ entry: ItemModLine; mods: Mod[] }> = [];
+
+  for (const entry of allModEntries) {
+    if (entry.disabled) continue;
+    const subLines = entry.line
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const parsedForEntry: Mod[] = [];
+    for (const sub of subLines) {
+      if (/^grants skill:/i.test(sub)) {
+        continue;
+      }
+      const res = parseModLine(sub, itemSource);
+      if (res.supported) {
+        for (const m of res.mods) {
+          if (m.name === 'SocketedRuneEffect') {
+            socketedRuneEffectInc += Number(m.value) || 0;
+          } else if (m.name === 'SocketedSoulCoreEffect') {
+            socketedSoulCoreEffectInc += Number(m.value) || 0;
+          } else if (m.name === 'SocketedAugmentItemEffect') {
+            socketedAugmentEffectInc += Number(m.value) || 0;
+          } else {
+            parsedForEntry.push(m);
+          }
+        }
+      } else {
+        unsupportedLines.push(sub);
+      }
+    }
+    entryMods.push({ entry, mods: parsedForEntry });
+  }
+
+  for (const { entry, mods } of entryMods) {
+    const effMod =
+      entry.augmentType === 'SoulCore'
+        ? socketedAugmentEffectInc + socketedSoulCoreEffectInc
+        : entry.rune
+          ? socketedAugmentEffectInc + socketedRuneEffectInc
+          : 0;
+    const scalar = effMod !== 0 ? 1 + effMod / 100 : 1;
+    for (const m of mods) {
+      if (scalar !== 1 && typeof m.value === 'number') {
+        baseModArray.push(
+          setSource({ ...m, value: round(m.value * scalar, 2) }, itemSource),
+        );
+      } else {
+        baseModArray.push(setSource(m, itemSource));
+      }
+    }
+  }
+
+  // Local calculations (Item.lua#L2483-L2606)
+  const remainingMods = [...baseModArray];
+
+  const craftedQuality = calcLocal(remainingMods, 'Quality', 'BASE', 0);
+  const effectiveQuality = quality + craftedQuality;
+
+  let spiritValue = rawSpirit ?? base?.spirit ?? 0;
+  if (base?.spirit !== undefined || rawSpirit !== undefined) {
+    const localSpiritBase = calcLocal(remainingMods, 'Spirit', 'BASE', 0);
+    const localSpiritInc = calcLocal(remainingMods, 'Spirit', 'INC', 0);
+    spiritValue = round(
+      ((rawSpirit ?? base?.spirit ?? 0) + localSpiritBase) *
+        (1 + localSpiritInc / 100),
+    );
+  }
+
+  let weaponData: WeaponData | undefined;
+  let armourData: ArmourData | undefined;
+
+  if (base?.weapon) {
+    const w = base.weapon;
+    const attackSpeedInc = calcLocal(remainingMods, 'Speed', 'INC', ModFlag.Attack);
+    const attackRate = round(w.AttackRateBase * (1 + attackSpeedInc / 100), 2);
+    const localIncElem = calcLocal(remainingMods, 'LocalElementalDamage', 'INC', 0);
+    const physInc = calcLocal(remainingMods, 'PhysicalDamage', 'INC', 0);
+
+    const dmgMin: Record<string, number> = {};
+    const dmgMax: Record<string, number> = {};
+
+    const wRec: Record<string, number | undefined> = { ...w };
+    for (const dmgType of DMG_TYPES) {
+      const baseMin = Number(wRec[`${dmgType}Min`] ?? 0);
+      const baseMax = Number(wRec[`${dmgType}Max`] ?? 0);
+      const flatMin = calcLocal(remainingMods, `${dmgType}Min`, 'BASE', 0);
+      const flatMax = calcLocal(remainingMods, `${dmgType}Max`, 'BASE', 0);
+      let min = baseMin + flatMin;
+      let max = baseMax + flatMax;
+
+      if (dmgType === 'Physical') {
+        min = round(min * (1 + physInc / 100) * (1 + effectiveQuality / 100));
+        max = round(max * (1 + physInc / 100) * (1 + effectiveQuality / 100));
+      } else if (dmgType !== 'Chaos') {
+        const localElem = calcLocal(
+          remainingMods,
+          `Local${dmgType}Damage`,
+          'INC',
+          0,
+        ) + localIncElem;
+        min = round(min * (1 + localElem / 100));
+        max = round(max * (1 + localElem / 100));
+      }
+      dmgMin[dmgType] = min;
+      dmgMax[dmgType] = max;
+    }
+
+    const critBase = w.CritChanceBase + calcLocal(remainingMods, 'CritChance', 'BASE', 0);
+    const critInc = calcLocal(remainingMods, 'CritChance', 'INC', 0);
+    const critChance = round(critBase * (1 + critInc / 100), 2);
+
+    const calcTypeDps = (t: string) =>
+      ((dmgMin[t]! + dmgMax[t]!) / 2) * attackRate;
+    const physicalDps = round(calcTypeDps('Physical'), 1);
+    const elementalDps = round(
+      calcTypeDps('Fire') + calcTypeDps('Cold') + calcTypeDps('Lightning'),
+      1,
+    );
+    const chaosDps = round(calcTypeDps('Chaos'), 1);
+
+    weaponData = {
+      type: base.type,
+      name,
+      attackRate,
+      attackSpeedInc,
+      critChance,
+      range: w.Range,
+      physicalMin: dmgMin['Physical']!,
+      physicalMax: dmgMax['Physical']!,
+      fireMin: dmgMin['Fire']!,
+      fireMax: dmgMax['Fire']!,
+      coldMin: dmgMin['Cold']!,
+      coldMax: dmgMax['Cold']!,
+      lightningMin: dmgMin['Lightning']!,
+      lightningMax: dmgMax['Lightning']!,
+      chaosMin: dmgMin['Chaos']!,
+      chaosMax: dmgMax['Chaos']!,
+      physicalDps,
+      elementalDps,
+      chaosDps,
+      totalDps: round(physicalDps + elementalDps + chaosDps, 1),
+    };
+  } else if (
+    base?.armour ||
+    rawArmourHeader.Armour !== undefined ||
+    rawArmourHeader.Evasion !== undefined ||
+    rawArmourHeader.EnergyShield !== undefined ||
+    rawArmourHeader.Ward !== undefined ||
+    rawArmourHeader.BlockChance !== undefined
+  ) {
+    // Only consume local armour/ES/evasion mods when operating on an armour-bearing base or header
+    const armourBase = base?.armour?.Armour ?? rawArmourHeader.Armour ?? 0;
+    const evasionBase = base?.armour?.Evasion ?? rawArmourHeader.Evasion ?? 0;
+    const esBase = base?.armour?.EnergyShield ?? rawArmourHeader.EnergyShield ?? 0;
+    const wardBase = base?.armour?.Ward ?? rawArmourHeader.Ward ?? 0;
+
+    // If base is resolved from itemsPack, compute from base.armour + local mods + quality.
+    // Otherwise (custom text without itemsPack), compute from raw headers + local mods + quality.
+    const localArmour = calcLocal(remainingMods, 'Armour', 'BASE', 0);
+    const localArmourEva = calcLocal(remainingMods, 'ArmourAndEvasion', 'BASE', 0);
+    const localEvasion = calcLocal(remainingMods, 'Evasion', 'BASE', 0);
+    const localEvaEs = calcLocal(remainingMods, 'EvasionAndEnergyShield', 'BASE', 0);
+    const localEs = calcLocal(remainingMods, 'EnergyShield', 'BASE', 0);
+    const localArmourEs = calcLocal(remainingMods, 'ArmourAndEnergyShield', 'BASE', 0);
+    const localWard = calcLocal(remainingMods, 'Ward', 'BASE', 0);
+
+    const armourInc = calcLocal(remainingMods, 'Armour', 'INC', 0);
+    const armourEvaInc = calcLocal(remainingMods, 'ArmourAndEvasion', 'INC', 0);
+    const evasionInc = calcLocal(remainingMods, 'Evasion', 'INC', 0);
+    const evaEsInc = calcLocal(remainingMods, 'EvasionAndEnergyShield', 'INC', 0);
+    const esInc = calcLocal(remainingMods, 'EnergyShield', 'INC', 0);
+    const wardInc = calcLocal(remainingMods, 'Ward', 'INC', 0);
+    const armourEsInc = calcLocal(remainingMods, 'ArmourAndEnergyShield', 'INC', 0);
+    const defencesInc = calcLocal(remainingMods, 'Defences', 'INC', 0);
+
+    const hasResolvedBase = Boolean(base?.armour);
+    const usePrecomputedEsHeader = !hasResolvedBase && rawArmourHeader.EnergyShield !== undefined;
+    const usePrecomputedArmourHeader = !hasResolvedBase && rawArmourHeader.Armour !== undefined;
+    const usePrecomputedEvasionHeader = !hasResolvedBase && rawArmourHeader.Evasion !== undefined;
+
+    const qualMult = 1 + effectiveQuality / 100;
+
+    const armour = usePrecomputedArmourHeader
+      ? rawArmourHeader.Armour!
+      : round(
+          (armourBase + localArmour + localArmourEva + localArmourEs) *
+            (1 + (armourInc + armourEvaInc + armourEsInc + defencesInc) / 100) *
+            qualMult,
+        );
+    const evasion = usePrecomputedEvasionHeader
+      ? rawArmourHeader.Evasion!
+      : round(
+          (evasionBase + localEvasion + localArmourEva + localEvaEs) *
+            (1 + (evasionInc + armourEvaInc + evaEsInc + defencesInc) / 100) *
+            qualMult,
+        );
+    const energyShield = usePrecomputedEsHeader
+      ? rawArmourHeader.EnergyShield!
+      : round(
+          (esBase + localEs + localEvaEs + localArmourEs) *
+            (1 + (esInc + armourEsInc + evaEsInc + defencesInc) / 100) *
+            qualMult,
+        );
+    const ward = round(
+      (wardBase + localWard) * (1 + (wardInc + defencesInc) / 100) * qualMult,
+    );
+
+    const baseBlock = base?.armour?.BlockChance ?? rawArmourHeader.BlockChance ?? 0;
+    const localBlockBase = calcLocal(remainingMods, 'BlockChance', 'BASE', 0);
+    const localBlockInc = calcLocal(remainingMods, 'BlockChance', 'INC', 0);
+    const blockChance =
+      baseBlock > 0
+        ? Math.floor((baseBlock + localBlockBase) * (1 + localBlockInc / 100))
+        : 0;
+
+    if (base?.armour?.MovementPenalty) {
+      remainingMods.push({
+        name: 'MovementSpeed',
+        type: 'BASE',
+        value: -Math.round(base.armour.MovementPenalty * 100),
+        source: itemSource,
+        flags: 0,
+        keywordFlags: 0,
+        tags: [{ type: 'Condition', var: 'IgnoreMovementPenalties', neg: true }],
+      });
+    }
+
+    armourData = {
+      armourBase,
+      armour,
+      evasionBase,
+      evasion,
+      energyShieldBase: esBase,
+      energyShield,
+      wardBase,
+      ward,
+      blockChance,
+    };
+  }
+
+  return {
+    raw,
+    rarity,
+    name,
+    ...(title ? { title } : {}),
+    baseName,
+    type,
+    ...(subType ? { subType } : {}),
+    ...(base ? { base } : {}),
+    quality: effectiveQuality,
+    ...(itemLevel !== undefined ? { itemLevel } : {}),
+    levelReq,
+    reqStr: base?.req?.str ?? 0,
+    reqDex: base?.req?.dex ?? 0,
+    reqInt: base?.req?.int ?? 0,
+    socketCount,
+    runes,
+    corrupted,
+    mirrored,
+    spiritValue,
+    charmLimit: rawCharmLimit ?? base?.charmLimit ?? 0,
+    implicitModLines,
+    enchantModLines,
+    runeModLines,
+    explicitModLines,
+    ...(weaponData ? { weaponData } : {}),
+    ...(armourData ? { armourData } : {}),
+    modList: remainingMods,
+    unsupportedLines,
+  };
+}
+
+function inferItemTypeFromNameOrHeaders(
+  baseName: string,
+  armourHeader: { Armour?: number; Evasion?: number; EnergyShield?: number; BlockChance?: number },
+  rawLines: string[],
+): string {
+  const joined = rawLines.join('\n').toLowerCase();
+  const bn = baseName.toLowerCase();
+  if (bn.includes('wand') || joined.includes('item class: wands')) return 'Wand';
+  if (bn.includes('staff') || bn.includes('quarterstaff')) return 'Staff';
+  if (bn.includes('sceptre')) return 'Sceptre';
+  if (bn.includes('focus') || joined.includes('item class: foci')) return 'Focus';
+  if (bn.includes('shield') || bn.includes('buckler') || armourHeader.BlockChance) return 'Shield';
+  if (bn.includes('quiver')) return 'Quiver';
+  if (bn.includes('helmet') || bn.includes('circlet') || bn.includes('hood') || bn.includes('crown')) return 'Helmet';
+  if (bn.includes('robe') || bn.includes('plate') || bn.includes('armour') || bn.includes('vestments') || bn.includes('garb')) return 'Body Armour';
+  if (bn.includes('gloves') || bn.includes('mitts') || bn.includes('gauntlets')) return 'Gloves';
+  if (bn.includes('boots') || bn.includes('greaves') || bn.includes('sandals') || bn.includes('shoes')) return 'Boots';
+  if (bn.includes('amulet')) return 'Amulet';
+  if (bn.includes('ring')) return 'Ring';
+  if (bn.includes('belt') || bn.includes('sash')) return 'Belt';
+  if (bn.includes('flask')) return 'Flask';
+  return 'Item';
+}
+
+export function buildItemRaw(params: {
+  rarity: 'NORMAL' | 'MAGIC' | 'RARE' | 'UNIQUE' | 'RELIC';
+  title?: string;
+  baseName: string;
+  quality?: number;
+  socketCount?: number;
+  runes?: string[];
+  implicits?: string[];
+  explicits?: string[];
+  corrupted?: boolean;
+}): string {
+  const lines: string[] = [`Rarity: ${params.rarity}`];
+  if (params.title && params.title.trim().length > 0 && params.rarity !== 'NORMAL' && params.rarity !== 'MAGIC') {
+    lines.push(params.title.trim());
+  }
+  lines.push(params.baseName.trim());
+  if (params.quality !== undefined && params.quality > 0) {
+    lines.push(`Quality: ${Math.floor(params.quality)}`);
+  }
+  const sockCount = Math.max(0, params.socketCount ?? 0);
+  if (sockCount > 0) {
+    lines.push(`Sockets: ${Array.from({ length: sockCount }, () => 'S').join(' ')}`);
+    for (let i = 0; i < sockCount; i++) {
+      lines.push(`Rune: ${params.runes?.[i] || 'None'}`);
+    }
+  }
+  const implicits = (params.implicits ?? []).map((l) => l.trim()).filter(Boolean);
+  const explicits = (params.explicits ?? []).map((l) => l.trim()).filter(Boolean);
+  lines.push(`Implicits: ${implicits.length}`);
+  lines.push(...implicits);
+  lines.push(...explicits);
+  if (params.corrupted) {
+    lines.push('Corrupted');
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Updates socketed Runes / Soul Cores in raw PoB item text while preserving item structure.
+ */
+export function updateItemRunesInRaw(raw: string, nextRunes: string[]): string {
+  const lines = raw.split(/\r?\n/);
+  const filtered: string[] = [];
+  let insertedRunes = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const lower = trimmed.toLowerCase();
+    if (lower.startsWith('rune:')) {
+      continue;
+    }
+    if (lower.startsWith('{rune}')) {
+      continue;
+    }
+    if (lower.startsWith('sockets:')) {
+      filtered.push(`Sockets: ${Array.from({ length: nextRunes.length }, () => 'S').join(' ')}`);
+      for (const r of nextRunes) {
+        filtered.push(`Rune: ${r || 'None'}`);
+      }
+      insertedRunes = true;
+      continue;
+    }
+    filtered.push(line);
+  }
+
+  if (!insertedRunes && nextRunes.length > 0) {
+    const implicitsIdx = filtered.findIndex((l) => l.trim().toLowerCase().startsWith('implicits:'));
+    const insertIdx = implicitsIdx >= 0 ? implicitsIdx : filtered.length;
+    const toInsert = [
+      `Sockets: ${Array.from({ length: nextRunes.length }, () => 'S').join(' ')}`,
+      ...nextRunes.map((r) => `Rune: ${r || 'None'}`),
+    ];
+    filtered.splice(insertIdx, 0, ...toInsert);
+  }
+
+  return filtered.join('\n');
+}
+
+// Ported from src/Classes/Item.lua#L2395-L2411 @ bb52d6b
+export function getPrimarySlot(item: ParsedItem): string {
+  if (
+    item.base?.weapon ||
+    item.type === 'Wand' ||
+    item.type === 'Sceptre' ||
+    item.type === 'Staff'
+  ) {
+    return 'Weapon 1';
+  }
+  if (item.type === 'Focus' || item.type === 'Quiver' || item.type === 'Shield') {
+    return 'Weapon 2';
+  }
+  if (item.type === 'Ring') {
+    return 'Ring 1';
+  }
+  if (item.type === 'Flask') {
+    return 'Flask 1';
+  }
+  return item.type;
+}
+
+export function isItemValidForSlot(item: ParsedItem, slotName: string): boolean {
+  const baseSlot = slotName.replace(/ Swap$/, '');
+  const t = item.type;
+  if (baseSlot === 'Weapon 1') {
+    return (
+      Boolean(item.base?.weapon) ||
+      t === 'Wand' ||
+      t === 'Sceptre' ||
+      t === 'Staff' ||
+      t.includes('Sword') ||
+      t.includes('Axe') ||
+      t.includes('Mace') ||
+      t === 'Bow' ||
+      t === 'Crossbow' ||
+      t === 'Spear' ||
+      t === 'Quarterstaff' ||
+      t === 'Flail' ||
+      t === 'Dagger' ||
+      t === 'Claw' ||
+      t === 'Talisman'
+    );
+  }
+  if (baseSlot === 'Weapon 2') {
+    return (
+      t === 'Focus' ||
+      t === 'Shield' ||
+      t === 'Quiver' ||
+      t === 'Sceptre' ||
+      t === 'Wand' ||
+      Boolean(item.base?.tags?.['one_hand_weapon'] || item.base?.tags?.['onehand'])
+    );
+  }
+  if (baseSlot === 'Ring 1' || baseSlot === 'Ring 2' || baseSlot === 'Ring 3') {
+    return t === 'Ring';
+  }
+  if (baseSlot === 'Flask 1' || baseSlot === 'Flask 2') {
+    return t === 'Flask';
+  }
+  if (baseSlot === 'Charm 1' || baseSlot === 'Charm 2' || baseSlot === 'Charm 3') {
+    return t === 'Charm';
+  }
+  return t === baseSlot;
+}
+
+export function filterRunesForItem(
+  item: ParsedItem,
+  itemsPack: ItemsPack | undefined,
+): string[] {
+  if (!itemsPack?.runes) return [];
+  if (!item.base) {
+    return Object.keys(itemsPack.runes).sort();
+  }
+  const { baseType, specificType } = getSocketedAugmentTypes(item.base);
+  const matching: string[] = [];
+  for (const [runeName, def] of Object.entries(itemsPack.runes)) {
+    if ((baseType && def.slots[baseType]) || def.slots[specificType]) {
+      matching.push(runeName);
+    }
+  }
+  return matching.sort();
+}
+
+export function and64FlagsCheck(flags: number, mask: number): boolean {
+  return and64(flags, mask) === mask;
+}

@@ -270,4 +270,35 @@ describe('useBuildStore & useUiStore with real 0_5 tree pack', () => {
     expect(ui.searchQuery).toBe('Lightning');
     expect(ui.cameraTarget).toEqual({ x: 100, y: -200, zoom: 0.35, nonce: 1 });
   });
+
+  it('adds, equips, updates, and deletes items with undo support', () => {
+    const wandRaw = [
+      'Rarity: RARE',
+      'Tempest Spire',
+      'Attuned Wand',
+      'Implicits: 0',
+      '40% increased Spell Damage',
+      '+25 to Intelligence',
+    ].join('\n');
+
+    useBuildStore.temporal.getState().clear();
+    const id1 = useBuildStore.getState().addItem(wandRaw);
+    expect(id1).toBe(1);
+    expect(useBuildStore.getState().build.items['1']?.raw).toBe(wandRaw);
+
+    useBuildStore.getState().equipItem('Weapon 1', id1);
+    expect(useBuildStore.getState().build.itemSets[0]?.slots['Weapon 1']).toBe(id1);
+
+    useBuildStore.getState().setActiveWeaponSet(2);
+    expect(useBuildStore.getState().build.activeWeaponSet).toBe(2);
+
+    // Undo weapon set switch -> Set 1
+    useBuildStore.temporal.getState().undo();
+    expect(useBuildStore.getState().build.activeWeaponSet).toBe(1);
+
+    // Delete item -> also clears slot reference
+    useBuildStore.getState().deleteItem(id1);
+    expect(useBuildStore.getState().build.items['1']).toBeUndefined();
+    expect(useBuildStore.getState().build.itemSets[0]?.slots['Weapon 1']).toBeUndefined();
+  });
 });

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   type CalcSnapshot,
+  type ItemsPack,
   type PassiveTreePack,
   type SkillsPack,
   calculateBuild,
@@ -35,6 +36,7 @@ export function PlannerApp({ platform }: PlannerAppProps) {
   const build = useBuildStore((s) => s.build);
   const [tree, setTree] = useState<PassiveTreePack | null>(null);
   const [skills, setSkills] = useState<SkillsPack | null>(null);
+  const [itemsPack, setItemsPack] = useState<ItemsPack | null>(null);
   const [snapshot, setSnapshot] = useState<CalcSnapshot | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -44,10 +46,13 @@ export function PlannerApp({ platform }: PlannerAppProps) {
     setLoading(true);
     setError(null);
     try {
-      const [loadedTree, loadedSkills] = await Promise.all([
+      const [loadedTree, loadedSkills, loadedItems] = await Promise.all([
         platform.repo.loadTreePack('0_5'),
         platform.repo.loadSkillsPack
           ? platform.repo.loadSkillsPack('0_5').catch(() => null)
+          : Promise.resolve(null),
+        platform.repo.loadItemsPack
+          ? platform.repo.loadItemsPack('0_5').catch(() => null)
           : Promise.resolve(null),
       ]);
       // Ensure the initial starter spec's classId is valid in the loaded tree pack
@@ -80,6 +85,7 @@ export function PlannerApp({ platform }: PlannerAppProps) {
       }
       setTree(loadedTree);
       setSkills(loadedSkills);
+      setItemsPack(loadedItems);
     } catch (err) {
       setError(
         err instanceof Error
@@ -95,7 +101,7 @@ export function PlannerApp({ platform }: PlannerAppProps) {
     void loadPacks();
   }, [loadPacks]);
 
-  // Run live calculations whenever `build`, `tree`, or `skills` changes
+  // Run live calculations whenever `build`, `tree`, `skills`, or `itemsPack` changes
   useEffect(() => {
     if (!tree || !skills) return;
     let cancelled = false;
@@ -104,8 +110,13 @@ export function PlannerApp({ platform }: PlannerAppProps) {
     const run = async () => {
       try {
         const nextSnapshot = platform.calc
-          ? await platform.calc.calculateBuild(build, tree, skills)
-          : calculateBuild(build, tree, skills);
+          ? await platform.calc.calculateBuild(
+              build,
+              tree,
+              skills,
+              itemsPack ?? undefined,
+            )
+          : calculateBuild(build, tree, skills, itemsPack ?? undefined);
         if (!cancelled) {
           setSnapshot(nextSnapshot);
         }
@@ -123,7 +134,7 @@ export function PlannerApp({ platform }: PlannerAppProps) {
     return () => {
       cancelled = true;
     };
-  }, [build, tree, skills, platform.calc]);
+  }, [build, tree, skills, itemsPack, platform.calc]);
 
   // Global keyboard shortcuts: Undo (Ctrl/Meta+Z), Redo (Ctrl+Y / Ctrl/Meta+Shift+Z), Search (/ or Ctrl/Meta+F)
   useEffect(() => {
@@ -139,7 +150,7 @@ export function PlannerApp({ platform }: PlannerAppProps) {
         if (!ui.sidebarOpen) {
           ui.setSidebarOpen(true);
         }
-        if (ui.sidebarTab === 'skills') {
+        if (ui.sidebarTab !== 'tree') {
           ui.setSidebarTab('tree');
         }
         requestAnimationFrame(() => {
@@ -181,7 +192,7 @@ export function PlannerApp({ platform }: PlannerAppProps) {
       <main className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-zinc-950 text-zinc-200">
         <Loader2 className="h-8 w-8 animate-spin text-amber-400" aria-hidden="true" />
         <p className="text-sm font-medium text-zinc-300">
-          Loading Path of Exile 2 Passive Tree & Skills (0.5)...
+          Loading Path of Exile 2 Passive Tree, Skills & Items (0.5)...
         </p>
       </main>
     );
@@ -216,7 +227,12 @@ export function PlannerApp({ platform }: PlannerAppProps) {
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
       <TopToolbar tree={tree} platform={platform} />
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <SidebarPanel tree={tree} skills={skills} platform={platform} />
+        <SidebarPanel
+          tree={tree}
+          skills={skills}
+          itemsPack={itemsPack}
+          platform={platform}
+        />
         <main className="relative min-h-0 flex-1 overflow-hidden">
           <PassiveTreeCanvas tree={tree} />
         </main>

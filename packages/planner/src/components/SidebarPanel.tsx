@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import {
   type AllocMode,
+  type ItemsPack,
   type PassiveNode,
   type PassiveTreePack,
   type SkillsPack,
@@ -17,6 +18,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Shield,
   Sparkles,
   Trash2,
   X,
@@ -24,11 +26,13 @@ import {
 import type { Platform, SavedBuildSummary } from '../platform';
 import { useBuildStore } from '../store/buildStore';
 import { useUiStore } from '../store/uiStore';
+import { ItemsPanel } from './ItemsPanel';
 import { SkillsPanel } from './SkillsPanel';
 
 export interface SidebarPanelProps {
   tree: PassiveTreePack;
   skills?: SkillsPack | null;
+  itemsPack?: ItemsPack | null;
   platform: Platform;
 }
 
@@ -66,7 +70,7 @@ function formatAllocBadge(mode: AllocMode | null): {
   };
 }
 
-export function SidebarPanel({ tree, skills, platform }: SidebarPanelProps) {
+export function SidebarPanel({ tree, skills, itemsPack, platform }: SidebarPanelProps) {
   const buildId = useBuildStore((s) => s.buildId);
   const build = useBuildStore((s) => s.build);
   const lastConversionReport = useBuildStore((s) => s.lastConversionReport);
@@ -231,39 +235,53 @@ export function SidebarPanel({ tree, skills, platform }: SidebarPanelProps) {
       aria-label="Build Planner Sidebar"
       className="flex h-full w-80 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950/95 text-xs text-zinc-200"
     >
-      {/* Top Tab Switcher: Tree Nodes vs Skills & Gems */}
+      {/* Top Tab Switcher: Tree Nodes, Skills & Gems, Items & Gear */}
       <div
         role="tablist"
         aria-label="Sidebar sections"
-        className="grid grid-cols-2 gap-1 border-b border-zinc-800 bg-zinc-950 p-2"
+        className="grid grid-cols-3 gap-1 border-b border-zinc-800 bg-zinc-950 p-2"
       >
         <button
           type="button"
           role="tab"
-          aria-selected={sidebarTab !== 'skills'}
+          aria-selected={sidebarTab !== 'skills' && sidebarTab !== 'items'}
           onClick={() => setSidebarTab('tree')}
-          className={`inline-flex min-h-7 items-center justify-center gap-1.5 rounded border px-2 py-1 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
-            sidebarTab !== 'skills'
+          className={`inline-flex min-h-7 items-center justify-center gap-1 rounded border px-1.5 py-1 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
+            sidebarTab !== 'skills' && sidebarTab !== 'items'
               ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
               : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
           }`}
         >
           <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Passive Tree</span>
+          <span>Tree</span>
         </button>
         <button
           type="button"
           role="tab"
           aria-selected={sidebarTab === 'skills'}
           onClick={() => setSidebarTab('skills')}
-          className={`inline-flex min-h-7 items-center justify-center gap-1.5 rounded border px-2 py-1 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
+          className={`inline-flex min-h-7 items-center justify-center gap-1 rounded border px-1.5 py-1 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
             sidebarTab === 'skills'
               ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
               : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
           }`}
         >
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Skills & Gems</span>
+          <span>Skills</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={sidebarTab === 'items'}
+          onClick={() => setSidebarTab('items')}
+          className={`inline-flex min-h-7 items-center justify-center gap-1 rounded border px-1.5 py-1 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
+            sidebarTab === 'items'
+              ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+              : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+          }`}
+        >
+          <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Items</span>
         </button>
       </div>
 
@@ -331,6 +349,10 @@ export function SidebarPanel({ tree, skills, platform }: SidebarPanelProps) {
       {sidebarTab === 'skills' && skills ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <SkillsPanel skills={skills} />
+        </div>
+      ) : sidebarTab === 'items' ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <ItemsPanel itemsPack={itemsPack} />
         </div>
       ) : (
         <>

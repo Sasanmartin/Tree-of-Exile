@@ -1,12 +1,13 @@
 // Ported from src/Modules/CalcSetup.lua and src/Modules/CalcOffence.lua @ bb52d6b
 
 import {
+  calculateBuild,
   type Build,
   type CalcSnapshot,
+  type ItemsPack,
   type PassiveTreePack,
   type SkillsPack,
 } from '@poe2/core';
-import { calculateBuild } from '../../../packages/core/src/calc/calcOffence';
 import type { CalcEngineAdapter } from '@poe2/planner';
 
 export interface CalcWorkerRequest {
@@ -15,6 +16,7 @@ export interface CalcWorkerRequest {
   build: Build;
   tree: PassiveTreePack;
   skills: SkillsPack;
+  items?: ItemsPack;
 }
 
 export type CalcWorkerResponse =
@@ -41,7 +43,7 @@ if (isWorkerContext) {
     if (!msg || msg.type !== 'CALC') return;
 
     try {
-      const snapshot = calculateBuild(msg.build, msg.tree, msg.skills);
+      const snapshot = calculateBuild(msg.build, msg.tree, msg.skills, msg.items);
       const response: CalcWorkerResponse = {
         id: msg.id,
         ok: true,
@@ -119,10 +121,11 @@ export function createBrowserCalcEngine(): CalcEngineAdapter {
       build: Build,
       tree: PassiveTreePack,
       skills: SkillsPack,
+      items?: ItemsPack,
     ): Promise<CalcSnapshot> {
       const w = getOrCreateWorker();
       if (!w) {
-        return calculateBuild(build, tree, skills);
+        return calculateBuild(build, tree, skills, items);
       }
 
       return new Promise<CalcSnapshot>((resolve, reject) => {
@@ -135,13 +138,14 @@ export function createBrowserCalcEngine(): CalcEngineAdapter {
             build,
             tree,
             skills,
+            items,
           };
           w.postMessage(req);
         } catch {
           pending.delete(id);
           workerFailed = true;
           try {
-            resolve(calculateBuild(build, tree, skills));
+            resolve(calculateBuild(build, tree, skills, items));
           } catch (fallbackErr) {
             reject(
               fallbackErr instanceof Error

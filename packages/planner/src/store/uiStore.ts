@@ -14,7 +14,7 @@ export interface AttributePopoverTarget {
   screenY: number;
 }
 
-export type SidebarTab = 'tree' | 'skills' | 'builds';
+export type SidebarTab = 'tree' | 'skills' | 'items' | 'builds';
 
 export interface UiStoreState {
   allocMode: AllocMode;

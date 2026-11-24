@@ -3,7 +3,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
+  calculateBuild,
   type CalcSnapshot,
+  type ItemsPack,
   type PassiveTreePack,
   type SkillsPack,
   type StatBreakdown,
@@ -11,7 +13,6 @@ import {
   KeywordFlag,
   ModFlag,
 } from '@poe2/core';
-import { calculateBuild } from '../../../core/src/calc/calcOffence';
 import {
   Activity,
   AlertTriangle,
@@ -35,6 +36,7 @@ export interface StatsBreakdownBarProps {
   isCalculating?: boolean;
   tree?: PassiveTreePack | null;
   skills?: SkillsPack | null;
+  itemsPack?: ItemsPack | null;
   platform?: Platform;
 }
 
@@ -50,9 +52,18 @@ const BREAKDOWN_TABS: ReadonlyArray<{
   { key: 'CritMultiplier', shortLabel: 'Crit Multi', category: 'offence' },
   { key: 'Chains', shortLabel: 'Chains', category: 'offence' },
   { key: 'ManaCost', shortLabel: 'Mana Cost', category: 'offence' },
+  { key: 'EHP', shortLabel: 'EHP', category: 'defence' },
   { key: 'Life', shortLabel: 'Life', category: 'defence' },
   { key: 'Mana', shortLabel: 'Mana', category: 'defence' },
   { key: 'EnergyShield', shortLabel: 'Energy Shield', category: 'defence' },
+  { key: 'Spirit', shortLabel: 'Spirit', category: 'defence' },
+  { key: 'Armour', shortLabel: 'Armour', category: 'defence' },
+  { key: 'Evasion', shortLabel: 'Evasion', category: 'defence' },
+  { key: 'BlockChance', shortLabel: 'Block', category: 'defence' },
+  { key: 'FireResist', shortLabel: 'Fire Res', category: 'defence' },
+  { key: 'ColdResist', shortLabel: 'Cold Res', category: 'defence' },
+  { key: 'LightningResist', shortLabel: 'Light Res', category: 'defence' },
+  { key: 'ChaosResist', shortLabel: 'Chaos Res', category: 'defence' },
   { key: 'Int', shortLabel: 'Intelligence', category: 'attributes' },
   { key: 'Dex', shortLabel: 'Dexterity', category: 'attributes' },
   { key: 'Str', shortLabel: 'Strength', category: 'attributes' },
@@ -170,6 +181,7 @@ export function StatsBreakdownBar({
   isCalculating: externalCalculating = false,
   tree,
   skills,
+  itemsPack,
   platform,
 }: StatsBreakdownBarProps) {
   const build = useBuildStore((s) => s.build);
@@ -193,6 +205,10 @@ export function StatsBreakdownBar({
         if (!resolvedSkills && platform?.repo.loadSkillsPack) {
           resolvedSkills = await platform.repo.loadSkillsPack('0_5');
         }
+        let resolvedItems = itemsPack;
+        if (!resolvedItems && platform?.repo.loadItemsPack) {
+          resolvedItems = await platform.repo.loadItemsPack('0_5').catch(() => null);
+        }
         if (!resolvedSkills) return;
 
         if (platform?.calc) {
@@ -200,10 +216,16 @@ export function StatsBreakdownBar({
             build,
             tree,
             resolvedSkills,
+            resolvedItems ?? undefined,
           );
           if (!cancelled) setInternalSnapshot(snap);
         } else {
-          const snap = calculateBuild(build, tree, resolvedSkills);
+          const snap = calculateBuild(
+            build,
+            tree,
+            resolvedSkills,
+            resolvedItems ?? undefined,
+          );
           if (!cancelled) setInternalSnapshot(snap);
         }
       } catch {
@@ -217,7 +239,7 @@ export function StatsBreakdownBar({
     return () => {
       cancelled = true;
     };
-  }, [externalSnapshot, build, tree, skills, platform]);
+  }, [externalSnapshot, build, tree, skills, itemsPack, platform]);
 
   const snapshot = externalSnapshot !== undefined ? externalSnapshot : internalSnapshot;
   const isCalculating = externalCalculating || internalCalculating;
@@ -423,6 +445,47 @@ export function StatsBreakdownBar({
             <span className="font-mono font-semibold">
               {formatNumber(snapshot.energyShield, 0)}
             </span>
+          </button>
+
+          {/* Spirit & EHP */}
+          <button
+            type="button"
+            onClick={() => handleOpenStat('Spirit')}
+            className="inline-flex items-center gap-1 rounded border border-teal-500/30 bg-teal-950/30 px-2 py-1 text-[11px] text-teal-200 transition hover:bg-teal-950/50"
+            title="Click to inspect Spirit budget & reservations"
+          >
+            <span className="text-teal-300/80">Spirit:</span>
+            <span className="font-mono font-semibold">
+              {snapshot.spiritUnreserved}/{snapshot.spirit}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleOpenStat('EHP')}
+            className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-950/30 px-2 py-1 text-[11px] text-emerald-200 transition hover:bg-emerald-950/50"
+            title={`Click to inspect EHP & Max Hit Taken (F ${snapshot.fireResist}% / C ${snapshot.coldResist}% / L ${snapshot.lightningResist}% / Ch ${snapshot.chaosResist}%)`}
+          >
+            <span className="text-emerald-300/80">EHP:</span>
+            <span className="font-mono font-semibold">
+              {formatNumber(snapshot.effectiveHealthPool, 0)}
+            </span>
+          </button>
+
+          {/* Resistances compact pill */}
+          <button
+            type="button"
+            onClick={() => handleOpenStat('FireResist')}
+            className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900/90 px-2 py-1 font-mono text-[10px] transition hover:border-zinc-700 hover:bg-zinc-800"
+            title="Resistances (Fire / Cold / Lightning / Chaos) — Click for breakdown"
+          >
+            <span className="text-rose-300">{snapshot.fireResist}</span>
+            <span className="text-zinc-600">/</span>
+            <span className="text-sky-300">{snapshot.coldResist}</span>
+            <span className="text-zinc-600">/</span>
+            <span className="text-amber-300">{snapshot.lightningResist}</span>
+            <span className="text-zinc-600">/</span>
+            <span className="text-purple-300">{snapshot.chaosResist}%</span>
           </button>
 
           {/* Attributes (Int / Dex / Str) */}

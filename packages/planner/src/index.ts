@@ -6,6 +6,7 @@ export * from './components/PassiveTreeCanvas';
 export * from './components/TopToolbar';
 export * from './components/SidebarPanel';
 export * from './components/SkillsPanel';
+export * from './components/ItemsPanel';
 export * from './components/StatsBreakdownBar';
 export * from './components/ImportExportModal';
 export * from './components/NodeTooltip';
