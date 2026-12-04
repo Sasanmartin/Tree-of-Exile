@@ -1,7 +1,7 @@
 {
   "version": "0_5",
   "pob2Commit": "bb52d6b368307457eb9c54bb13f1829993d390b1",
-  "extractedAt": "2026-12-04T23:35:35.478Z",
+  "extractedAt": "2026-12-04T23:45:31.967Z",
   "gameConstants": {
     "AccuracyPerDexBase": 5,
     "EvasionPerDexBase": 0,
@@ -189,7 +189,7 @@
       "reqDex": 0,
       "reqInt": 100,
       "naturalMaxLevel": 20,
-      "gemType": "Spell"
+      "gemType": "Buff"
     },
     "ArchmagePlayer": {
       "id": "ArchmagePlayer",
@@ -208,7 +208,7 @@
       "reqDex": 0,
       "reqInt": 100,
       "naturalMaxLevel": 20,
-      "gemType": "Spell"
+      "gemType": "Buff"
     },
     "ManaTempest": {
       "id": "ManaTempest",
@@ -4499,7 +4499,7 @@
           "levelRequirement": 0,
           "critChance": 9,
           "cost": {
-            "Mana": 7
+            "Mana": 5
           },
           "statInterpolation": [
             1,
@@ -4510,14 +4510,14 @@
           "values": [
             1,
             10,
-            4
+            3
           ]
         },
         "2": {
           "levelRequirement": 3,
           "critChance": 9,
           "cost": {
-            "Mana": 8
+            "Mana": 6
           },
           "statInterpolation": [
             1,
@@ -4527,7 +4527,7 @@
           "actorLevel": 3.4519999027252,
           "values": [
             1,
-            14,
+            13,
             4
           ]
         },
@@ -4535,7 +4535,7 @@
           "levelRequirement": 6,
           "critChance": 9,
           "cost": {
-            "Mana": 9
+            "Mana": 7
           },
           "statInterpolation": [
             1,
@@ -4545,7 +4545,7 @@
           "actorLevel": 6.7670001983643,
           "values": [
             1,
-            19,
+            17,
             4
           ]
         },
@@ -4553,7 +4553,7 @@
           "levelRequirement": 10,
           "critChance": 9,
           "cost": {
-            "Mana": 11
+            "Mana": 8
           },
           "statInterpolation": [
             1,
@@ -4563,15 +4563,15 @@
           "actorLevel": 10.307999610901,
           "values": [
             1,
-            24,
-            5
+            21,
+            4
           ]
         },
         "5": {
           "levelRequirement": 14,
           "critChance": 9,
           "cost": {
-            "Mana": 13
+            "Mana": 10
           },
           "statInterpolation": [
             1,
@@ -4580,16 +4580,16 @@
           ],
           "actorLevel": 14.074999809265,
           "values": [
-            2,
-            31,
-            5
+            1,
+            26,
+            4
           ]
         },
         "6": {
           "levelRequirement": 18,
           "critChance": 9,
           "cost": {
-            "Mana": 14
+            "Mana": 11
           },
           "statInterpolation": [
             1,
@@ -4599,15 +4599,15 @@
           "actorLevel": 18.068000793457,
           "values": [
             2,
-            38,
-            5
+            32,
+            4
           ]
         },
         "7": {
           "levelRequirement": 22,
           "critChance": 9,
           "cost": {
-            "Mana": 16
+            "Mana": 13
           },
           "statInterpolation": [
             1,
@@ -4617,15 +4617,15 @@
           "actorLevel": 22.287000656128,
           "values": [
             2,
-            46,
-            6
+            38,
+            5
           ]
         },
         "8": {
           "levelRequirement": 26,
           "critChance": 9,
           "cost": {
-            "Mana": 19
+            "Mana": 15
           },
           "statInterpolation": [
             1,
@@ -4634,16 +4634,16 @@
           ],
           "actorLevel": 26.732000350952,
           "values": [
-            3,
-            55,
-            6
+            2,
+            45,
+            5
           ]
         },
         "9": {
           "levelRequirement": 31,
           "critChance": 9,
           "cost": {
-            "Mana": 21
+            "Mana": 17
           },
           "statInterpolation": [
             1,
@@ -4653,12 +4653,48 @@
           "actorLevel": 31.40299987793,
           "values": [
             3,
-            65,
-            6
+            53,
+            5
           ]
         },
         "10": {
           "levelRequirement": 36,
+          "critChance": 9,
+          "cost": {
+            "Mana": 19
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 36.299999237061,
+          "values": [
+            3,
+            61,
+            5
+          ]
+        },
+        "11": {
+          "levelRequirement": 41,
+          "critChance": 9,
+          "cost": {
+            "Mana": 21
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 41.423000335693,
+          "values": [
+            4,
+            71,
+            6
+          ]
+        },
+        "12": {
+          "levelRequirement": 46,
           "critChance": 9,
           "cost": {
             "Mana": 24
@@ -4668,15 +4704,15 @@
             1,
             1
           ],
-          "actorLevel": 36.299999237061,
+          "actorLevel": 46.771999359131,
           "values": [
             4,
-            76,
-            7
+            81,
+            6
           ]
         },
-        "11": {
-          "levelRequirement": 41,
+        "13": {
+          "levelRequirement": 52,
           "critChance": 9,
           "cost": {
             "Mana": 27
@@ -4686,15 +4722,15 @@
             1,
             1
           ],
-          "actorLevel": 41.423000335693,
+          "actorLevel": 52.34700012207,
           "values": [
             5,
-            89,
-            7
+            93,
+            6
           ]
         },
-        "12": {
-          "levelRequirement": 46,
+        "14": {
+          "levelRequirement": 58,
           "critChance": 9,
           "cost": {
             "Mana": 30
@@ -4704,54 +4740,18 @@
             1,
             1
           ],
-          "actorLevel": 46.771999359131,
-          "values": [
-            5,
-            103,
-            7
-          ]
-        },
-        "13": {
-          "levelRequirement": 52,
-          "critChance": 9,
-          "cost": {
-            "Mana": 34
-          },
-          "statInterpolation": [
-            1,
-            1,
-            1
-          ],
-          "actorLevel": 52.34700012207,
-          "values": [
-            6,
-            120,
-            8
-          ]
-        },
-        "14": {
-          "levelRequirement": 58,
-          "critChance": 9,
-          "cost": {
-            "Mana": 38
-          },
-          "statInterpolation": [
-            1,
-            1,
-            1
-          ],
           "actorLevel": 58.147998809814,
           "values": [
-            7,
-            138,
-            8
+            6,
+            106,
+            6
           ]
         },
         "15": {
           "levelRequirement": 64,
           "critChance": 9,
           "cost": {
-            "Mana": 43
+            "Mana": 33
           },
           "statInterpolation": [
             1,
@@ -4760,16 +4760,16 @@
           ],
           "actorLevel": 64.175003051758,
           "values": [
-            8,
-            158,
-            8
+            6,
+            120,
+            7
           ]
         },
         "16": {
           "levelRequirement": 66,
           "critChance": 9,
           "cost": {
-            "Mana": 47
+            "Mana": 37
           },
           "statInterpolation": [
             1,
@@ -4778,16 +4778,16 @@
           ],
           "actorLevel": 70.428001403809,
           "values": [
-            9,
-            181,
-            9
+            7,
+            135,
+            7
           ]
         },
         "17": {
           "levelRequirement": 72,
           "critChance": 9,
           "cost": {
-            "Mana": 53
+            "Mana": 41
           },
           "statInterpolation": [
             1,
@@ -4796,16 +4796,16 @@
           ],
           "actorLevel": 76.906997680664,
           "values": [
-            11,
-            207,
-            9
+            8,
+            153,
+            7
           ]
         },
         "18": {
           "levelRequirement": 78,
           "critChance": 9,
           "cost": {
-            "Mana": 58
+            "Mana": 46
           },
           "statInterpolation": [
             1,
@@ -4814,16 +4814,16 @@
           ],
           "actorLevel": 83.611999511719,
           "values": [
-            12,
-            236,
-            9
+            9,
+            172,
+            7
           ]
         },
         "19": {
           "levelRequirement": 84,
           "critChance": 9,
           "cost": {
-            "Mana": 64
+            "Mana": 51
           },
           "statInterpolation": [
             1,
@@ -4832,16 +4832,16 @@
           ],
           "actorLevel": 90.542999267578,
           "values": [
-            14,
-            269,
-            10
+            10,
+            193,
+            8
           ]
         },
         "20": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 71
+            "Mana": 56
           },
           "statInterpolation": [
             1,
@@ -4850,16 +4850,16 @@
           ],
           "actorLevel": 97.699996948242,
           "values": [
-            16,
-            306,
-            10
+            11,
+            216,
+            8
           ]
         },
         "21": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 78
+            "Mana": 62
           },
           "statInterpolation": [
             1,
@@ -4868,16 +4868,16 @@
           ],
           "actorLevel": 105.08300018311,
           "values": [
-            18,
-            348,
-            10
+            13,
+            242,
+            8
           ]
         },
         "22": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 86
+            "Mana": 68
           },
           "statInterpolation": [
             1,
@@ -4886,16 +4886,16 @@
           ],
           "actorLevel": 112.69200134277,
           "values": [
-            21,
-            396,
-            11
+            14,
+            271,
+            9
           ]
         },
         "23": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 95
+            "Mana": 75
           },
           "statInterpolation": [
             1,
@@ -4904,16 +4904,16 @@
           ],
           "actorLevel": 120.52700042725,
           "values": [
-            24,
-            450,
-            11
+            16,
+            303,
+            9
           ]
         },
         "24": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 105
+            "Mana": 83
           },
           "statInterpolation": [
             1,
@@ -4922,16 +4922,16 @@
           ],
           "actorLevel": 128.58799743652,
           "values": [
-            27,
-            511,
-            11
+            18,
+            338,
+            9
           ]
         },
         "25": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 115
+            "Mana": 91
           },
           "statInterpolation": [
             1,
@@ -4940,16 +4940,16 @@
           ],
           "actorLevel": 136.875,
           "values": [
-            30,
-            580,
-            12
+            20,
+            378,
+            9
           ]
         },
         "26": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 126
+            "Mana": 100
           },
           "statInterpolation": [
             1,
@@ -4958,16 +4958,16 @@
           ],
           "actorLevel": 145.38800048828,
           "values": [
-            35,
-            659,
-            12
+            22,
+            421,
+            10
           ]
         },
         "27": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 139
+            "Mana": 109
           },
           "statInterpolation": [
             1,
@@ -4976,16 +4976,16 @@
           ],
           "actorLevel": 154.12699890137,
           "values": [
-            39,
-            748,
-            12
+            25,
+            470,
+            10
           ]
         },
         "28": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 152
+            "Mana": 120
           },
           "statInterpolation": [
             1,
@@ -4994,16 +4994,16 @@
           ],
           "actorLevel": 163.09199523926,
           "values": [
-            45,
-            850,
-            13
+            28,
+            524,
+            10
           ]
         },
         "29": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 166
+            "Mana": 131
           },
           "statInterpolation": [
             1,
@@ -5012,16 +5012,16 @@
           ],
           "actorLevel": 172.28300476074,
           "values": [
-            51,
-            966,
-            13
+            31,
+            584,
+            10
           ]
         },
         "30": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 182
+            "Mana": 143
           },
           "statInterpolation": [
             1,
@@ -5030,9 +5030,189 @@
           ],
           "actorLevel": 181.69999694824,
           "values": [
-            58,
-            1098,
-            14
+            34,
+            651,
+            11
+          ]
+        },
+        "31": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 157
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 191.34300231934,
+          "values": [
+            38,
+            732,
+            11
+          ]
+        },
+        "32": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 171
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 201.21200561523,
+          "values": [
+            43,
+            822,
+            11
+          ]
+        },
+        "33": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 187
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 211.30700683594,
+          "values": [
+            49,
+            928,
+            11
+          ]
+        },
+        "34": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 204
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 221.62800598145,
+          "values": [
+            55,
+            1048,
+            11
+          ]
+        },
+        "35": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 223
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 232.17500305176,
+          "values": [
+            62,
+            1183,
+            11
+          ]
+        },
+        "36": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 243
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 242.94799804688,
+          "values": [
+            70,
+            1337,
+            12
+          ]
+        },
+        "37": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 264
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 253.94700622559,
+          "values": [
+            80,
+            1512,
+            12
+          ]
+        },
+        "38": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 288
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 265.17199707031,
+          "values": [
+            90,
+            1711,
+            12
+          ]
+        },
+        "39": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 313
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 276.62298583984,
+          "values": [
+            102,
+            1938,
+            12
+          ]
+        },
+        "40": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 341
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 288.29998779297,
+          "values": [
+            116,
+            2195,
+            12
           ]
         }
       },
@@ -5067,7 +5247,7 @@
               "levelRequirement": 0,
               "critChance": 9,
               "cost": {
-                "Mana": 7
+                "Mana": 5
               },
               "statInterpolation": [
                 1,
@@ -5078,14 +5258,14 @@
               "values": [
                 1,
                 10,
-                4
+                3
               ]
             },
             "2": {
               "levelRequirement": 3,
               "critChance": 9,
               "cost": {
-                "Mana": 8
+                "Mana": 6
               },
               "statInterpolation": [
                 1,
@@ -5095,7 +5275,7 @@
               "actorLevel": 3.4519999027252,
               "values": [
                 1,
-                14,
+                13,
                 4
               ]
             },
@@ -5103,7 +5283,7 @@
               "levelRequirement": 6,
               "critChance": 9,
               "cost": {
-                "Mana": 9
+                "Mana": 7
               },
               "statInterpolation": [
                 1,
@@ -5113,7 +5293,7 @@
               "actorLevel": 6.7670001983643,
               "values": [
                 1,
-                19,
+                17,
                 4
               ]
             },
@@ -5121,7 +5301,7 @@
               "levelRequirement": 10,
               "critChance": 9,
               "cost": {
-                "Mana": 11
+                "Mana": 8
               },
               "statInterpolation": [
                 1,
@@ -5131,15 +5311,15 @@
               "actorLevel": 10.307999610901,
               "values": [
                 1,
-                24,
-                5
+                21,
+                4
               ]
             },
             "5": {
               "levelRequirement": 14,
               "critChance": 9,
               "cost": {
-                "Mana": 13
+                "Mana": 10
               },
               "statInterpolation": [
                 1,
@@ -5148,16 +5328,16 @@
               ],
               "actorLevel": 14.074999809265,
               "values": [
-                2,
-                31,
-                5
+                1,
+                26,
+                4
               ]
             },
             "6": {
               "levelRequirement": 18,
               "critChance": 9,
               "cost": {
-                "Mana": 14
+                "Mana": 11
               },
               "statInterpolation": [
                 1,
@@ -5167,15 +5347,15 @@
               "actorLevel": 18.068000793457,
               "values": [
                 2,
-                38,
-                5
+                32,
+                4
               ]
             },
             "7": {
               "levelRequirement": 22,
               "critChance": 9,
               "cost": {
-                "Mana": 16
+                "Mana": 13
               },
               "statInterpolation": [
                 1,
@@ -5185,15 +5365,15 @@
               "actorLevel": 22.287000656128,
               "values": [
                 2,
-                46,
-                6
+                38,
+                5
               ]
             },
             "8": {
               "levelRequirement": 26,
               "critChance": 9,
               "cost": {
-                "Mana": 19
+                "Mana": 15
               },
               "statInterpolation": [
                 1,
@@ -5202,16 +5382,16 @@
               ],
               "actorLevel": 26.732000350952,
               "values": [
-                3,
-                55,
-                6
+                2,
+                45,
+                5
               ]
             },
             "9": {
               "levelRequirement": 31,
               "critChance": 9,
               "cost": {
-                "Mana": 21
+                "Mana": 17
               },
               "statInterpolation": [
                 1,
@@ -5221,12 +5401,48 @@
               "actorLevel": 31.40299987793,
               "values": [
                 3,
-                65,
-                6
+                53,
+                5
               ]
             },
             "10": {
               "levelRequirement": 36,
+              "critChance": 9,
+              "cost": {
+                "Mana": 19
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 36.299999237061,
+              "values": [
+                3,
+                61,
+                5
+              ]
+            },
+            "11": {
+              "levelRequirement": 41,
+              "critChance": 9,
+              "cost": {
+                "Mana": 21
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 41.423000335693,
+              "values": [
+                4,
+                71,
+                6
+              ]
+            },
+            "12": {
+              "levelRequirement": 46,
               "critChance": 9,
               "cost": {
                 "Mana": 24
@@ -5236,15 +5452,15 @@
                 1,
                 1
               ],
-              "actorLevel": 36.299999237061,
+              "actorLevel": 46.771999359131,
               "values": [
                 4,
-                76,
-                7
+                81,
+                6
               ]
             },
-            "11": {
-              "levelRequirement": 41,
+            "13": {
+              "levelRequirement": 52,
               "critChance": 9,
               "cost": {
                 "Mana": 27
@@ -5254,15 +5470,15 @@
                 1,
                 1
               ],
-              "actorLevel": 41.423000335693,
+              "actorLevel": 52.34700012207,
               "values": [
                 5,
-                89,
-                7
+                93,
+                6
               ]
             },
-            "12": {
-              "levelRequirement": 46,
+            "14": {
+              "levelRequirement": 58,
               "critChance": 9,
               "cost": {
                 "Mana": 30
@@ -5272,54 +5488,18 @@
                 1,
                 1
               ],
-              "actorLevel": 46.771999359131,
-              "values": [
-                5,
-                103,
-                7
-              ]
-            },
-            "13": {
-              "levelRequirement": 52,
-              "critChance": 9,
-              "cost": {
-                "Mana": 34
-              },
-              "statInterpolation": [
-                1,
-                1,
-                1
-              ],
-              "actorLevel": 52.34700012207,
-              "values": [
-                6,
-                120,
-                8
-              ]
-            },
-            "14": {
-              "levelRequirement": 58,
-              "critChance": 9,
-              "cost": {
-                "Mana": 38
-              },
-              "statInterpolation": [
-                1,
-                1,
-                1
-              ],
               "actorLevel": 58.147998809814,
               "values": [
-                7,
-                138,
-                8
+                6,
+                106,
+                6
               ]
             },
             "15": {
               "levelRequirement": 64,
               "critChance": 9,
               "cost": {
-                "Mana": 43
+                "Mana": 33
               },
               "statInterpolation": [
                 1,
@@ -5328,16 +5508,16 @@
               ],
               "actorLevel": 64.175003051758,
               "values": [
-                8,
-                158,
-                8
+                6,
+                120,
+                7
               ]
             },
             "16": {
               "levelRequirement": 66,
               "critChance": 9,
               "cost": {
-                "Mana": 47
+                "Mana": 37
               },
               "statInterpolation": [
                 1,
@@ -5346,16 +5526,16 @@
               ],
               "actorLevel": 70.428001403809,
               "values": [
-                9,
-                181,
-                9
+                7,
+                135,
+                7
               ]
             },
             "17": {
               "levelRequirement": 72,
               "critChance": 9,
               "cost": {
-                "Mana": 53
+                "Mana": 41
               },
               "statInterpolation": [
                 1,
@@ -5364,16 +5544,16 @@
               ],
               "actorLevel": 76.906997680664,
               "values": [
-                11,
-                207,
-                9
+                8,
+                153,
+                7
               ]
             },
             "18": {
               "levelRequirement": 78,
               "critChance": 9,
               "cost": {
-                "Mana": 58
+                "Mana": 46
               },
               "statInterpolation": [
                 1,
@@ -5382,16 +5562,16 @@
               ],
               "actorLevel": 83.611999511719,
               "values": [
-                12,
-                236,
-                9
+                9,
+                172,
+                7
               ]
             },
             "19": {
               "levelRequirement": 84,
               "critChance": 9,
               "cost": {
-                "Mana": 64
+                "Mana": 51
               },
               "statInterpolation": [
                 1,
@@ -5400,16 +5580,16 @@
               ],
               "actorLevel": 90.542999267578,
               "values": [
-                14,
-                269,
-                10
+                10,
+                193,
+                8
               ]
             },
             "20": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 71
+                "Mana": 56
               },
               "statInterpolation": [
                 1,
@@ -5418,16 +5598,16 @@
               ],
               "actorLevel": 97.699996948242,
               "values": [
-                16,
-                306,
-                10
+                11,
+                216,
+                8
               ]
             },
             "21": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 78
+                "Mana": 62
               },
               "statInterpolation": [
                 1,
@@ -5436,16 +5616,16 @@
               ],
               "actorLevel": 105.08300018311,
               "values": [
-                18,
-                348,
-                10
+                13,
+                242,
+                8
               ]
             },
             "22": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 86
+                "Mana": 68
               },
               "statInterpolation": [
                 1,
@@ -5454,16 +5634,16 @@
               ],
               "actorLevel": 112.69200134277,
               "values": [
-                21,
-                396,
-                11
+                14,
+                271,
+                9
               ]
             },
             "23": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 95
+                "Mana": 75
               },
               "statInterpolation": [
                 1,
@@ -5472,16 +5652,16 @@
               ],
               "actorLevel": 120.52700042725,
               "values": [
-                24,
-                450,
-                11
+                16,
+                303,
+                9
               ]
             },
             "24": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 105
+                "Mana": 83
               },
               "statInterpolation": [
                 1,
@@ -5490,16 +5670,16 @@
               ],
               "actorLevel": 128.58799743652,
               "values": [
-                27,
-                511,
-                11
+                18,
+                338,
+                9
               ]
             },
             "25": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 115
+                "Mana": 91
               },
               "statInterpolation": [
                 1,
@@ -5508,16 +5688,16 @@
               ],
               "actorLevel": 136.875,
               "values": [
-                30,
-                580,
-                12
+                20,
+                378,
+                9
               ]
             },
             "26": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 126
+                "Mana": 100
               },
               "statInterpolation": [
                 1,
@@ -5526,16 +5706,16 @@
               ],
               "actorLevel": 145.38800048828,
               "values": [
-                35,
-                659,
-                12
+                22,
+                421,
+                10
               ]
             },
             "27": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 139
+                "Mana": 109
               },
               "statInterpolation": [
                 1,
@@ -5544,16 +5724,16 @@
               ],
               "actorLevel": 154.12699890137,
               "values": [
-                39,
-                748,
-                12
+                25,
+                470,
+                10
               ]
             },
             "28": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 152
+                "Mana": 120
               },
               "statInterpolation": [
                 1,
@@ -5562,16 +5742,16 @@
               ],
               "actorLevel": 163.09199523926,
               "values": [
-                45,
-                850,
-                13
+                28,
+                524,
+                10
               ]
             },
             "29": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 166
+                "Mana": 131
               },
               "statInterpolation": [
                 1,
@@ -5580,16 +5760,16 @@
               ],
               "actorLevel": 172.28300476074,
               "values": [
-                51,
-                966,
-                13
+                31,
+                584,
+                10
               ]
             },
             "30": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 182
+                "Mana": 143
               },
               "statInterpolation": [
                 1,
@@ -5598,9 +5778,189 @@
               ],
               "actorLevel": 181.69999694824,
               "values": [
-                58,
-                1098,
-                14
+                34,
+                651,
+                11
+              ]
+            },
+            "31": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 157
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 191.34300231934,
+              "values": [
+                38,
+                732,
+                11
+              ]
+            },
+            "32": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 171
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 201.21200561523,
+              "values": [
+                43,
+                822,
+                11
+              ]
+            },
+            "33": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 187
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 211.30700683594,
+              "values": [
+                49,
+                928,
+                11
+              ]
+            },
+            "34": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 204
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 221.62800598145,
+              "values": [
+                55,
+                1048,
+                11
+              ]
+            },
+            "35": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 223
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 232.17500305176,
+              "values": [
+                62,
+                1183,
+                11
+              ]
+            },
+            "36": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 243
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 242.94799804688,
+              "values": [
+                70,
+                1337,
+                12
+              ]
+            },
+            "37": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 264
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 253.94700622559,
+              "values": [
+                80,
+                1512,
+                12
+              ]
+            },
+            "38": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 288
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 265.17199707031,
+              "values": [
+                90,
+                1711,
+                12
+              ]
+            },
+            "39": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 313
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 276.62298583984,
+              "values": [
+                102,
+                1938,
+                12
+              ]
+            },
+            "40": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 341
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 288.29998779297,
+              "values": [
+                116,
+                2195,
+                12
               ]
             }
           }
@@ -5650,7 +6010,7 @@
           "levelRequirement": 0,
           "critChance": 9,
           "cost": {
-            "Mana": 7
+            "Mana": 5
           },
           "statInterpolation": [
             1,
@@ -5661,14 +6021,14 @@
           "values": [
             1,
             10,
-            4
+            3
           ]
         },
         "2": {
           "levelRequirement": 3,
           "critChance": 9,
           "cost": {
-            "Mana": 8
+            "Mana": 6
           },
           "statInterpolation": [
             1,
@@ -5678,7 +6038,7 @@
           "actorLevel": 3.4519999027252,
           "values": [
             1,
-            14,
+            13,
             4
           ]
         },
@@ -5686,7 +6046,7 @@
           "levelRequirement": 6,
           "critChance": 9,
           "cost": {
-            "Mana": 9
+            "Mana": 7
           },
           "statInterpolation": [
             1,
@@ -5696,7 +6056,7 @@
           "actorLevel": 6.7670001983643,
           "values": [
             1,
-            19,
+            17,
             4
           ]
         },
@@ -5704,7 +6064,7 @@
           "levelRequirement": 10,
           "critChance": 9,
           "cost": {
-            "Mana": 11
+            "Mana": 8
           },
           "statInterpolation": [
             1,
@@ -5714,15 +6074,15 @@
           "actorLevel": 10.307999610901,
           "values": [
             1,
-            24,
-            5
+            21,
+            4
           ]
         },
         "5": {
           "levelRequirement": 14,
           "critChance": 9,
           "cost": {
-            "Mana": 13
+            "Mana": 10
           },
           "statInterpolation": [
             1,
@@ -5731,16 +6091,16 @@
           ],
           "actorLevel": 14.074999809265,
           "values": [
-            2,
-            31,
-            5
+            1,
+            26,
+            4
           ]
         },
         "6": {
           "levelRequirement": 18,
           "critChance": 9,
           "cost": {
-            "Mana": 14
+            "Mana": 11
           },
           "statInterpolation": [
             1,
@@ -5750,15 +6110,15 @@
           "actorLevel": 18.068000793457,
           "values": [
             2,
-            38,
-            5
+            32,
+            4
           ]
         },
         "7": {
           "levelRequirement": 22,
           "critChance": 9,
           "cost": {
-            "Mana": 16
+            "Mana": 13
           },
           "statInterpolation": [
             1,
@@ -5768,15 +6128,15 @@
           "actorLevel": 22.287000656128,
           "values": [
             2,
-            46,
-            6
+            38,
+            5
           ]
         },
         "8": {
           "levelRequirement": 26,
           "critChance": 9,
           "cost": {
-            "Mana": 19
+            "Mana": 15
           },
           "statInterpolation": [
             1,
@@ -5785,16 +6145,16 @@
           ],
           "actorLevel": 26.732000350952,
           "values": [
-            3,
-            55,
-            6
+            2,
+            45,
+            5
           ]
         },
         "9": {
           "levelRequirement": 31,
           "critChance": 9,
           "cost": {
-            "Mana": 21
+            "Mana": 17
           },
           "statInterpolation": [
             1,
@@ -5804,12 +6164,48 @@
           "actorLevel": 31.40299987793,
           "values": [
             3,
-            65,
-            6
+            53,
+            5
           ]
         },
         "10": {
           "levelRequirement": 36,
+          "critChance": 9,
+          "cost": {
+            "Mana": 19
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 36.299999237061,
+          "values": [
+            3,
+            61,
+            5
+          ]
+        },
+        "11": {
+          "levelRequirement": 41,
+          "critChance": 9,
+          "cost": {
+            "Mana": 21
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 41.423000335693,
+          "values": [
+            4,
+            71,
+            6
+          ]
+        },
+        "12": {
+          "levelRequirement": 46,
           "critChance": 9,
           "cost": {
             "Mana": 24
@@ -5819,15 +6215,15 @@
             1,
             1
           ],
-          "actorLevel": 36.299999237061,
+          "actorLevel": 46.771999359131,
           "values": [
             4,
-            76,
-            7
+            81,
+            6
           ]
         },
-        "11": {
-          "levelRequirement": 41,
+        "13": {
+          "levelRequirement": 52,
           "critChance": 9,
           "cost": {
             "Mana": 27
@@ -5837,15 +6233,15 @@
             1,
             1
           ],
-          "actorLevel": 41.423000335693,
+          "actorLevel": 52.34700012207,
           "values": [
             5,
-            89,
-            7
+            93,
+            6
           ]
         },
-        "12": {
-          "levelRequirement": 46,
+        "14": {
+          "levelRequirement": 58,
           "critChance": 9,
           "cost": {
             "Mana": 30
@@ -5855,54 +6251,18 @@
             1,
             1
           ],
-          "actorLevel": 46.771999359131,
-          "values": [
-            5,
-            103,
-            7
-          ]
-        },
-        "13": {
-          "levelRequirement": 52,
-          "critChance": 9,
-          "cost": {
-            "Mana": 34
-          },
-          "statInterpolation": [
-            1,
-            1,
-            1
-          ],
-          "actorLevel": 52.34700012207,
-          "values": [
-            6,
-            120,
-            8
-          ]
-        },
-        "14": {
-          "levelRequirement": 58,
-          "critChance": 9,
-          "cost": {
-            "Mana": 38
-          },
-          "statInterpolation": [
-            1,
-            1,
-            1
-          ],
           "actorLevel": 58.147998809814,
           "values": [
-            7,
-            138,
-            8
+            6,
+            106,
+            6
           ]
         },
         "15": {
           "levelRequirement": 64,
           "critChance": 9,
           "cost": {
-            "Mana": 43
+            "Mana": 33
           },
           "statInterpolation": [
             1,
@@ -5911,16 +6271,16 @@
           ],
           "actorLevel": 64.175003051758,
           "values": [
-            8,
-            158,
-            8
+            6,
+            120,
+            7
           ]
         },
         "16": {
           "levelRequirement": 66,
           "critChance": 9,
           "cost": {
-            "Mana": 47
+            "Mana": 37
           },
           "statInterpolation": [
             1,
@@ -5929,16 +6289,16 @@
           ],
           "actorLevel": 70.428001403809,
           "values": [
-            9,
-            181,
-            9
+            7,
+            135,
+            7
           ]
         },
         "17": {
           "levelRequirement": 72,
           "critChance": 9,
           "cost": {
-            "Mana": 53
+            "Mana": 41
           },
           "statInterpolation": [
             1,
@@ -5947,16 +6307,16 @@
           ],
           "actorLevel": 76.906997680664,
           "values": [
-            11,
-            207,
-            9
+            8,
+            153,
+            7
           ]
         },
         "18": {
           "levelRequirement": 78,
           "critChance": 9,
           "cost": {
-            "Mana": 58
+            "Mana": 46
           },
           "statInterpolation": [
             1,
@@ -5965,16 +6325,16 @@
           ],
           "actorLevel": 83.611999511719,
           "values": [
-            12,
-            236,
-            9
+            9,
+            172,
+            7
           ]
         },
         "19": {
           "levelRequirement": 84,
           "critChance": 9,
           "cost": {
-            "Mana": 64
+            "Mana": 51
           },
           "statInterpolation": [
             1,
@@ -5983,16 +6343,16 @@
           ],
           "actorLevel": 90.542999267578,
           "values": [
-            14,
-            269,
-            10
+            10,
+            193,
+            8
           ]
         },
         "20": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 71
+            "Mana": 56
           },
           "statInterpolation": [
             1,
@@ -6001,16 +6361,16 @@
           ],
           "actorLevel": 97.699996948242,
           "values": [
-            16,
-            306,
-            10
+            11,
+            216,
+            8
           ]
         },
         "21": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 78
+            "Mana": 62
           },
           "statInterpolation": [
             1,
@@ -6019,16 +6379,16 @@
           ],
           "actorLevel": 105.08300018311,
           "values": [
-            18,
-            348,
-            10
+            13,
+            242,
+            8
           ]
         },
         "22": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 86
+            "Mana": 68
           },
           "statInterpolation": [
             1,
@@ -6037,16 +6397,16 @@
           ],
           "actorLevel": 112.69200134277,
           "values": [
-            21,
-            396,
-            11
+            14,
+            271,
+            9
           ]
         },
         "23": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 95
+            "Mana": 75
           },
           "statInterpolation": [
             1,
@@ -6055,16 +6415,16 @@
           ],
           "actorLevel": 120.52700042725,
           "values": [
-            24,
-            450,
-            11
+            16,
+            303,
+            9
           ]
         },
         "24": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 105
+            "Mana": 83
           },
           "statInterpolation": [
             1,
@@ -6073,16 +6433,16 @@
           ],
           "actorLevel": 128.58799743652,
           "values": [
-            27,
-            511,
-            11
+            18,
+            338,
+            9
           ]
         },
         "25": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 115
+            "Mana": 91
           },
           "statInterpolation": [
             1,
@@ -6091,16 +6451,16 @@
           ],
           "actorLevel": 136.875,
           "values": [
-            30,
-            580,
-            12
+            20,
+            378,
+            9
           ]
         },
         "26": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 126
+            "Mana": 100
           },
           "statInterpolation": [
             1,
@@ -6109,16 +6469,16 @@
           ],
           "actorLevel": 145.38800048828,
           "values": [
-            35,
-            659,
-            12
+            22,
+            421,
+            10
           ]
         },
         "27": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 139
+            "Mana": 109
           },
           "statInterpolation": [
             1,
@@ -6127,16 +6487,16 @@
           ],
           "actorLevel": 154.12699890137,
           "values": [
-            39,
-            748,
-            12
+            25,
+            470,
+            10
           ]
         },
         "28": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 152
+            "Mana": 120
           },
           "statInterpolation": [
             1,
@@ -6145,16 +6505,16 @@
           ],
           "actorLevel": 163.09199523926,
           "values": [
-            45,
-            850,
-            13
+            28,
+            524,
+            10
           ]
         },
         "29": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 166
+            "Mana": 131
           },
           "statInterpolation": [
             1,
@@ -6163,16 +6523,16 @@
           ],
           "actorLevel": 172.28300476074,
           "values": [
-            51,
-            966,
-            13
+            31,
+            584,
+            10
           ]
         },
         "30": {
           "levelRequirement": 90,
           "critChance": 9,
           "cost": {
-            "Mana": 182
+            "Mana": 143
           },
           "statInterpolation": [
             1,
@@ -6181,9 +6541,189 @@
           ],
           "actorLevel": 181.69999694824,
           "values": [
-            58,
-            1098,
-            14
+            34,
+            651,
+            11
+          ]
+        },
+        "31": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 157
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 191.34300231934,
+          "values": [
+            38,
+            732,
+            11
+          ]
+        },
+        "32": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 171
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 201.21200561523,
+          "values": [
+            43,
+            822,
+            11
+          ]
+        },
+        "33": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 187
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 211.30700683594,
+          "values": [
+            49,
+            928,
+            11
+          ]
+        },
+        "34": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 204
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 221.62800598145,
+          "values": [
+            55,
+            1048,
+            11
+          ]
+        },
+        "35": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 223
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 232.17500305176,
+          "values": [
+            62,
+            1183,
+            11
+          ]
+        },
+        "36": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 243
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 242.94799804688,
+          "values": [
+            70,
+            1337,
+            12
+          ]
+        },
+        "37": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 264
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 253.94700622559,
+          "values": [
+            80,
+            1512,
+            12
+          ]
+        },
+        "38": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 288
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 265.17199707031,
+          "values": [
+            90,
+            1711,
+            12
+          ]
+        },
+        "39": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 313
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 276.62298583984,
+          "values": [
+            102,
+            1938,
+            12
+          ]
+        },
+        "40": {
+          "levelRequirement": 90,
+          "critChance": 9,
+          "cost": {
+            "Mana": 341
+          },
+          "statInterpolation": [
+            1,
+            1,
+            1
+          ],
+          "actorLevel": 288.29998779297,
+          "values": [
+            116,
+            2195,
+            12
           ]
         }
       },
@@ -6218,7 +6758,7 @@
               "levelRequirement": 0,
               "critChance": 9,
               "cost": {
-                "Mana": 7
+                "Mana": 5
               },
               "statInterpolation": [
                 1,
@@ -6229,14 +6769,14 @@
               "values": [
                 1,
                 10,
-                4
+                3
               ]
             },
             "2": {
               "levelRequirement": 3,
               "critChance": 9,
               "cost": {
-                "Mana": 8
+                "Mana": 6
               },
               "statInterpolation": [
                 1,
@@ -6246,7 +6786,7 @@
               "actorLevel": 3.4519999027252,
               "values": [
                 1,
-                14,
+                13,
                 4
               ]
             },
@@ -6254,7 +6794,7 @@
               "levelRequirement": 6,
               "critChance": 9,
               "cost": {
-                "Mana": 9
+                "Mana": 7
               },
               "statInterpolation": [
                 1,
@@ -6264,7 +6804,7 @@
               "actorLevel": 6.7670001983643,
               "values": [
                 1,
-                19,
+                17,
                 4
               ]
             },
@@ -6272,7 +6812,7 @@
               "levelRequirement": 10,
               "critChance": 9,
               "cost": {
-                "Mana": 11
+                "Mana": 8
               },
               "statInterpolation": [
                 1,
@@ -6282,15 +6822,15 @@
               "actorLevel": 10.307999610901,
               "values": [
                 1,
-                24,
-                5
+                21,
+                4
               ]
             },
             "5": {
               "levelRequirement": 14,
               "critChance": 9,
               "cost": {
-                "Mana": 13
+                "Mana": 10
               },
               "statInterpolation": [
                 1,
@@ -6299,16 +6839,16 @@
               ],
               "actorLevel": 14.074999809265,
               "values": [
-                2,
-                31,
-                5
+                1,
+                26,
+                4
               ]
             },
             "6": {
               "levelRequirement": 18,
               "critChance": 9,
               "cost": {
-                "Mana": 14
+                "Mana": 11
               },
               "statInterpolation": [
                 1,
@@ -6318,15 +6858,15 @@
               "actorLevel": 18.068000793457,
               "values": [
                 2,
-                38,
-                5
+                32,
+                4
               ]
             },
             "7": {
               "levelRequirement": 22,
               "critChance": 9,
               "cost": {
-                "Mana": 16
+                "Mana": 13
               },
               "statInterpolation": [
                 1,
@@ -6336,15 +6876,15 @@
               "actorLevel": 22.287000656128,
               "values": [
                 2,
-                46,
-                6
+                38,
+                5
               ]
             },
             "8": {
               "levelRequirement": 26,
               "critChance": 9,
               "cost": {
-                "Mana": 19
+                "Mana": 15
               },
               "statInterpolation": [
                 1,
@@ -6353,16 +6893,16 @@
               ],
               "actorLevel": 26.732000350952,
               "values": [
-                3,
-                55,
-                6
+                2,
+                45,
+                5
               ]
             },
             "9": {
               "levelRequirement": 31,
               "critChance": 9,
               "cost": {
-                "Mana": 21
+                "Mana": 17
               },
               "statInterpolation": [
                 1,
@@ -6372,12 +6912,48 @@
               "actorLevel": 31.40299987793,
               "values": [
                 3,
-                65,
-                6
+                53,
+                5
               ]
             },
             "10": {
               "levelRequirement": 36,
+              "critChance": 9,
+              "cost": {
+                "Mana": 19
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 36.299999237061,
+              "values": [
+                3,
+                61,
+                5
+              ]
+            },
+            "11": {
+              "levelRequirement": 41,
+              "critChance": 9,
+              "cost": {
+                "Mana": 21
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 41.423000335693,
+              "values": [
+                4,
+                71,
+                6
+              ]
+            },
+            "12": {
+              "levelRequirement": 46,
               "critChance": 9,
               "cost": {
                 "Mana": 24
@@ -6387,15 +6963,15 @@
                 1,
                 1
               ],
-              "actorLevel": 36.299999237061,
+              "actorLevel": 46.771999359131,
               "values": [
                 4,
-                76,
-                7
+                81,
+                6
               ]
             },
-            "11": {
-              "levelRequirement": 41,
+            "13": {
+              "levelRequirement": 52,
               "critChance": 9,
               "cost": {
                 "Mana": 27
@@ -6405,15 +6981,15 @@
                 1,
                 1
               ],
-              "actorLevel": 41.423000335693,
+              "actorLevel": 52.34700012207,
               "values": [
                 5,
-                89,
-                7
+                93,
+                6
               ]
             },
-            "12": {
-              "levelRequirement": 46,
+            "14": {
+              "levelRequirement": 58,
               "critChance": 9,
               "cost": {
                 "Mana": 30
@@ -6423,54 +6999,18 @@
                 1,
                 1
               ],
-              "actorLevel": 46.771999359131,
-              "values": [
-                5,
-                103,
-                7
-              ]
-            },
-            "13": {
-              "levelRequirement": 52,
-              "critChance": 9,
-              "cost": {
-                "Mana": 34
-              },
-              "statInterpolation": [
-                1,
-                1,
-                1
-              ],
-              "actorLevel": 52.34700012207,
-              "values": [
-                6,
-                120,
-                8
-              ]
-            },
-            "14": {
-              "levelRequirement": 58,
-              "critChance": 9,
-              "cost": {
-                "Mana": 38
-              },
-              "statInterpolation": [
-                1,
-                1,
-                1
-              ],
               "actorLevel": 58.147998809814,
               "values": [
-                7,
-                138,
-                8
+                6,
+                106,
+                6
               ]
             },
             "15": {
               "levelRequirement": 64,
               "critChance": 9,
               "cost": {
-                "Mana": 43
+                "Mana": 33
               },
               "statInterpolation": [
                 1,
@@ -6479,16 +7019,16 @@
               ],
               "actorLevel": 64.175003051758,
               "values": [
-                8,
-                158,
-                8
+                6,
+                120,
+                7
               ]
             },
             "16": {
               "levelRequirement": 66,
               "critChance": 9,
               "cost": {
-                "Mana": 47
+                "Mana": 37
               },
               "statInterpolation": [
                 1,
@@ -6497,16 +7037,16 @@
               ],
               "actorLevel": 70.428001403809,
               "values": [
-                9,
-                181,
-                9
+                7,
+                135,
+                7
               ]
             },
             "17": {
               "levelRequirement": 72,
               "critChance": 9,
               "cost": {
-                "Mana": 53
+                "Mana": 41
               },
               "statInterpolation": [
                 1,
@@ -6515,16 +7055,16 @@
               ],
               "actorLevel": 76.906997680664,
               "values": [
-                11,
-                207,
-                9
+                8,
+                153,
+                7
               ]
             },
             "18": {
               "levelRequirement": 78,
               "critChance": 9,
               "cost": {
-                "Mana": 58
+                "Mana": 46
               },
               "statInterpolation": [
                 1,
@@ -6533,16 +7073,16 @@
               ],
               "actorLevel": 83.611999511719,
               "values": [
-                12,
-                236,
-                9
+                9,
+                172,
+                7
               ]
             },
             "19": {
               "levelRequirement": 84,
               "critChance": 9,
               "cost": {
-                "Mana": 64
+                "Mana": 51
               },
               "statInterpolation": [
                 1,
@@ -6551,16 +7091,16 @@
               ],
               "actorLevel": 90.542999267578,
               "values": [
-                14,
-                269,
-                10
+                10,
+                193,
+                8
               ]
             },
             "20": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 71
+                "Mana": 56
               },
               "statInterpolation": [
                 1,
@@ -6569,16 +7109,16 @@
               ],
               "actorLevel": 97.699996948242,
               "values": [
-                16,
-                306,
-                10
+                11,
+                216,
+                8
               ]
             },
             "21": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 78
+                "Mana": 62
               },
               "statInterpolation": [
                 1,
@@ -6587,16 +7127,16 @@
               ],
               "actorLevel": 105.08300018311,
               "values": [
-                18,
-                348,
-                10
+                13,
+                242,
+                8
               ]
             },
             "22": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 86
+                "Mana": 68
               },
               "statInterpolation": [
                 1,
@@ -6605,16 +7145,16 @@
               ],
               "actorLevel": 112.69200134277,
               "values": [
-                21,
-                396,
-                11
+                14,
+                271,
+                9
               ]
             },
             "23": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 95
+                "Mana": 75
               },
               "statInterpolation": [
                 1,
@@ -6623,16 +7163,16 @@
               ],
               "actorLevel": 120.52700042725,
               "values": [
-                24,
-                450,
-                11
+                16,
+                303,
+                9
               ]
             },
             "24": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 105
+                "Mana": 83
               },
               "statInterpolation": [
                 1,
@@ -6641,16 +7181,16 @@
               ],
               "actorLevel": 128.58799743652,
               "values": [
-                27,
-                511,
-                11
+                18,
+                338,
+                9
               ]
             },
             "25": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 115
+                "Mana": 91
               },
               "statInterpolation": [
                 1,
@@ -6659,16 +7199,16 @@
               ],
               "actorLevel": 136.875,
               "values": [
-                30,
-                580,
-                12
+                20,
+                378,
+                9
               ]
             },
             "26": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 126
+                "Mana": 100
               },
               "statInterpolation": [
                 1,
@@ -6677,16 +7217,16 @@
               ],
               "actorLevel": 145.38800048828,
               "values": [
-                35,
-                659,
-                12
+                22,
+                421,
+                10
               ]
             },
             "27": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 139
+                "Mana": 109
               },
               "statInterpolation": [
                 1,
@@ -6695,16 +7235,16 @@
               ],
               "actorLevel": 154.12699890137,
               "values": [
-                39,
-                748,
-                12
+                25,
+                470,
+                10
               ]
             },
             "28": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 152
+                "Mana": 120
               },
               "statInterpolation": [
                 1,
@@ -6713,16 +7253,16 @@
               ],
               "actorLevel": 163.09199523926,
               "values": [
-                45,
-                850,
-                13
+                28,
+                524,
+                10
               ]
             },
             "29": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 166
+                "Mana": 131
               },
               "statInterpolation": [
                 1,
@@ -6731,16 +7271,16 @@
               ],
               "actorLevel": 172.28300476074,
               "values": [
-                51,
-                966,
-                13
+                31,
+                584,
+                10
               ]
             },
             "30": {
               "levelRequirement": 90,
               "critChance": 9,
               "cost": {
-                "Mana": 182
+                "Mana": 143
               },
               "statInterpolation": [
                 1,
@@ -6749,9 +7289,189 @@
               ],
               "actorLevel": 181.69999694824,
               "values": [
-                58,
-                1098,
-                14
+                34,
+                651,
+                11
+              ]
+            },
+            "31": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 157
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 191.34300231934,
+              "values": [
+                38,
+                732,
+                11
+              ]
+            },
+            "32": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 171
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 201.21200561523,
+              "values": [
+                43,
+                822,
+                11
+              ]
+            },
+            "33": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 187
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 211.30700683594,
+              "values": [
+                49,
+                928,
+                11
+              ]
+            },
+            "34": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 204
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 221.62800598145,
+              "values": [
+                55,
+                1048,
+                11
+              ]
+            },
+            "35": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 223
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 232.17500305176,
+              "values": [
+                62,
+                1183,
+                11
+              ]
+            },
+            "36": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 243
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 242.94799804688,
+              "values": [
+                70,
+                1337,
+                12
+              ]
+            },
+            "37": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 264
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 253.94700622559,
+              "values": [
+                80,
+                1512,
+                12
+              ]
+            },
+            "38": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 288
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 265.17199707031,
+              "values": [
+                90,
+                1711,
+                12
+              ]
+            },
+            "39": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 313
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 276.62298583984,
+              "values": [
+                102,
+                1938,
+                12
+              ]
+            },
+            "40": {
+              "levelRequirement": 90,
+              "critChance": 9,
+              "cost": {
+                "Mana": 341
+              },
+              "statInterpolation": [
+                1,
+                1,
+                1
+              ],
+              "actorLevel": 288.29998779297,
+              "values": [
+                116,
+                2195,
+                12
               ]
             }
           }

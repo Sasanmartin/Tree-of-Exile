@@ -281,11 +281,8 @@ describe('oracle golden corpus parity suite', () => {
       return hasBuildSource && existsSync(goldenPath);
     });
 
-    // Placeholder corpus slots remain dormant until PoB 2 exports & oracle/golden/*.json exist
-    if (activeEntries.length === 0) {
-      expect(entries.length).toBeGreaterThan(0);
-      return;
-    }
+    // All 7 ladder rungs must have committed PoB 2 golden snapshots
+    expect(activeEntries.length).toBeGreaterThanOrEqual(manifest.rungs.length);
 
     const gameData = loadPackBundle(manifest.treeVersion);
 

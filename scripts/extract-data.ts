@@ -609,52 +609,63 @@ function buildArcSkill(): GrantedEffectDef {
 // ============================================================================
 
 const SPARK_MANA_COSTS: number[] = [
-  7, 8, 9, 11, 13, 14, 16, 19, 21, 24, 27, 30, 34, 38, 43, 47, 53, 58, 64, 71,
-  78, 86, 95, 105, 115, 126, 139, 152, 166, 182,
+  5, 6, 7, 8, 10, 11, 13, 15, 17, 19, 21, 24, 27, 30, 33, 37, 41, 46, 51, 56,
+  62, 68, 75, 83, 91, 100, 109, 120, 131, 143, 157, 171, 187, 204, 223, 243,
+  264, 288, 313, 341,
 ];
 
 const SPARK_STAT_VALUES: Array<[number, number, number]> = [
-  [1, 10, 4],
-  [1, 14, 4],
-  [1, 19, 4],
-  [1, 24, 5],
-  [2, 31, 5],
+  [1, 10, 3],
+  [1, 13, 4],
+  [1, 17, 4],
+  [1, 21, 4],
+  [1, 26, 4],
+  [2, 32, 4],
   [2, 38, 5],
-  [2, 46, 6],
-  [3, 55, 6],
-  [3, 65, 6],
-  [4, 76, 7],
-  [5, 89, 7],
-  [5, 103, 7],
-  [6, 120, 8],
-  [7, 138, 8],
-  [8, 158, 8],
-  [9, 181, 9],
-  [11, 207, 9],
-  [12, 236, 9],
-  [14, 269, 10],
-  [16, 306, 10],
-  [18, 348, 10],
-  [21, 396, 11],
-  [24, 450, 11],
-  [27, 511, 11],
-  [30, 580, 12],
-  [35, 659, 12],
-  [39, 748, 12],
-  [45, 850, 13],
-  [51, 966, 13],
-  [58, 1098, 14],
+  [2, 45, 5],
+  [3, 53, 5],
+  [3, 61, 5],
+  [4, 71, 6],
+  [4, 81, 6],
+  [5, 93, 6],
+  [6, 106, 6],
+  [6, 120, 7],
+  [7, 135, 7],
+  [8, 153, 7],
+  [9, 172, 7],
+  [10, 193, 8],
+  [11, 216, 8],
+  [13, 242, 8],
+  [14, 271, 9],
+  [16, 303, 9],
+  [18, 338, 9],
+  [20, 378, 9],
+  [22, 421, 10],
+  [25, 470, 10],
+  [28, 524, 10],
+  [31, 584, 10],
+  [34, 651, 11],
+  [38, 732, 11],
+  [43, 822, 11],
+  [49, 928, 11],
+  [55, 1048, 11],
+  [62, 1183, 11],
+  [70, 1337, 12],
+  [80, 1512, 12],
+  [90, 1711, 12],
+  [102, 1938, 12],
+  [116, 2195, 12],
 ];
 
 function buildSparkSkill(): GrantedEffectDef {
   const levels: Record<string, SkillLevelData> = {};
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 40; i++) {
     const lvl = String(i + 1);
-    const vals = SPARK_STAT_VALUES[i] ?? [16, 306, 10];
+    const vals = SPARK_STAT_VALUES[i] ?? [11, 216, 8];
     levels[lvl] = {
       levelRequirement: LEVEL_REQ_TABLE[i] ?? 90,
       critChance: 9,
-      cost: { Mana: SPARK_MANA_COSTS[i] ?? 71 },
+      cost: { Mana: SPARK_MANA_COSTS[i] ?? 56 },
       statInterpolation: [1, 1, 1],
       actorLevel: ACTOR_LEVEL_TABLE[i] ?? 1,
       values: [...vals],
@@ -1146,6 +1157,7 @@ export function buildSkillsPack(pob2RepoPath?: string): SkillsPack {
     tags: Record<string, boolean>,
     req: { str: number; dex: number; int: number },
     aliases: string[] = [],
+    gemType = 'Spell',
   ) => {
     skills[effect.id] = effect;
     for (const alias of aliases) {
@@ -1163,7 +1175,7 @@ export function buildSkillsPack(pob2RepoPath?: string): SkillsPack {
       reqDex: req.dex,
       reqInt: req.int,
       naturalMaxLevel: 20,
-      gemType: 'Spell',
+      gemType,
     };
     gems[gemId] = gemDef;
     gems[effect.id] = { ...gemDef, id: effect.id };
@@ -1234,6 +1246,7 @@ export function buildSkillsPack(pob2RepoPath?: string): SkillsPack {
     },
     { str: 0, dex: 0, int: 100 },
     ['Archmage'],
+    'Buff',
   );
 
   registerActiveSkillAndGem(

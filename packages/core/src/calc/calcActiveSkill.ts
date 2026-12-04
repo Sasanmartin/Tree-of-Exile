@@ -422,7 +422,11 @@ export function applySpiritBuffs(
     if (group.enabled === false) continue;
     for (const gem of group.gems) {
       if (gem.enabled === false) continue;
-      if (gem.skillId === 'ArchmagePlayer' || gem.gemId === 'Archmage') {
+      if (
+        gem.skillId === 'ArchmagePlayer' ||
+        gem.gemId === 'Archmage' ||
+        gem.gemId === 'Metadata/Items/Gems/SkillGemArchmage'
+      ) {
         archmageGem = gem;
         break;
       }
@@ -450,10 +454,10 @@ export function applySpiritBuffs(
       { type: 'PerStat', stat: 'Mana', div: 100 },
     );
     const extraManaPermyriad = amDef?.levels?.[String(amLvl)]?.values?.[0] ?? 600;
-    const extraManaCost = round((mana * extraManaPermyriad) / 10000);
+    const extraManaCost = Math.ceil((mana * extraManaPermyriad) / 10000);
     if (extraManaCost > 0) {
       modDB.newMod(
-        'ManaCostBase',
+        'ManaCost',
         'BASE',
         extraManaCost,
         `Buff: Archmage (Lv ${amLvl})`,
