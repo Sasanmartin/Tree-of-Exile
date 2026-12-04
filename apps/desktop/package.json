@@ -7,7 +7,9 @@
     "dev": "vite",
     "dev:web": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "tauri:dev": "npx --yes @tauri-apps/cli@2 dev",
+    "tauri:build": "npx --yes @tauri-apps/cli@2 build --bundles nsis"
   },
   "dependencies": {
     "@poe2/core": "*",

@@ -372,13 +372,13 @@ Plus 3–5 real community Arc/Stormweaver codes as end-to-end checks, allowed to
 4. **Phase 3 — Items, defences, weapon sets, calc split & worker pool (Complete).**
    - Ported `Item.lua` (`packages/core/src/calc/item.ts`), runes/soul cores, `CalcDefence.ts`, Spirit/Archmage, Weapon Set 1/2 swapping, `scripts/extract-items.ts` → committed `0_5/items.json`, and `ItemsPanel`.
    - Refactored calc pipeline into PoB 2's 1:1 module split (`CalcSetup` → `CalcActiveSkill` → `CalcPerform` → `CalcOffence`), unified `GameRepository.loadPack`, pack-caching Web Worker pool, `scripts/check-boundaries.mjs` (`npm run lint`), and Dockerized LuaJIT oracle + `scripts/lua/dump-data.lua` scaffold (`oracle.yml`).
-5. **Phase 4 — Export, ConfigPanel, & Power Reports (Next).**
+5. **Phase 4 — Export, ConfigPanel, Power Reports & Desktop Shell (Complete).**
    - Full PoB 2 export + round-trip corpus tests (`decode → export → re-decode → deep-equal`).
    - `ConfigPanel` UI (boss presets, charges, shock/infusion/arcane surge toggles) + dedicated unsupported-mod warning UI surfacing unparsed lines prominently across items/skills/tree.
-   - Lazy hovered-node deltas + Power Report (using `CalcSetup` base `CalcEnv` snapshot + `calculateBatch` across the worker pool).
+   - Lazy hovered-node deltas + Power Report (using `CalcSetup` `cloneCalcEnv` + worker pool `calculateNodeDeltas`) + Canvas heatmap overlay.
    - Share-link import (`platform.fetchShareLink()`).
-   - Native Windows packaging (`apps/desktop/src-tauri/` Tauri 2 NSIS installer or `winapp` MSIX + `release-desktop.yml`).
-6. **Phase 5 — Expansion & web.**
+   - Native Windows desktop shell (`apps/desktop/src-tauri/` Tauri 2 + `tauriPlatform`, `.github/workflows/release-desktop.yml` NSIS + optional `winapp` MSIX pipeline).
+6. **Phase 5 — Expansion & web (Next).**
    - Populate `oracle/corpus/ladder.json` Windows PoB 2 exports, generate `oracle/golden/*.json`, broaden `Data/` dumps (`scripts/lua/dump-data.lua`) and ported coverage.
    - Web deployment: evaluate static Vite SPA hosting (simplest, zero SSR runtime) vs. `apps/web` Next.js shell + SSR `/build/[id]` share pages.
 

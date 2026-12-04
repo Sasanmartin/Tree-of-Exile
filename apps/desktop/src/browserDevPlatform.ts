@@ -91,7 +91,7 @@ function writeBuildsIndex(entries: SavedBuildSummary[]): void {
   localStorage.setItem(BUILDS_INDEX_KEY, JSON.stringify(entries));
 }
 
-const repo = {
+export const browserGameRepository = {
   loadPack(version: string): Promise<GameData> {
     const cached = gameDataCache.get(version);
     if (cached) {
@@ -106,9 +106,9 @@ const repo = {
     const request = (async () => {
       try {
         const [tree, skills, items] = await Promise.all([
-          repo.loadTreePack(version),
-          repo.loadSkillsPack(version).catch(() => null),
-          repo.loadItemsPack(version).catch(() => null),
+          browserGameRepository.loadTreePack(version),
+          browserGameRepository.loadSkillsPack(version).catch(() => null),
+          browserGameRepository.loadItemsPack(version).catch(() => null),
         ]);
         const data: GameData = { version, tree, skills, items };
         gameDataCache.set(version, data);
@@ -196,7 +196,7 @@ export function resolveShareLinkRawUrl(rawUrl: string): string {
 }
 
 export const browserDevPlatform = {
-  repo,
+  repo: browserGameRepository,
 
   builds: {
     async list(): Promise<SavedBuildSummary[]> {

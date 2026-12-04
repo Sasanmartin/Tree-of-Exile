@@ -2,6 +2,11 @@ name: Release Desktop
 
 on:
   workflow_dispatch:
+    inputs:
+      package_msix:
+        description: 'Also package a Windows MSIX artifact using winapp CLI'
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
@@ -11,15 +16,59 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
       - run: npm ci
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      - run: npm --workspace=@poe2/desktop run build
+      - run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+
+      - name: Build Tauri 2 Windows NSIS installer
+        working-directory: apps/desktop
+        run: npx --yes @tauri-apps/cli@2 build --bundles nsis
+
+      - name: Package MSIX via winapp CLI (optional)
+        if: ${{ inputs.package_msix == true }}
+        uses: microsoft/setup-winapp@v1
+
+      - name: Run winapp package for MSIX
+        if: ${{ inputs.package_msix == true }}
+        shell: pwsh
+        working-directory: apps/desktop
+        run: |
+          New-Item -ItemType Directory -Force -Path msix-stage | Out-Null
+          Copy-Item .\src-tauri\target\release\poe2-build-planner.exe .\msix-stage\ -Force
+          Copy-Item .\windows\Assets .\msix-stage\Assets -Recurse -Force
+          winapp package .\msix-stage `
+            --manifest .\windows\Package.appxmanifest `
+            --skip-pri `
+            --no-sign `
+            --output .\PoE2BuildPlanner.msix `
+            --quiet
+
       - uses: actions/upload-artifact@v4
         with:
           name: poe2-desktop-web-dist
           path: apps/desktop/dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: poe2-desktop-nsis-installer
+          path: apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+
+      - if: ${{ inputs.package_msix == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: poe2-desktop-msix
+          path: apps/desktop/PoE2BuildPlanner.msix
