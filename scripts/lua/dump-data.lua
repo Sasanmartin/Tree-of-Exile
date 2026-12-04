@@ -10,6 +10,49 @@ package.path = "./?.lua;./?/init.lua;../runtime/lua/?.lua;../runtime/lua/?/init.
 
 local POB2_COMMIT = "bb52d6b368307457eb9c54bb13f1829993d390b1"
 
+local origLoadfile = loadfile
+_G.loadfile = function(filename, mode, env)
+	if type(filename) ~= "string" then
+		return origLoadfile(filename)
+	end
+	local f, openErr = io.open(filename, "rb")
+	if not f then
+		return nil, openErr
+	end
+	local content = f:read("*a")
+	f:close()
+	if content:sub(1, 3) == "\27LJ" or content:sub(1, 4) == "\27Lua" then
+		if env ~= nil then
+			return origLoadfile(filename, mode, env)
+		elseif mode ~= nil then
+			return origLoadfile(filename, mode)
+		end
+		return origLoadfile(filename)
+	end
+	if content:sub(1, 3) == "\239\187\191" then
+		content = content:sub(4)
+	end
+	if content:sub(1, 1) == "#" then
+		content = "--" .. content
+	end
+	local fn, loadErr = loadstring(content, "@" .. filename)
+	if not fn then
+		return nil, loadErr
+	end
+	if env ~= nil then
+		setfenv(fn, env)
+	end
+	return fn
+end
+
+_G.dofile = function(filename)
+	local fn, err = _G.loadfile(filename)
+	if not fn then
+		error(err, 2)
+	end
+	return fn()
+end
+
 if not pcall(require, "lua-utf8") then
 	package.preload["lua-utf8"] = function()
 		return {

@@ -64,6 +64,9 @@ RUN mkdir -p /pob2/oracle/golden /pob2/dumps
 
 WORKDIR /pob2/src
 
-RUN luajit -e 'assert(loadfile("Modules/Main.lua"))'
+RUN luajit -e 'assert(loadfile("Modules/Main.lua"))' && \
+    luajit run.lua ../oracle/corpus/rungs/rung-01-naked-arc-lv1.xml > /tmp/smoke.json && \
+    cat /tmp/smoke.json && \
+    rm -f /tmp/smoke.json
 
 ENTRYPOINT ["luajit", "run.lua"]
