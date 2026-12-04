@@ -1,0 +1,24 @@
+<PathOfBuilding2>
+	<Build level="1" mainSocketGroup="1" name="Rung 1: Naked Arc Lv1" targetVersion="0_0" className="Sorceress" ascendClassName="None" viewMode="TREE"/>
+	<Tree activeSpec="1">
+		<Spec title="Default" treeVersion="0_5" classId="7" ascendClassId="0" classInternalId="7" ascendancyInternalId="" secondaryAscendClassId="0" nodes="54447" masteryEffects="">
+			<Sockets/>
+			<Overrides>
+				<AttributeOverride strNodes="" dexNodes="" intNodes=""/>
+			</Overrides>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1">
+		<ItemSet title="Default"/>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Default">
+			<Skill enabled="true" label="Arc" mainActiveSkill="1">
+				<Gem gemId="Arc" skillId="ArcPlayer" nameSpec="Arc" level="1" quality="0" enabled="true"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default"/>
+	</Config>
+</PathOfBuilding2>

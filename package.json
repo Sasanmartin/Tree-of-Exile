@@ -12,6 +12,7 @@
     "extract:tree": "tsx scripts/extract-tree.ts",
     "extract:data": "tsx scripts/extract-data.ts",
     "extract:items": "tsx scripts/extract-items.ts",
+    "generate:corpus": "tsx scripts/generate-oracle-corpus.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "node scripts/check-boundaries.mjs",

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   compute,
@@ -9,7 +9,7 @@ import {
   type PassiveTreePack,
   type SkillsPack,
 } from '@poe2/core';
-import { decodePob2Build } from '@poe2/pob2';
+import { decodePob2Build, parsePob2Xml } from '@poe2/pob2';
 import { describe, expect, it } from 'vitest';
 
 const __dirname = resolve(fileURLToPath(import.meta.url), '..');
@@ -161,6 +161,14 @@ function loadPackBundle(treeVersion: string): GameData {
   };
 }
 
+function resolveCorpusXmlPath(xmlPath: string): string {
+  const manifestRelative = resolve(dirname(LADDER_MANIFEST_PATH), xmlPath);
+  if (existsSync(manifestRelative)) {
+    return manifestRelative;
+  }
+  return resolve(REPO_ROOT, xmlPath);
+}
+
 describe('oracle golden corpus parity suite', () => {
   it('validates oracle/corpus/ladder.json against upstream/pob2.json', () => {
     const upstreamPin = JSON.parse(readFileSync(UPSTREAM_PIN_PATH, 'utf-8')) as {
@@ -221,6 +229,46 @@ describe('oracle golden corpus parity suite', () => {
     expect(failing.mismatches.map((m) => m.metric)).toEqual(['totalDps', 'ehp']);
   });
 
+  it('verifies all 7 populated ladder rungs decode and compute cleanly', () => {
+    const manifest = JSON.parse(
+      readFileSync(LADDER_MANIFEST_PATH, 'utf-8'),
+    ) as LadderManifest;
+
+    expect(manifest.rungs.length).toBe(7);
+    const gameData = loadPackBundle(manifest.treeVersion);
+
+    for (const entry of manifest.rungs) {
+      expect(entry.status).toBe('ready-for-oracle');
+      expect(entry.xmlPath).toBeTruthy();
+      expect(entry.code).toBeTruthy();
+
+      const resolvedXmlPath = resolveCorpusXmlPath(entry.xmlPath!);
+      expect(
+        existsSync(resolvedXmlPath),
+        `Missing XML file for "${entry.id}" at ${resolvedXmlPath}`,
+      ).toBe(true);
+
+      const xmlBuild = parsePob2Xml(readFileSync(resolvedXmlPath, 'utf-8'));
+      const codeBuild = decodePob2Build(entry.code!);
+
+      expect(codeBuild.level).toBe(xmlBuild.level);
+      expect(codeBuild.activeSpec).toBe(xmlBuild.activeSpec);
+      expect(codeBuild.mainSocketGroup).toBe(xmlBuild.mainSocketGroup);
+
+      const snap = compute(codeBuild, gameData);
+      expect(Number.isFinite(snap.totalDps) && snap.totalDps > 0).toBe(true);
+      expect(Number.isFinite(snap.life) && snap.life > 0).toBe(true);
+      expect(Number.isFinite(snap.mana) && snap.mana > 0).toBe(true);
+
+      if (entry.id === 'rung-06-items-defences') {
+        expect(snap.energyShield).toBeGreaterThan(0);
+      }
+      if (entry.id === 'rung-07-spark-orb-archmage') {
+        expect(snap.spirit).toBeGreaterThanOrEqual(100);
+      }
+    }
+  });
+
   it('asserts numeric parity for all populated golden corpus entries', () => {
     const manifest = JSON.parse(
       readFileSync(LADDER_MANIFEST_PATH, 'utf-8'),
@@ -244,7 +292,7 @@ describe('oracle golden corpus parity suite', () => {
     for (const entry of activeEntries) {
       const rawInput = entry.code
         ? entry.code
-        : readFileSync(resolve(REPO_ROOT, entry.xmlPath!), 'utf-8');
+        : readFileSync(resolveCorpusXmlPath(entry.xmlPath!), 'utf-8');
       const golden = JSON.parse(
         readFileSync(resolve(GOLDEN_DIR, `${entry.id}.json`), 'utf-8'),
       ) as Record<string, unknown>;
