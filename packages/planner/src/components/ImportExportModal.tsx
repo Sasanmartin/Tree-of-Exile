@@ -26,7 +26,7 @@ export function ImportExportModal({ platform }: ImportExportModalProps) {
   const [importInput, setImportInput] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState(false);
-  const [copiedTarget, setCopiedTarget] = useState<'code' | 'xml' | null>(null);
+  const [copiedTarget, setCopiedTarget] = useState<'code' | 'xml' | 'link' | null>(null);
 
   const importTextareaId = useId();
   const exportCodeId = useId();
@@ -104,6 +104,16 @@ export function ImportExportModal({ platform }: ImportExportModalProps) {
     setCopiedTarget('code');
     setTimeout(() => {
       setCopiedTarget((prev) => (prev === 'code' ? null : prev));
+    }, 2000);
+  };
+
+  const handleCopyWebLink = async () => {
+    if (!exportedData.shareCode || !platform.getShareableWebUrl) return;
+    const url = platform.getShareableWebUrl(exportedData.shareCode);
+    await platform.clipboard.writeText(url);
+    setCopiedTarget('link');
+    setTimeout(() => {
+      setCopiedTarget((prev) => (prev === 'link' ? null : prev));
     }, 2000);
   };
 
@@ -245,23 +255,44 @@ export function ImportExportModal({ platform }: ImportExportModalProps) {
                       <label htmlFor={exportCodeId} className="text-[11px] font-medium text-zinc-300">
                         PoB 2 Share Code
                       </label>
-                      <button
-                        type="button"
-                        onClick={handleCopyShareCode}
-                        className="inline-flex min-h-6 items-center gap-1.5 rounded border border-emerald-500/50 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400"
-                      >
-                        {copiedTarget === 'code' ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-                            <span>Copied Share Code!</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Copy Share Code</span>
-                          </>
+                      <div className="flex items-center gap-1.5">
+                        {platform.getShareableWebUrl && (
+                          <button
+                            type="button"
+                            onClick={handleCopyWebLink}
+                            className="inline-flex min-h-6 items-center gap-1 rounded border border-sky-500/50 bg-sky-500/15 px-2 py-1 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400"
+                          >
+                            {copiedTarget === 'link' ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                                <span>Copied Link!</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Copy Web Link</span>
+                              </>
+                            )}
+                          </button>
                         )}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={handleCopyShareCode}
+                          className="inline-flex min-h-6 items-center gap-1.5 rounded border border-emerald-500/50 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400"
+                        >
+                          {copiedTarget === 'code' ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                              <span>Copied Share Code!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Copy Share Code</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
                     <input
                       id={exportCodeId}

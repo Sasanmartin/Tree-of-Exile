@@ -13,3 +13,4 @@ export * from './components/StatsBreakdownBar';
 export * from './components/ImportExportModal';
 export * from './components/NodeTooltip';
 export * from './components/AttributeNodePopover';
+export * from './components/JewelSocketPopover';

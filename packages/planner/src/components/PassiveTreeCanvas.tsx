@@ -32,6 +32,7 @@ import {
 } from '../store/uiStore';
 import { type HoveredNodeDeltaState, NodeTooltip } from './NodeTooltip';
 import { AttributeNodePopover } from './AttributeNodePopover';
+import { JewelSocketPopover } from './JewelSocketPopover';
 
 export interface PassiveTreeCanvasProps {
   tree: PassiveTreePack;
@@ -195,6 +196,7 @@ export function PassiveTreeCanvas({
   const powerNodeScores = useUiStore((s) => s.powerNodeScores);
   const setHoveredNode = useUiStore((s) => s.setHoveredNode);
   const openAttributePopover = useUiStore((s) => s.openAttributePopover);
+  const openJewelPopover = useUiStore((s) => s.openJewelPopover);
 
   const [hoveredDelta, setHoveredDelta] = useState<HoveredNodeDeltaState | null>(null);
   const hoveredDeltaNonceRef = useRef(0);
@@ -677,8 +679,17 @@ export function PassiveTreeCanvas({
   const handleContextMenu = (e: React.MouseEvent<HTMLCanvasElement>) => {
     e.preventDefault();
     const hit = findNodeAtScreenPos(e.clientX, e.clientY);
-    if (hit && hit.isAttribute) {
+    if (!hit) return;
+    if (hit.isAttribute) {
       openAttributePopover({
+        nodeId: hit.id,
+        screenX: e.clientX,
+        screenY: e.clientY,
+      });
+      return;
+    }
+    if (hit.type === 'Socket' || hit.isJewelSocket) {
+      openJewelPopover({
         nodeId: hit.id,
         screenX: e.clientX,
         screenY: e.clientY,
@@ -958,6 +969,22 @@ export function PassiveTreeCanvas({
         ctx.stroke();
       }
 
+      // Socketed Jewel cyan diamond marker
+      if (
+        (node.type === 'Socket' || node.isJewelSocket) &&
+        spec.sockets[String(node.id)] !== undefined
+      ) {
+        const d = r * 0.48;
+        ctx.beginPath();
+        ctx.moveTo(node.x, node.y - d);
+        ctx.lineTo(node.x + d, node.y);
+        ctx.lineTo(node.x, node.y + d);
+        ctx.lineTo(node.x - d, node.y);
+        ctx.closePath();
+        ctx.fillStyle = '#22d3ee';
+        ctx.fill();
+      }
+
       // Attribute Node "S" / "D" / "I" indicator when zoomed in (zoom > 0.12)
       if (node.isAttribute && camera.zoom > 0.12) {
         const chosenAttr: AttributeChoice =
@@ -1057,6 +1084,9 @@ export function PassiveTreeCanvas({
 
       {/* Attribute Override Popover */}
       <AttributeNodePopover tree={tree} />
+
+      {/* Jewel Socket Popover */}
+      <JewelSocketPopover tree={tree} itemsPack={itemsPack} />
     </div>
   );
 }

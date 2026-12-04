@@ -91,6 +91,45 @@ function writeBuildsIndex(entries: SavedBuildSummary[]): void {
   localStorage.setItem(BUILDS_INDEX_KEY, JSON.stringify(entries));
 }
 
+const PACK_BASE_URL = (() => {
+  const base =
+    typeof import.meta !== 'undefined' &&
+    typeof (import.meta as unknown as { env?: { BASE_URL?: string } }).env
+      ?.BASE_URL === 'string'
+      ? (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL
+      : '/';
+  return base.endsWith('/') ? base : `${base}/`;
+})();
+
+function packAssetUrl(version: string, filename: string): string {
+  return `${PACK_BASE_URL}packs/${version}/${filename}`;
+}
+
+export function extractBuildCodeFromHash(hash: string): string | null {
+  const cleaned = hash.replace(/^#/, '').trim();
+  if (!cleaned) return null;
+  for (const part of cleaned.split('&')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    const k = part.slice(0, eq).trim();
+    const v = part.slice(eq + 1).trim();
+    if (k === 'build' && v.length > 0) {
+      return decodeURIComponent(v);
+    }
+  }
+  return null;
+}
+
+export function buildShareableWebUrl(
+  origin: string,
+  pathname: string,
+  shareCode: string,
+): string {
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  const cleanPath = pathname.startsWith('/') ? pathname : `/${pathname}`;
+  return `${cleanOrigin}${cleanPath}#build=${encodeURIComponent(shareCode.trim())}`;
+}
+
 export const browserGameRepository = {
   loadPack(version: string): Promise<GameData> {
     const cached = gameDataCache.get(version);
@@ -125,7 +164,7 @@ export const browserGameRepository = {
   loadTreePack(treeVersion: string): Promise<PassiveTreePack> {
     return fetchCachedPack(
       treeVersion,
-      `/packs/${treeVersion}/tree.json`,
+      packAssetUrl(treeVersion, 'tree.json'),
       'passive tree pack',
       treePackCache,
       treePackInFlight,
@@ -135,7 +174,7 @@ export const browserGameRepository = {
   loadSkillsPack(version: string): Promise<SkillsPack> {
     return fetchCachedPack(
       version,
-      `/packs/${version}/skills.json`,
+      packAssetUrl(version, 'skills.json'),
       'skills pack',
       skillsPackCache,
       skillsPackInFlight,
@@ -145,7 +184,7 @@ export const browserGameRepository = {
   loadItemsPack(version: string): Promise<ItemsPack> {
     return fetchCachedPack(
       version,
-      `/packs/${version}/items.json`,
+      packAssetUrl(version, 'items.json'),
       'items pack',
       itemsPackCache,
       itemsPackInFlight,
@@ -287,11 +326,22 @@ export const browserDevPlatform = {
   calc: createBrowserCalcEngine(),
 
   getAssetUrl(relativePath: string): string {
-    return `/${relativePath.replace(/^\/+/, '')}`;
+    return `${PACK_BASE_URL}${relativePath.replace(/^\/+/, '')}`;
   },
 
   openExternal(url: string): void {
     window.open(url, '_blank', 'noopener,noreferrer');
+  },
+
+  getShareableWebUrl(shareCode: string): string {
+    if (typeof window === 'undefined') {
+      return `#build=${encodeURIComponent(shareCode.trim())}`;
+    }
+    return buildShareableWebUrl(
+      window.location.origin,
+      window.location.pathname,
+      shareCode,
+    );
   },
 
   async fetchShareLink(url: string): Promise<string> {

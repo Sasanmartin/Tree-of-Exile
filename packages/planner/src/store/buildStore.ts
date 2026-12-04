@@ -66,6 +66,7 @@ export interface BuildStoreState {
   equipItem: (slotName: string, itemId: number | null) => void;
   setActiveItemSet: (index: number) => void;
   addItemSet: (title?: string) => void;
+  setSocketJewel: (nodeId: number, itemId: number | null) => void;
 }
 
 function updateActiveSpec(build: Build, updater: (spec: TreeSpec) => TreeSpec): Build {
@@ -508,6 +509,22 @@ export const useBuildStore = create<BuildStoreState>()(
             ],
             activeItemSet: state.build.itemSets.length,
           },
+        })),
+
+      setSocketJewel: (nodeId, itemId) =>
+        set((state) => ({
+          build: updateActiveSpec(state.build, (spec) => {
+            const nextSockets = { ...spec.sockets };
+            if (itemId === null) {
+              delete nextSockets[String(nodeId)];
+            } else {
+              nextSockets[String(nodeId)] = itemId;
+            }
+            return {
+              ...spec,
+              sockets: nextSockets,
+            };
+          }),
         })),
     }),
     {

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { resolveShareLinkRawUrl } from './browserDevPlatform';
+import {
+  buildShareableWebUrl,
+  extractBuildCodeFromHash,
+  resolveShareLinkRawUrl,
+} from './browserDevPlatform';
 
 describe('browserDevPlatform.resolveShareLinkRawUrl', () => {
   it('rewrites pobb.in links to /raw endpoints', () => {
@@ -31,5 +35,18 @@ describe('browserDevPlatform.resolveShareLinkRawUrl', () => {
       /Unsupported share URL protocol/i,
     );
     expect(() => resolveShareLinkRawUrl('not a url')).toThrow(/Invalid share URL/i);
+  });
+
+  it('builds and parses static web #build= URL hashes', () => {
+    const shareUrl = buildShareableWebUrl(
+      'https://example.github.io',
+      '/poe2-planner/',
+      'eNrtAbCd+123',
+    );
+    expect(shareUrl).toBe('https://example.github.io/poe2-planner/#build=eNrtAbCd%2B123');
+    const hash = shareUrl.slice(shareUrl.indexOf('#'));
+    expect(extractBuildCodeFromHash(hash)).toBe('eNrtAbCd+123');
+    expect(extractBuildCodeFromHash('#foo=bar')).toBeNull();
+    expect(extractBuildCodeFromHash('')).toBeNull();
   });
 });

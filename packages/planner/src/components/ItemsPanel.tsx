@@ -78,9 +78,18 @@ function getSlotBaseFilter(slotName: string): (base: ItemBaseDef) => boolean {
     }
     if (s === 'Ring 1' || s === 'Ring 2') return b.type === 'Ring';
     if (s === 'Flask 1' || s === 'Flask 2') return b.type === 'Flask';
+    if (s === 'Charm 1' || s === 'Charm 2' || s === 'Charm 3') return b.type === 'Charm';
     return b.type === s;
   };
 }
+
+const SLOT_ACTIVE_CONFIG_KEYS: Record<string, string> = {
+  'Flask 1': 'flask1Active',
+  'Flask 2': 'flask2Active',
+  'Charm 1': 'charm1Active',
+  'Charm 2': 'charm2Active',
+  'Charm 3': 'charm3Active',
+};
 
 export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
   const build = useBuildStore((s) => s.build);
@@ -89,6 +98,7 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
   const updateItem = useBuildStore((s) => s.updateItem);
   const deleteItem = useBuildStore((s) => s.deleteItem);
   const equipItem = useBuildStore((s) => s.equipItem);
+  const setConfigValue = useBuildStore((s) => s.setConfigValue);
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorMode, setEditorMode] = useState<'paste' | 'craft'>('paste');
@@ -331,6 +341,27 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
                   </span>
                   {parsed && itemId !== undefined ? (
                     <div className="flex items-center gap-1">
+                      {SLOT_ACTIVE_CONFIG_KEYS[slotName] && (
+                        <label
+                          className="inline-flex cursor-pointer items-center gap-1 rounded border border-emerald-500/40 bg-emerald-950/30 px-1.5 py-0.5 text-[10px] text-emerald-200"
+                          title={`Toggle ${slotName} active buff & stats`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={Boolean(
+                              build.config?.[SLOT_ACTIVE_CONFIG_KEYS[slotName]!],
+                            )}
+                            onChange={(e) =>
+                              setConfigValue(
+                                SLOT_ACTIVE_CONFIG_KEYS[slotName]!,
+                                e.target.checked,
+                              )
+                            }
+                            className="h-3 w-3 rounded border-zinc-600 bg-zinc-900"
+                          />
+                          <span>Active</span>
+                        </label>
+                      )}
                       <button
                         type="button"
                         onClick={() => openEditDialogForItem(itemId, slotName)}

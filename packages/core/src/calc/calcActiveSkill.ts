@@ -337,6 +337,15 @@ export const FALLBACK_STAT_MAP: Record<string, StatMapEntry[]> = {
   'support_chain_count_+%_final': [
     { mods: [{ name: 'ChainCountMax', type: 'MORE', value: null }] },
   ],
+  number_of_additional_projectiles: [
+    { mods: [{ name: 'ProjectileCount', type: 'BASE', value: null }] },
+  ],
+  orb_of_storms_max_number_of_strikes: [
+    { mods: [{ name: 'OrbOfStormsMaxStrikes', type: 'BASE', value: null }] },
+  ],
+  base_skill_effect_duration: [
+    { div: 1000, mods: [{ name: 'DurationBase', type: 'BASE', value: null }] },
+  ],
 };
 
 // Ported from src/Modules/CalcActiveSkill.lua#L80-L140 @ bb52d6b

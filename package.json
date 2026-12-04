@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "lint": "node scripts/check-boundaries.mjs",
     "typecheck": "tsc --noEmit",
+    "bench": "tsx scripts/bench-calc.ts",
     "dev:web": "npm --workspace=@poe2/desktop run dev"
   },
   "devDependencies": {

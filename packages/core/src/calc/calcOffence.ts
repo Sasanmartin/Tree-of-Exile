@@ -3,6 +3,7 @@
 import {
   and64,
   floor,
+  KeywordFlag,
   ModFlag,
   round,
   SkillType,
@@ -108,7 +109,71 @@ export interface OffenceResult {
   physicalMax: number;
   chaosMin: number;
   chaosMax: number;
+  projectileCount: number;
+  hitsPerCast: number;
+  combinedDps: number;
+  igniteDps: number;
+  bleedDps: number;
+  poisonDps: number;
+  shockMagnitude: number;
+  electrocuteBuildup: number;
   breakdowns: Record<string, StatBreakdown>;
+}
+
+function calcEnemyDamageMultiplier(
+  enemyDB: ModStore,
+  skillModList: ModStore,
+  skillCfg: ModCfg,
+  modFlags: number,
+  dmgType: DamageType,
+  isDot = false,
+): number {
+  let takenInc = enemyDB.sum(
+    'INC',
+    skillCfg,
+    'DamageTaken',
+    `${dmgType}DamageTaken`,
+  );
+  if (IS_ELEMENTAL[dmgType]) {
+    takenInc += enemyDB.sum('INC', skillCfg, 'ElementalDamageTaken');
+  }
+  if (!isDot && and64(modFlags, ModFlag.Projectile) !== 0) {
+    takenInc += enemyDB.sum('INC', undefined, 'ProjectileDamageTaken');
+  }
+  const takenMore = enemyDB.more(
+    skillCfg,
+    'DamageTaken',
+    `${dmgType}DamageTaken`,
+  );
+
+  let resist = 0;
+  let pen = 0;
+  if (dmgType !== 'Physical') {
+    const resNames = IS_ELEMENTAL[dmgType]
+      ? [`${dmgType}Resist`, 'ElementalResist']
+      : [`${dmgType}Resist`];
+    resist = Math.max(
+      -200,
+      Math.min(75, enemyDB.sum('BASE', skillCfg, ...resNames)),
+    );
+    if (!isDot) {
+      if (IS_ELEMENTAL[dmgType]) {
+        pen = skillModList.sum(
+          'BASE',
+          skillCfg,
+          `${dmgType}Penetration`,
+          'ElementalPenetration',
+        );
+      } else if (dmgType === 'Chaos') {
+        pen = skillModList.sum('BASE', skillCfg, 'ChaosPenetration');
+      }
+    }
+  }
+
+  // In PoE 2, hit penetration reduces resistance down to 0% (cannot penetrate below 0% unless specified)
+  const effectiveResist =
+    pen > 0 && resist > 0 ? Math.max(0, resist - pen) : resist - pen;
+  return (1 + takenInc / 100) * takenMore * (1 - effectiveResist / 100);
 }
 
 /**
@@ -177,27 +242,27 @@ export function calculateOffence(params: {
   modDB.multipliers['ChainRemaining'] = chainRemaining;
   skillModList.multipliers['ChainRemaining'] = chainRemaining;
 
-  // Shock effect on enemy when enemyIsShocked is enabled
+  // Shock magnitude & conditional Shock effect on enemy
+  const baseShock = skills.gameConstants?.['BaseShockMagnitude'] ?? 20;
+  const shockInc = skillModList.sum(
+    'INC',
+    skillCfg,
+    'EnemyShockMagnitude',
+    'ShockEffect',
+    'AilmentMagnitude',
+  );
+  const shockMore = skillModList.more(
+    skillCfg,
+    'EnemyShockMagnitude',
+    'ShockEffect',
+    'AilmentMagnitude',
+  );
+  const shockMagnitude = Math.min(
+    100,
+    Math.max(0, Math.floor(baseShock * (1 + shockInc / 100) * shockMore)),
+  );
   if (enemyDB.conditions['Shocked']) {
-    const baseShock = skills.gameConstants?.['BaseShockMagnitude'] ?? 20;
-    const shockInc = skillModList.sum(
-      'INC',
-      skillCfg,
-      'EnemyShockMagnitude',
-      'ShockEffect',
-      'AilmentMagnitude',
-    );
-    const shockMore = skillModList.more(
-      skillCfg,
-      'EnemyShockMagnitude',
-      'ShockEffect',
-      'AilmentMagnitude',
-    );
-    const effectiveShock = Math.min(
-      100,
-      Math.max(0, Math.floor(baseShock * (1 + shockInc / 100) * shockMore)),
-    );
-    enemyDB.newMod('DamageTaken', 'INC', effectiveShock, 'Shock');
+    enemyDB.newMod('DamageTaken', 'INC', shockMagnitude, 'Shock');
   }
 
   // Mana Cost (CalcOffence.lua#L2215-L2358)
@@ -525,6 +590,20 @@ export function calculateOffence(params: {
 
   let totalHitAvg = 0;
   let totalCritAvg = 0;
+  const preMitNonCritAvgByType: Record<DamageType, number> = {
+    Physical: 0,
+    Lightning: 0,
+    Cold: 0,
+    Fire: 0,
+    Chaos: 0,
+  };
+  const preMitCritAvgByType: Record<DamageType, number> = {
+    Physical: 0,
+    Lightning: 0,
+    Cold: 0,
+    Fire: 0,
+    Chaos: 0,
+  };
 
   for (const dmgType of DMG_TYPES) {
     if (
@@ -536,7 +615,9 @@ export function calculateOffence(params: {
 
     const modNames = getDamageModNames(dmgType);
 
-    const calcTypeHit = (isCrit: boolean): { min: number; max: number; avg: number } => {
+    const calcTypeHit = (
+      isCrit: boolean,
+    ): { min: number; max: number; avg: number; preMitAvg: number } => {
       skillCfg.skillCond = { ...skillCfg.skillCond, CriticalStrike: isCrit };
       const inc = 1 + skillModList.sum('INC', skillCfg, ...modNames) / 100;
       const more = skillModList.more(skillCfg, ...modNames);
@@ -559,61 +640,25 @@ export function calculateOffence(params: {
         (isCrit && skillModList.flag(skillCfg, 'CritLucky')) ||
         (IS_ELEMENTAL[dmgType] && skillModList.flag(skillCfg, 'ElementalLuckHits'));
 
-      let hitAvg = isLucky
+      const preMitAvg = isLucky
         ? hitMin / 3 + (2 * hitMax) / 3
         : (hitMin + hitMax) / 2;
 
-      // Enemy resistance, penetration, and damage taken (CalcOffence.lua#L4285-L4403)
-      let takenInc = enemyDB.sum(
-        'INC',
+      const effMult = calcEnemyDamageMultiplier(
+        enemyDB,
+        skillModList,
         skillCfg,
-        'DamageTaken',
-        `${dmgType}DamageTaken`,
-      );
-      if (IS_ELEMENTAL[dmgType]) {
-        takenInc += enemyDB.sum('INC', skillCfg, 'ElementalDamageTaken');
-      }
-      if (and64(modFlags, ModFlag.Projectile) !== 0) {
-        takenInc += enemyDB.sum('INC', undefined, 'ProjectileDamageTaken');
-      }
-      const takenMore = enemyDB.more(
-        skillCfg,
-        'DamageTaken',
-        `${dmgType}DamageTaken`,
+        modFlags,
+        dmgType,
+        false,
       );
 
-      let resist = 0;
-      let pen = 0;
-      if (dmgType !== 'Physical') {
-        const resNames = IS_ELEMENTAL[dmgType]
-          ? [`${dmgType}Resist`, 'ElementalResist']
-          : [`${dmgType}Resist`];
-        resist = Math.max(
-          -200,
-          Math.min(75, enemyDB.sum('BASE', skillCfg, ...resNames)),
-        );
-        if (IS_ELEMENTAL[dmgType]) {
-          pen = skillModList.sum(
-            'BASE',
-            skillCfg,
-            `${dmgType}Penetration`,
-            'ElementalPenetration',
-          );
-        } else if (dmgType === 'Chaos') {
-          pen = skillModList.sum('BASE', skillCfg, 'ChaosPenetration');
-        }
-      }
-
-      // In PoE 2, penetration reduces resistance down to 0% (cannot penetrate below 0% unless specified)
-      const effectiveResist =
-        pen > 0 && resist > 0 ? Math.max(0, resist - pen) : resist - pen;
-      const effMult = (1 + takenInc / 100) * takenMore * (1 - effectiveResist / 100);
-
-      hitMin = hitMin * effMult;
-      hitMax = hitMax * effMult;
-      hitAvg = hitAvg * effMult;
-
-      return { min: hitMin, max: hitMax, avg: hitAvg };
+      return {
+        min: hitMin * effMult,
+        max: hitMax * effMult,
+        avg: preMitAvg * effMult,
+        preMitAvg,
+      };
     };
 
     const nonCritRes = calcTypeHit(false);
@@ -621,6 +666,8 @@ export function calculateOffence(params: {
 
     finalMinByType[dmgType] = round(nonCritRes.min, 2);
     finalMaxByType[dmgType] = round(nonCritRes.max, 2);
+    preMitNonCritAvgByType[dmgType] = nonCritRes.preMitAvg;
+    preMitCritAvgByType[dmgType] = critRes.preMitAvg;
     totalHitAvg += nonCritRes.avg;
     totalCritAvg += critRes.avg;
   }
@@ -634,7 +681,207 @@ export function calculateOffence(params: {
   );
   const averageDamage = round((averageHit * hitChance) / 100, 2);
   const dpsMult = calcMod(skillModList, skillCfg, 'DPS');
-  const totalDps = round(averageDamage * castRate * dpsMult, 2);
+
+  // Projectile count & skill-specific hit rate (Spark / Orb of Storms)
+  const projectileCount = Math.max(
+    1,
+    Math.floor(skillModList.sum('BASE', skillCfg, 'ProjectileCount')),
+  );
+  playerOutput['ProjectileCount'] = projectileCount;
+
+  const isSparkSkill =
+    activeSkill.activeSkillId === 'SparkPlayer' ||
+    activeSkillName === 'Spark';
+  const isOrbOfStormsSkill =
+    activeSkill.activeSkillId === 'OrbOfStormsPlayer' ||
+    activeSkillName === 'Orb of Storms';
+
+  let hitsPerCast = 1;
+  let effectiveHitRate = castRate;
+  if (isSparkSkill) {
+    const rawHitsPerCast =
+      typeof env.config['sparkHitsPerCast'] === 'number'
+        ? env.config['sparkHitsPerCast']
+        : 1;
+    hitsPerCast = Math.max(1, Math.min(projectileCount, Math.round(rawHitsPerCast)));
+    effectiveHitRate = round(castRate * hitsPerCast, 4);
+  } else if (isOrbOfStormsSkill) {
+    const rawTriggerRate =
+      typeof env.config['orbOfStormsTriggerRate'] === 'number'
+        ? env.config['orbOfStormsTriggerRate']
+        : 0;
+    if (rawTriggerRate > 0) {
+      effectiveHitRate = Math.max(castRate, round(rawTriggerRate, 4));
+    }
+  }
+
+  const totalDps = round(averageDamage * effectiveHitRate * dpsMult, 2);
+
+  // PoE 2 Ailments & DoT: Ignite, Bleed, Poison, Electrocute
+  const weightedPreMitByType: Record<DamageType, number> = {
+    Physical:
+      preMitNonCritAvgByType.Physical * (1 - critChanceFraction) +
+      preMitCritAvgByType.Physical * critChanceFraction,
+    Lightning:
+      preMitNonCritAvgByType.Lightning * (1 - critChanceFraction) +
+      preMitCritAvgByType.Lightning * critChanceFraction,
+    Cold:
+      preMitNonCritAvgByType.Cold * (1 - critChanceFraction) +
+      preMitCritAvgByType.Cold * critChanceFraction,
+    Fire:
+      preMitNonCritAvgByType.Fire * (1 - critChanceFraction) +
+      preMitCritAvgByType.Fire * critChanceFraction,
+    Chaos:
+      preMitNonCritAvgByType.Chaos * (1 - critChanceFraction) +
+      preMitCritAvgByType.Chaos * critChanceFraction,
+  };
+
+  const withKeyword = (kwFlag: number): ModCfg => ({
+    ...skillCfg,
+    keywordFlags: (skillCfg.keywordFlags ?? 0) | kwFlag,
+  });
+
+  // Ignite (20% of contributing pre-mitigation hit damage as Fire DoT)
+  const allIgnite =
+    skillModList.flag(skillCfg, 'AllDamageIgnites') ||
+    skillModList.flag(skillCfg, 'AllDamageCanIgnite');
+  const igniteHitBase = allIgnite
+    ? weightedPreMitByType.Physical +
+      weightedPreMitByType.Lightning +
+      weightedPreMitByType.Cold +
+      weightedPreMitByType.Fire +
+      weightedPreMitByType.Chaos
+    : weightedPreMitByType.Fire;
+  const igniteCfg = withKeyword(KeywordFlag.Ignite);
+  const canIgnite =
+    igniteHitBase > 0 &&
+    (critChance > 0 ||
+      skillModList.flag(skillCfg, 'AlwaysIgnite') ||
+      skillModList.sum('BASE', skillCfg, 'EnemyIgniteChance') > 0);
+  let igniteDps = 0;
+  if (canIgnite) {
+    const igniteMagInc = skillModList.sum('INC', igniteCfg, 'IgniteMagnitude', 'AilmentMagnitude');
+    const igniteMagMore = skillModList.more(igniteCfg, 'IgniteMagnitude', 'AilmentMagnitude');
+    const fireDotMult = calcEnemyDamageMultiplier(
+      enemyDB,
+      skillModList,
+      igniteCfg,
+      0,
+      'Fire',
+      true,
+    );
+    igniteDps = round(
+      igniteHitBase *
+        0.2 *
+        (1 + igniteMagInc / 100) *
+        igniteMagMore *
+        fireDotMult *
+        (hitChance / 100),
+      2,
+    );
+  }
+
+  // Bleed (15% of Physical pre-mitigation hit damage, 2x when enemy is moving)
+  const allBleed = skillModList.flag(skillCfg, 'AllDamageCanBleed');
+  const bleedHitBase = allBleed
+    ? weightedPreMitByType.Physical +
+      weightedPreMitByType.Lightning +
+      weightedPreMitByType.Cold +
+      weightedPreMitByType.Fire +
+      weightedPreMitByType.Chaos
+    : weightedPreMitByType.Physical;
+  const bleedCfg = withKeyword(KeywordFlag.Bleed);
+  const canBleed =
+    bleedHitBase > 0 &&
+    (skillModList.flag(skillCfg, 'AlwaysBleed') ||
+      skillModList.sum('BASE', skillCfg, 'BleedChance') > 0);
+  let bleedDps = 0;
+  if (canBleed) {
+    const bleedMagInc = skillModList.sum('INC', bleedCfg, 'BleedMagnitude', 'AilmentMagnitude');
+    const bleedMagMore = skillModList.more(bleedCfg, 'BleedMagnitude', 'AilmentMagnitude');
+    const movingMult = env.config['enemyIsMoving'] ? 2 : 1;
+    const physDotMult = calcEnemyDamageMultiplier(
+      enemyDB,
+      skillModList,
+      bleedCfg,
+      0,
+      'Physical',
+      true,
+    );
+    bleedDps = round(
+      bleedHitBase *
+        0.15 *
+        movingMult *
+        (1 + bleedMagInc / 100) *
+        bleedMagMore *
+        physDotMult *
+        (hitChance / 100),
+      2,
+    );
+  }
+
+  // Poison (20% of Physical + Chaos pre-mitigation hit damage as Chaos DoT, stackable)
+  const poisonHitBase =
+    weightedPreMitByType.Physical + weightedPreMitByType.Chaos;
+  const poisonCfg = withKeyword(KeywordFlag.Poison);
+  const canPoison =
+    poisonHitBase > 0 &&
+    (skillModList.flag(skillCfg, 'AlwaysPoison') ||
+      skillModList.sum('BASE', skillCfg, 'PoisonChance') > 0);
+  let poisonDps = 0;
+  if (canPoison) {
+    const poisonMagInc = skillModList.sum('INC', poisonCfg, 'PoisonMagnitude', 'AilmentMagnitude');
+    const poisonMagMore = skillModList.more(poisonCfg, 'PoisonMagnitude', 'AilmentMagnitude');
+    const maxPoisonStacks = Math.max(
+      1,
+      1 + Math.floor(skillModList.sum('BASE', skillCfg, 'PoisonStackLimit')),
+    );
+    const chaosDotMult = calcEnemyDamageMultiplier(
+      enemyDB,
+      skillModList,
+      poisonCfg,
+      0,
+      'Chaos',
+      true,
+    );
+    poisonDps = round(
+      poisonHitBase *
+        0.2 *
+        (1 + poisonMagInc / 100) *
+        poisonMagMore *
+        chaosDotMult *
+        maxPoisonStacks *
+        (hitChance / 100),
+      2,
+    );
+  }
+
+  // Electrocute buildup (Lightning pre-mitigation hit damage scaled by buildup mods)
+  const electrocuteInc = skillModList.sum(
+    'INC',
+    skillCfg,
+    'EnemyElectrocuteBuildup',
+    'ElectrocuteBuildup',
+    'AilmentMagnitude',
+  );
+  const electrocuteMore = skillModList.more(
+    skillCfg,
+    'EnemyElectrocuteBuildup',
+    'ElectrocuteBuildup',
+    'AilmentMagnitude',
+  );
+  const electrocuteBuildup =
+    weightedPreMitByType.Lightning > 0 &&
+    (skillModList.flag(skillCfg, 'CanElectrocute') || electrocuteInc !== 0 || electrocuteMore !== 1)
+      ? round(
+          weightedPreMitByType.Lightning *
+            (1 + electrocuteInc / 100) *
+            electrocuteMore,
+          2,
+        )
+      : 0;
+
+  const combinedDps = round(totalDps + igniteDps + bleedDps + poisonDps, 2);
 
   // Build Offence Stat Breakdowns for Inspector UI
   const lightningModNames = getDamageModNames('Lightning');
@@ -783,6 +1030,65 @@ export function calculateOffence(params: {
     });
   }
 
+  const ailmentsBreakdown: StatBreakdown = {
+    stat: 'Ailments',
+    label: 'Ailments & DoT',
+    finalValue: round(igniteDps + bleedDps + poisonDps, 2),
+    base: shockMagnitude,
+    inc: shockInc,
+    more: shockMore,
+    formulaLines: [
+      `Shock Magnitude: ${shockMagnitude}%`,
+      `Ignite DPS: ${igniteDps}`,
+      `Bleed DPS: ${bleedDps}${env.config['enemyIsMoving'] ? ' (Enemy Moving 2x)' : ''}`,
+      `Poison DPS: ${poisonDps}`,
+      `Electrocute Buildup: ${electrocuteBuildup}`,
+      `Combined Hit + DoT DPS: ${combinedDps}`,
+    ],
+    rows: [
+      {
+        value: shockMagnitude,
+        modType: 'BASE',
+        source: `Skill: ${activeSkillName}`,
+        name: 'Shock Magnitude (%)',
+        flags: 0,
+        keywordFlags: 0,
+      },
+      {
+        value: igniteDps,
+        modType: 'BASE',
+        source: 'Ailment: Ignite',
+        name: 'Ignite DPS',
+        flags: 0,
+        keywordFlags: KeywordFlag.Ignite,
+      },
+      {
+        value: bleedDps,
+        modType: 'BASE',
+        source: 'Ailment: Bleed',
+        name: 'Bleed DPS',
+        flags: 0,
+        keywordFlags: KeywordFlag.Bleed,
+      },
+      {
+        value: poisonDps,
+        modType: 'BASE',
+        source: 'Ailment: Poison',
+        name: 'Poison DPS',
+        flags: 0,
+        keywordFlags: KeywordFlag.Poison,
+      },
+      {
+        value: electrocuteBuildup,
+        modType: 'BASE',
+        source: 'Ailment: Electrocute',
+        name: 'Electrocute Buildup',
+        flags: 0,
+        keywordFlags: 0,
+      },
+    ],
+  };
+
   return {
     totalDps,
     averageHit,
@@ -805,6 +1111,14 @@ export function calculateOffence(params: {
     physicalMax: finalMaxByType['Physical'],
     chaosMin: finalMinByType['Chaos'],
     chaosMax: finalMaxByType['Chaos'],
+    projectileCount,
+    hitsPerCast,
+    combinedDps,
+    igniteDps,
+    bleedDps,
+    poisonDps,
+    shockMagnitude,
+    electrocuteBuildup,
     breakdowns: {
       TotalDPS: totalDpsBreakdown,
       LightningDamage: lightningBreakdown,
@@ -813,6 +1127,7 @@ export function calculateOffence(params: {
       CritMultiplier: critMultiBreakdown,
       Chains: chainsBreakdown,
       ManaCost: manaCostBreakdown,
+      Ailments: ailmentsBreakdown,
     },
   };
 }

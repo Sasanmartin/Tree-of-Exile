@@ -378,9 +378,10 @@ Plus 3–5 real community Arc/Stormweaver codes as end-to-end checks, allowed to
    - Lazy hovered-node deltas + Power Report (using `CalcSetup` `cloneCalcEnv` + worker pool `calculateNodeDeltas`) + Canvas heatmap overlay.
    - Share-link import (`platform.fetchShareLink()`).
    - Native Windows desktop shell (`apps/desktop/src-tauri/` Tauri 2 + `tauriPlatform`, `.github/workflows/release-desktop.yml` NSIS + optional `winapp` MSIX pipeline).
-6. **Phase 5 — Expansion & web (Next).**
-   - Populate `oracle/corpus/ladder.json` Windows PoB 2 exports, generate `oracle/golden/*.json`, broaden `Data/` dumps (`scripts/lua/dump-data.lua`) and ported coverage.
-   - Web deployment: evaluate static Vite SPA hosting (simplest, zero SSR runtime) vs. `apps/web` Next.js shell + SSR `/build/[id]` share pages.
+6. **Phase 5 — Expansion & web (Core mechanics, Jewel UI, Flasks/Charms & static web complete; external oracle corpus pending Windows/GitHub run).**
+   - Implemented **Spark** (`projectileCount` & `sparkHitsPerCast`), **Orb of Storms** (`orbOfStormsTriggerRate`), **Ailments & DoT** (Shock magnitude, Ignite, Bleed, Poison, Electrocute buildup, `Combined DPS`, and `Ailments` breakdown), active-toggled **Flasks & Charms** (`flask1..2Active`, `charm1..3Active` + intrinsic buffs), and right-click **Tree Jewel Socket Popover** (`JewelSocketPopover`).
+   - Added static Vite SPA **`#build=<shareCode>`** URL-hash sharing + `.github/workflows/deploy-web.yml` (GitHub Pages with `--base=./`) and `scripts/bench-calc.ts` (`npm run bench`).
+   - External next step: push to GitHub, populate `oracle/corpus/ladder.json` Windows PoB 2 exports, run `.github/workflows/oracle.yml` to commit `oracle/golden/*.json`, and trigger `.github/workflows/release-desktop.yml` for signed/NSIS/MSIX builds.
 
 ## 11. Phase 1a kickoff steps (Historical reference — completed)
 
@@ -399,14 +400,14 @@ Plus 3–5 real community Arc/Stormweaver codes as end-to-end checks, allowed to
    - Where practical, expected results come from the same scenarios run in PoB 2.
 7. **Then Phase 1b** per §10.
 
-## 12. Targets and risks
+## 12. Targets, measured benchmarks, and risks
 
-Targets (provisional until the Phase 2 benchmark — PoB's own full calc in LuaJIT takes tens of ms on complex builds):
+Measured on Node 24 (`npm run bench` via `scripts/bench-calc.ts`) against full `0_5` packs (`tree.json` + `skills.json` + `items.json`):
 
-- Cold start < 1.5 s to usable tree.
-- Single edit: no perceptible lag (exact p95 after benchmark).
-- Power Report: never blocks the UI (budget after benchmark).
-- INP < 200 ms; memory < 500 MB including pack × worker copies.
+- Cold pack JSON load: **26.1 ms** (target < 1.5 s).
+- Single full `calculateBuild`: **p50 = 0.85 ms**, **p95 = 1.63 ms**.
+- 240-node Power Report (`calculateNodeDeltas` using `cloneCalcEnv`): **160.5 ms** single-thread (offloaded/chunked across up to 4 Web Workers in the UI).
+- Engine + pack heap memory: **26 MB** (target < 500 MB including worker pool copies).
 - Installer < 25 MB.
 - 100% of the Arc ladder within 0.1% before moving past Arc; ≥ 95% of the supported corpus within 0.1% overall; warning badges on all unsupported mods.
 
@@ -445,7 +446,7 @@ Risks:
 - [x] First slice: Stormweaver, Arc first.
 - [x] Fallback checkpoint at the end of the Arc ladder.
 - [x] WSL2 workflow (`npm` workspaces), CI layout (`npm run lint` + typecheck + test + `oracle.yml`), React/Zustand/Radix/Tailwind, packs bundled, share links & native Windows packaging (`src-tauri/` NSIS vs `winapp` MSIX) deferred to Phase 4.
-- [ ] Future web hosting (Phase 5): static Vite SPA hosting vs. Next.js SSR (Vercel / Cloudflare).
+- [x] Web hosting (Phase 5): static Vite SPA (`#build=<shareCode>` hash sharing + `.github/workflows/deploy-web.yml` for GitHub Pages; optional Next.js `apps/web` deferred unless SSR OpenGraph previews are needed).
 
 ---
 

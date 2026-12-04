@@ -1016,6 +1016,14 @@ export interface CalcSnapshot {
   physicalMax: number;
   chaosMin: number;
   chaosMax: number;
+  projectileCount: number;
+  hitsPerCast: number;
+  combinedDps: number;
+  igniteDps: number;
+  bleedDps: number;
+  poisonDps: number;
+  shockMagnitude: number;
+  electrocuteBuildup: number;
   str: number;
   dex: number;
   int: number;

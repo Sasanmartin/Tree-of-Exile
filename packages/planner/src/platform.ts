@@ -97,4 +97,5 @@ export interface Platform {
   getAssetUrl(relativePath: string): string;
   openExternal(url: string): void;
   fetchShareLink?(url: string): Promise<string>;
+  getShareableWebUrl?(shareCode: string): string;
 }

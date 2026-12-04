@@ -525,22 +525,39 @@ export function prepareBaseEnv(
     }
   }
 
+  const SLOT_ACTIVE_CONFIG_KEY: Record<string, string> = {
+    'Flask 1': 'flask1Active',
+    'Flask 2': 'flask2Active',
+    'Charm 1': 'charm1Active',
+    'Charm 2': 'charm2Active',
+    'Charm 3': 'charm3Active',
+  };
+
+  const applyEquippedItemToEnv = (normalizedSlot: string, parsedItem: ParsedItem) => {
+    equippedBySlot[normalizedSlot] = parsedItem;
+    const toggleKey = SLOT_ACTIVE_CONFIG_KEY[normalizedSlot];
+    if (toggleKey && !cfgMap[toggleKey]) {
+      return;
+    }
+
+    const source = `Item: ${normalizedSlot} (${parsedItem.name})`;
+    modDB.addList(parsedItem.modList);
+    if (parsedItem.spiritValue > 0) {
+      modDB.newMod('Spirit', 'BASE', parsedItem.spiritValue, source);
+    }
+    if (parsedItem.unsupportedLines.length > 0) {
+      for (const uLine of parsedItem.unsupportedLines) {
+        unsupportedMods.push({ line: uLine, source });
+      }
+    }
+  };
+
   // Collect equipped items from activeItemSet with strict Weapon Set 1 / 2 swapping
   if (options?.preParsedEquippedBySlot) {
     for (const [normalizedSlot, parsedItem] of Object.entries(
       options.preParsedEquippedBySlot,
     )) {
-      equippedBySlot[normalizedSlot] = parsedItem;
-      const source = `Item: ${normalizedSlot} (${parsedItem.name})`;
-      modDB.addList(parsedItem.modList);
-      if (parsedItem.spiritValue > 0) {
-        modDB.newMod('Spirit', 'BASE', parsedItem.spiritValue, source);
-      }
-      if (parsedItem.unsupportedLines.length > 0) {
-        for (const uLine of parsedItem.unsupportedLines) {
-          unsupportedMods.push({ line: uLine, source });
-        }
-      }
+      applyEquippedItemToEnv(normalizedSlot, parsedItem);
     }
   } else {
     const itemSetIndex = Math.min(
@@ -575,20 +592,7 @@ export function prepareBaseEnv(
         if (!storedItem || !storedItem.raw) continue;
 
         const parsedItem = parseItem(storedItem.raw, itemsPack, normalizedSlot);
-        equippedBySlot[normalizedSlot] = parsedItem;
-
-        const source = `Item: ${normalizedSlot} (${parsedItem.name})`;
-        modDB.addList(parsedItem.modList);
-
-        if (parsedItem.spiritValue > 0) {
-          modDB.newMod('Spirit', 'BASE', parsedItem.spiritValue, source);
-        }
-
-        if (parsedItem.unsupportedLines.length > 0) {
-          for (const uLine of parsedItem.unsupportedLines) {
-            unsupportedMods.push({ line: uLine, source });
-          }
-        }
+        applyEquippedItemToEnv(normalizedSlot, parsedItem);
       }
     }
   }

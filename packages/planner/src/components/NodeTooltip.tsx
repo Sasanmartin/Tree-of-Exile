@@ -222,6 +222,19 @@ export const NodeTooltip: React.FC<NodeTooltipProps> = ({
               Right-click or Shift-click to switch attribute (+5 Str / Dex / Int)
             </div>
           </div>
+        ) : node.type === 'Socket' || node.isJewelSocket ? (
+          <div className="space-y-1.5">
+            {spec.sockets[String(node.id)] !== undefined ? (
+              <div className="text-xs font-medium text-cyan-300">
+                Socketed Jewel #{spec.sockets[String(node.id)]}
+              </div>
+            ) : (
+              <div className="text-xs italic text-slate-400">Empty Jewel Socket</div>
+            )}
+            <div className="text-[11px] text-slate-400">
+              Right-click to socket or unsocket a Jewel
+            </div>
+          </div>
         ) : node.stats.length > 0 ? (
           <ul className="space-y-1">
             {node.stats.map((stat, idx) => {

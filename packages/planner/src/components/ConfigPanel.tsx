@@ -223,6 +223,72 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ snapshot }) => {
         </div>
       </section>
 
+      {/* Skill & Ailment Assumptions (Phase 5) */}
+      <section className="rounded border border-zinc-800 bg-zinc-900/60 p-2.5 space-y-2">
+        <div className="flex items-center gap-1.5 border-b border-zinc-800 pb-1.5">
+          <Sliders className="h-3.5 w-3.5 text-purple-400" aria-hidden="true" />
+          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+            Skill & Ailment Assumptions
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <label className="space-y-1">
+            <span className="block text-[10px] font-medium text-zinc-400">
+              Spark Hits / Cast
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={typeof cfg['sparkHitsPerCast'] === 'number' ? cfg['sparkHitsPerCast'] : 1}
+              onChange={(e) => {
+                const v = Math.max(1, Math.min(20, Math.round(Number(e.target.value) || 1)));
+                setConfigValue('sparkHitsPerCast', v);
+              }}
+              className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-100"
+            />
+          </label>
+
+          <label className="space-y-1">
+            <span className="block text-[10px] font-medium text-zinc-400">
+              Orb of Storms Hits/s
+            </span>
+            <input
+              type="number"
+              min={0}
+              max={30}
+              step={0.5}
+              value={
+                typeof cfg['orbOfStormsTriggerRate'] === 'number'
+                  ? cfg['orbOfStormsTriggerRate']
+                  : 0
+              }
+              onChange={(e) => {
+                const v = Math.max(0, Math.min(30, Number(e.target.value) || 0));
+                setConfigValue('orbOfStormsTriggerRate', v);
+              }}
+              className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-100"
+            />
+          </label>
+        </div>
+
+        <label className="flex cursor-pointer items-start gap-2 rounded border border-zinc-800/80 bg-zinc-950/60 p-2 text-zinc-300 hover:border-zinc-700">
+          <input
+            type="checkbox"
+            checked={Boolean(cfg['enemyIsMoving'])}
+            onChange={(e) => setConfigValue('enemyIsMoving', e.target.checked)}
+            className="mt-0.5 h-3.5 w-3.5 rounded border-zinc-600 bg-zinc-900"
+          />
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] font-medium leading-tight">Enemy is Moving</div>
+            <div className="mt-0.5 text-[10px] leading-snug text-zinc-400">
+              Doubles Bleed DPS against moving targets.
+            </div>
+          </div>
+        </label>
+      </section>
+
       {/* Unsupported / Unparsed Modifier Warnings */}
       <section className="rounded border border-zinc-800 bg-zinc-900/60 p-2.5 space-y-2">
         <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-1.5">

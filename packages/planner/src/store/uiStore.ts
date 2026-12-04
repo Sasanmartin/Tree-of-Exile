@@ -35,6 +35,7 @@ export interface UiStoreState {
   hoveredNodeId: number | null;
   hoverScreenPos: { x: number; y: number } | null;
   attributePopover: AttributePopoverTarget | null;
+  jewelPopover: AttributePopoverTarget | null;
   importModalOpen: boolean;
   sidebarOpen: boolean;
   sidebarTab: SidebarTab;
@@ -49,6 +50,7 @@ export interface UiStoreState {
   setSearchQuery: (query: string) => void;
   setHoveredNode: (nodeId: number | null, screenPos?: { x: number; y: number } | null) => void;
   openAttributePopover: (target: AttributePopoverTarget | null) => void;
+  openJewelPopover: (target: AttributePopoverTarget | null) => void;
   setImportModalOpen: (open: boolean) => void;
   setSidebarOpen: (open: boolean) => void;
   setSidebarTab: (tab: SidebarTab) => void;
@@ -67,6 +69,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   hoveredNodeId: null,
   hoverScreenPos: null,
   attributePopover: null,
+  jewelPopover: null,
   importModalOpen: false,
   sidebarOpen: true,
   sidebarTab: 'tree',
@@ -82,6 +85,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   setHoveredNode: (hoveredNodeId, hoverScreenPos = null) =>
     set({ hoveredNodeId, hoverScreenPos }),
   openAttributePopover: (attributePopover) => set({ attributePopover }),
+  openJewelPopover: (jewelPopover) => set({ jewelPopover }),
   setImportModalOpen: (importModalOpen) => set({ importModalOpen }),
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
   setSidebarTab: (sidebarTab) => set({ sidebarTab }),

@@ -52,6 +52,7 @@ const BREAKDOWN_TABS: ReadonlyArray<{
   { key: 'CritMultiplier', shortLabel: 'Crit Multi', category: 'offence' },
   { key: 'Chains', shortLabel: 'Chains', category: 'offence' },
   { key: 'ManaCost', shortLabel: 'Mana Cost', category: 'offence' },
+  { key: 'Ailments', shortLabel: 'Ailments', category: 'offence' },
   { key: 'EHP', shortLabel: 'EHP', category: 'defence' },
   { key: 'Life', shortLabel: 'Life', category: 'defence' },
   { key: 'Mana', shortLabel: 'Mana', category: 'defence' },
@@ -324,6 +325,20 @@ export function StatsBreakdownBar({
               {formatNumber(snapshot.totalDps, 1)}
             </span>
           </button>
+
+          {snapshot.igniteDps + snapshot.bleedDps + snapshot.poisonDps > 0 && (
+            <button
+              type="button"
+              onClick={() => handleOpenStat('Ailments')}
+              className="inline-flex items-center gap-1 rounded border border-orange-500/40 bg-orange-950/30 px-2 py-1 text-[11px] text-orange-200 transition hover:bg-orange-950/50"
+              title={`Ignite ${formatNumber(snapshot.igniteDps, 1)} · Bleed ${formatNumber(snapshot.bleedDps, 1)} · Poison ${formatNumber(snapshot.poisonDps, 1)} DPS`}
+            >
+              <span className="text-orange-300/80">Combined:</span>
+              <span className="font-mono font-semibold">
+                {formatNumber(snapshot.combinedDps, 1)}
+              </span>
+            </button>
+          )}
 
           {/* Average Hit / Lightning Damage Pill */}
           <button

@@ -341,5 +341,26 @@ describe('useBuildStore & useUiStore with real 0_5 tree pack', () => {
 
     updated.clearPowerNodeScores();
     expect(useUiStore.getState().powerNodeScores).toEqual({});
+
+    // Jewel Socket assignment + undo/redo & UI jewel popover
+    const jewelSocket = Object.values(tree.nodes).find(
+      (n) => n.type === 'Socket' || n.isJewelSocket,
+    )!;
+    useBuildStore.temporal.getState().clear();
+    useBuildStore.getState().setSocketJewel(jewelSocket.id, 42);
+    expect(useBuildStore.getState().build.specs[0]!.sockets[String(jewelSocket.id)]).toBe(42);
+    useBuildStore.temporal.getState().undo();
+    expect(
+      useBuildStore.getState().build.specs[0]!.sockets[String(jewelSocket.id)],
+    ).toBeUndefined();
+
+    ui.openJewelPopover({ nodeId: jewelSocket.id, screenX: 120, screenY: 240 });
+    expect(useUiStore.getState().jewelPopover).toEqual({
+      nodeId: jewelSocket.id,
+      screenX: 120,
+      screenY: 240,
+    });
+    ui.openJewelPopover(null);
+    expect(useUiStore.getState().jewelPopover).toBeNull();
   });
 });

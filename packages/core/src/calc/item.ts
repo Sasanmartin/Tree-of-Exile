@@ -33,6 +33,9 @@ export const EQUIPMENT_SLOTS = [
   'Belt',
   'Flask 1',
   'Flask 2',
+  'Charm 1',
+  'Charm 2',
+  'Charm 3',
 ] as const;
 
 const METADATA_LINE_PREFIXES = [
@@ -618,6 +621,20 @@ export function parseItem(
     }
   }
 
+  // Parse inherent Flask / Charm buff lines (e.g. Ruby Charm +25% Fire Resistance)
+  const baseBuffLines = [
+    ...(base?.charm?.buff ?? []),
+    ...(base?.flask?.buff ?? []),
+  ]
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const buffLine of baseBuffLines) {
+    const res = parseModLine(buffLine, itemSource);
+    if (res.supported) {
+      baseModArray.push(...res.mods);
+    }
+  }
+
   // Local calculations (Item.lua#L2483-L2606)
   const remainingMods = [...baseModArray];
 
@@ -958,6 +975,12 @@ export function getPrimarySlot(item: ParsedItem): string {
   }
   if (item.type === 'Flask') {
     return 'Flask 1';
+  }
+  if (item.type === 'Charm') {
+    return 'Charm 1';
+  }
+  if (item.type === 'Jewel') {
+    return 'Jewel';
   }
   return item.type;
 }
