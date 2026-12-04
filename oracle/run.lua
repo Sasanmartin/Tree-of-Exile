@@ -222,7 +222,15 @@ _G.print = function(...)
 	io.stderr:write(table.concat(parts, "\t") .. "\n")
 end
 
+local cliArgs = {}
+if arg then
+	for i = 1, #arg do
+		cliArgs[i] = arg[i]
+	end
+end
+arg = {}
 dofile("HeadlessWrapper.lua")
+arg = cliArgs
 
 local function evaluateBuildXml(xmlContent, meta)
 	loadBuildFromXML(xmlContent, (meta and meta.id) or "OracleBuild")
@@ -277,7 +285,7 @@ local function evaluateBuildXml(xmlContent, meta)
 	}
 end
 
-local function parseArgs()
+local function parseArgs(args)
 	local opts = {
 		corpus = nil,
 		outDir = nil,
@@ -287,19 +295,19 @@ local function parseArgs()
 	}
 
 	local i = 1
-	while arg and i <= #arg do
-		local a = arg[i]
+	while i <= #args do
+		local a = args[i]
 		if a == "--corpus" then
 			opts.corpusMode = true
-			if arg[i + 1] and not arg[i + 1]:match("^%-%-") then
-				opts.corpus = arg[i + 1]
+			if args[i + 1] and not args[i + 1]:match("^%-%-") then
+				opts.corpus = args[i + 1]
 				i = i + 1
 			end
 		elseif a == "--out-dir" then
-			opts.outDir = arg[i + 1]
+			opts.outDir = args[i + 1]
 			i = i + 1
 		elseif a == "--out" then
-			opts.outFile = arg[i + 1]
+			opts.outFile = args[i + 1]
 			i = i + 1
 		elseif not opts.inputPath or opts.inputPath == "" then
 			opts.inputPath = a
@@ -434,7 +442,7 @@ local function runSingleMode(opts)
 	end
 end
 
-local opts = parseArgs()
+local opts = parseArgs(cliArgs)
 if opts.corpusMode then
 	runCorpusMode(opts)
 else
