@@ -912,7 +912,7 @@ const SUPPORT_SEEDS: SupportSeed[] = [
     aliases: ['ControlledDestructionSupport', 'ControlledDestruction'],
     name: 'Controlled Destruction',
     color: 3,
-    manaMultiplier: 30,
+    manaMultiplier: 0,
     requireSkillTypes: [SkillType.Spell, SkillType.Damage, SkillType.AND],
     constantStats: [['support_controlled_destruction_spell_damage_+%_final', 25]],
     stats: ['global_cannot_crit'],

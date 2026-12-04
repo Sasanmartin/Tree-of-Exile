@@ -4,7 +4,6 @@ import type { Build } from '../schema/build';
 import type { PassiveTreePack } from '../schema/tree';
 import {
   floor,
-  ModFlag,
   round,
   type CalcSnapshot,
   type GameData,
@@ -130,11 +129,10 @@ export function performCalc(env: CalcEnv): CalcSnapshot {
       ? 'Arcane Surge'
       : 'Config: Arcane Surge';
     modDB.newMod(
-      'Speed',
-      'MORE',
-      floor(10 * surgeEffect),
+      'CastSpeed',
+      'INC',
+      floor(15 * surgeEffect),
       surgeSource,
-      ModFlag.Cast,
     );
     modDB.newMod('ManaRegen', 'INC', floor(20 * surgeEffect), surgeSource);
   }

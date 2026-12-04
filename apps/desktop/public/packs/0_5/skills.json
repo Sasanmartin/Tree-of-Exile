@@ -1,7 +1,7 @@
 {
   "version": "0_5",
   "pob2Commit": "bb52d6b368307457eb9c54bb13f1829993d390b1",
-  "extractedAt": "2026-10-27T13:56:23.268Z",
+  "extractedAt": "2026-12-04T23:35:35.478Z",
   "gameConstants": {
     "AccuracyPerDexBase": 5,
     "EvasionPerDexBase": 0,
@@ -15628,102 +15628,102 @@
       "levels": {
         "1": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "2": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "3": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "4": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "5": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "6": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "7": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "8": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "9": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "10": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "11": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "12": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "13": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "14": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "15": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "16": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "17": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "18": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "19": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "20": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         }
       },
@@ -15742,102 +15742,102 @@
           "levels": {
             "1": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "2": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "3": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "4": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "5": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "6": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "7": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "8": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "9": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "10": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "11": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "12": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "13": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "14": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "15": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "16": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "17": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "18": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "19": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "20": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             }
           }
@@ -15880,102 +15880,102 @@
       "levels": {
         "1": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "2": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "3": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "4": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "5": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "6": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "7": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "8": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "9": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "10": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "11": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "12": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "13": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "14": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "15": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "16": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "17": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "18": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "19": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "20": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         }
       },
@@ -15994,102 +15994,102 @@
           "levels": {
             "1": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "2": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "3": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "4": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "5": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "6": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "7": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "8": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "9": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "10": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "11": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "12": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "13": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "14": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "15": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "16": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "17": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "18": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "19": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "20": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             }
           }
@@ -16132,102 +16132,102 @@
       "levels": {
         "1": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "2": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "3": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "4": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "5": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "6": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "7": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "8": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "9": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "10": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "11": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "12": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "13": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "14": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "15": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "16": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "17": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "18": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "19": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         },
         "20": {
           "levelRequirement": 0,
-          "manaMultiplier": 30,
+          "manaMultiplier": 0,
           "values": []
         }
       },
@@ -16246,102 +16246,102 @@
           "levels": {
             "1": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "2": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "3": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "4": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "5": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "6": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "7": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "8": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "9": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "10": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "11": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "12": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "13": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "14": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "15": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "16": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "17": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "18": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "19": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             },
             "20": {
               "levelRequirement": 0,
-              "manaMultiplier": 30,
+              "manaMultiplier": 0,
               "values": []
             }
           }

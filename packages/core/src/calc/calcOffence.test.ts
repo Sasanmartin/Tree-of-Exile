@@ -667,8 +667,8 @@ describe('CalcOffence — 6-Rung Arc Difficulty Ladder (PoB 2 @ bb52d6b)', () =>
     // +24% increased Spell Crit Chance from Stormweaver nodes: 9 * 1.24 = 11.16%
     expect(buffed.critChance).toBeCloseTo(11.16, 2);
 
-    // Arcane Surge grants 10% MORE Cast Speed: (1 / 1.1) * 1.1 = 1.0 casts/sec
-    expect(buffed.castRate).toBeCloseTo(1.0, 2);
+    // Arcane Surge grants 15% increased Cast Speed: (1 / 1.1) * 1.15 = 1.045455 casts/sec
+    expect(buffed.castRate).toBeCloseTo(1.0455, 3);
 
     // 200% MORE damage (3.0x) * 1.2x Shocked enemy = 3.6x hit damage!
     expect(buffed.averageHit).toBeGreaterThan(unbuffed.averageHit * 3.5);

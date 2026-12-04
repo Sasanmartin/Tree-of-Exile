@@ -473,7 +473,7 @@ export function prepareBaseEnv(
   const enemyLevel =
     typeof cfgMap['enemyLevel'] === 'number'
       ? cfgMap['enemyLevel']
-      : Math.min(85, charLevel);
+      : 82;
 
   const skillSetIndex = Math.min(
     Math.max(0, build.activeSkillSet ?? 0),

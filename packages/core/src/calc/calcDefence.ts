@@ -546,16 +546,23 @@ export function calculateDefence(params: {
         ? mana
         : 0;
 
-  const computeMaxHit = (dmgType: 'Physical' | 'Fire' | 'Cold' | 'Lightning' | 'Chaos'): number => {
+  const computeDamageTakenMult = (
+    dmgType: 'Physical' | 'Fire' | 'Cold' | 'Lightning' | 'Chaos',
+  ): number => {
     if (dmgType === 'Chaos' && chaosInoculation) {
-      return 999999;
+      return 0;
     }
 
     let mult = 1;
     if (dmgType === 'Physical') {
       mult = 1 - physicalDamageReduction / 100;
     } else {
-      mult = 1 - (resists[dmgType]?.val ?? 0) / 100;
+      const resVal = resists[dmgType]?.val ?? 0;
+      const isElem = dmgType !== 'Chaos';
+      // PoE 2 default monster elemental penetration (3%) cannot penetrate below 0% resistance
+      const monsterElemPen = 3;
+      const effRes = isElem && resVal > 0 ? Math.max(0, resVal - monsterElemPen) : resVal;
+      mult = 1 - effRes / 100;
       const armourAppliesPct = modDB.sum('BASE', null, `ArmourAppliesTo${dmgType}DamageTaken`);
       if (armourAppliesPct > 0 && armour > 0) {
         const effectiveArmour = armour * (armourAppliesPct / 100);
@@ -565,8 +572,15 @@ export function calculateDefence(params: {
     }
 
     const damageTakenMore = modDB.more(null, 'DamageTakenWhenHit');
-    mult *= damageTakenMore;
+    return mult * damageTakenMore;
+  };
 
+  const computeMaxHit = (dmgType: 'Physical' | 'Fire' | 'Cold' | 'Lightning' | 'Chaos'): number => {
+    if (dmgType === 'Chaos' && chaosInoculation) {
+      return 999999;
+    }
+
+    const mult = computeDamageTakenMult(dmgType);
     if (mult <= 0) return 999999;
 
     // In PoE 2, Chaos damage deals 2x damage to Energy Shield unless ChaosNotDoubleESDamage
@@ -585,18 +599,26 @@ export function calculateDefence(params: {
     chaos: computeMaxHit('Chaos'),
   };
 
-  const avgHitPool =
-    (maxHitTaken.physical +
-      maxHitTaken.fire +
-      maxHitTaken.cold +
-      maxHitTaken.lightning +
-      Math.min(maxHitTaken.chaos, 50_000)) /
-    5;
+  const mPhys = computeDamageTakenMult('Physical');
+  const mFire = computeDamageTakenMult('Fire');
+  const mCold = computeDamageTakenMult('Cold');
+  const mLight = computeDamageTakenMult('Lightning');
+  const mChaos = computeDamageTakenMult('Chaos');
+  // PoB 2 TotalEHP incoming damage weights (Phys=1, Fire=1, Cold=1, Light=1, Chaos=0.4) and 5%/+30% monster crit (1.015x)
+  const monsterCritMult = 1.015;
+  const weightedHitMult =
+    ((mPhys + mFire + mCold + mLight + 0.4 * mChaos) / 4.4) * monsterCritMult;
   const hitThroughChance = Math.max(
     0.05,
     (1 - evadeChance / 100) * (1 - blockChance / 100),
   );
-  const effectiveHealthPool = round(avgHitPool / hitThroughChance);
+  const ehpPool =
+    (chaosInoculation ? 0 : life + momManaPool) +
+    (chaosInoculation ? energyShield : energyShield * 0.5);
+  const effectiveHealthPool =
+    weightedHitMult > 0
+      ? round(ehpPool / (weightedHitMult * hitThroughChance), 4)
+      : 999999;
 
   // 6. Breakdowns
   const esBreakdown = buildStatBreakdown(modDB, 'Maximum Energy Shield', ['EnergyShield', 'Defences'], null, {
