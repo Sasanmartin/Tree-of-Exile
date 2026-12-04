@@ -92,10 +92,10 @@ describe('CalcDefence & Phase 3 integration (Armour, Evasion, ES, Resist, Spirit
     expect(snap.energyShield).toBeGreaterThanOrEqual(114);
     expect(snap.energyShieldRechargeRate).toBeGreaterThan(0);
 
-    // Resistances start at -60% base -> Fire -15, Cold -15, Lightning +25 (capped at 75)
-    expect(snap.fireResist).toBe(-15);
-    expect(snap.coldResist).toBe(-15);
-    expect(snap.lightningResist).toBe(25);
+    // Resistances start at -50% base (including campaign quest rewards) -> Fire -5, Cold -5, Lightning +35
+    expect(snap.fireResist).toBe(-5);
+    expect(snap.coldResist).toBe(-5);
+    expect(snap.lightningResist).toBe(35);
     expect(snap.fireResistMax).toBe(75);
   });
 
@@ -125,11 +125,11 @@ describe('CalcDefence & Phase 3 integration (Armour, Evasion, ES, Resist, Spirit
     expect(ciSnap.life).toBe(1);
     expect(ciSnap.chaosResist).toBe(100);
     expect(ciSnap.lightningResistMax).toBe(78);
-    expect(ciSnap.lightningResist).toBe(78); // -60 + 150 = 90 -> capped at 78, overcap = 12
-    expect(ciSnap.lightningResistOverCap).toBe(12);
+    expect(ciSnap.lightningResist).toBe(78); // -50 + 150 = 100 -> capped at 78, overcap = 22
+    expect(ciSnap.lightningResistOverCap).toBe(22);
     expect(ciSnap.maxHitTaken.chaos).toBe(999999);
 
-    // Enable Eldritch Battery -> converts 120 ES to Mana base and sets ES = 0
+    // Enable Eldritch Battery -> converts 120 ES to Mana base (+5% campaign Mana = +126) and sets ES = 0
     build.items['2'] = {
       id: 2,
       raw: buildItemRaw({
@@ -142,12 +142,13 @@ describe('CalcDefence & Phase 3 integration (Armour, Evasion, ES, Resist, Spirit
     build.itemSets[0]!.slots['Amulet'] = 2;
     const ebSnap = calculateBuild(build, treePack, skillsPack, itemsPack);
     expect(ebSnap.energyShield).toBe(0);
-    expect(ebSnap.mana).toBe(ciSnap.mana + 120);
+    expect(ebSnap.mana).toBe(ciSnap.mana + 126);
   });
 
   it('swaps Weapons, Block, Spirit, and Weapon-Set Passive Nodes between Weapon Set 1 and Set 2', () => {
     const build = createEmptyBuild({ name: 'Weapon Swap Arc', classId: 3, ascendancyId: 'Stormweaver' });
     build.level = 65;
+    build.config = { disableCampaignQuests: true };
     build.skillSets = [
       {
         id: 1,

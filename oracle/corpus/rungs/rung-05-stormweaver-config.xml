@@ -2,7 +2,7 @@
 <PathOfBuilding2>
 	<Build level="75" mainSocketGroup="1" name="Rung 5: Stormweaver + Config" targetVersion="0_1" className="Sorceress" ascendClassName="Stormweaver" viewMode="TREE"/>
 	<Tree activeSpec="1">
-		<Spec title="Default" treeVersion="0_5" classId="7" ascendClassId="1" classInternalId="7" ascendancyInternalId="Stormweaver" secondaryAscendClassId="0" nodes="54447,40721,25618,65413,8867" masteryEffects="">
+		<Spec title="Default" treeVersion="0_5" classId="7" ascendClassId="1" classInternalId="7" ascendancyInternalId="Stormweaver" secondaryAscendClassId="0" nodes="54447,40721,65413,12882,25618,64789,8867" masteryEffects="">
 			<Sockets/>
 			<Overrides>
 				<AttributeOverride strNodes="" dexNodes="" intNodes=""/>
@@ -21,9 +21,7 @@
 	</Skills>
 	<Config activeConfigSet="1">
 		<ConfigSet id="1" title="Default">
-			<Input name="ArcLightningInfused" boolean="true"/>
-			<Input name="enemyIsShocked" boolean="true"/>
-			<Input name="arcaneSurge" boolean="true"/>
+			<Input name="conditionEnemyShocked" boolean="true"/>
 		</ConfigSet>
 	</Config>
 </PathOfBuilding2>

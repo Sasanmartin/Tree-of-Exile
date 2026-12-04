@@ -483,6 +483,7 @@ describe('CalcOffence — 6-Rung Arc Difficulty Ladder (PoB 2 @ bb52d6b)', () =>
       },
     ];
     build.mainSocketGroup = 1;
+    build.config = { disableCampaignQuests: true, enemyElementalResist: 0 };
     return build;
   }
 
@@ -510,7 +511,7 @@ describe('CalcOffence — 6-Rung Arc Difficulty Ladder (PoB 2 @ bb52d6b)', () =>
     expect(snap.numberOfChains).toBe(5);
     expect(snap.manaCost).toBe(8);
     expect(snap.castTime).toBe(1.1);
-    expect(snap.castRate).toBe(0.91);
+    expect(snap.castRate).toBeCloseTo(0.91, 2);
     expect(snap.critChance).toBe(9);
     expect(snap.critMultiplier).toBe(2);
 
@@ -612,6 +613,9 @@ describe('CalcOffence — 6-Rung Arc Difficulty Ladder (PoB 2 @ bb52d6b)', () =>
     const connected30 = collectConnectedTreeNodes(tree, sorceressStartNodeId, 30);
     expect(connected30.length).toBe(30);
     treeBuild.specs[0]!.nodes = [sorceressStartNodeId, ...connected30];
+    treeBuild.specs[0]!.attributeOverrides.int = connected30.filter(
+      (id) => tree.nodes[String(id)]?.isAttribute,
+    );
 
     const treeSnap = calculateBuild(treeBuild, tree, skills);
 
@@ -648,6 +652,8 @@ describe('CalcOffence — 6-Rung Arc Difficulty Ladder (PoB 2 @ bb52d6b)', () =>
 
     // Enable ArcLightningInfused (+6 chains, 200% MORE damage) and enemyIsShocked (20% increased Lightning Damage taken)
     build.config = {
+      disableCampaignQuests: true,
+      enemyElementalResist: 0,
       ArcLightningInfused: true,
       enemyIsShocked: true,
       arcaneSurge: true,
@@ -685,6 +691,9 @@ describe('CalcOffence — 6-Rung Arc Difficulty Ladder (PoB 2 @ bb52d6b)', () =>
       8867,
       39640,
     ];
+    build.specs[0]!.attributeOverrides.int = connected76.filter(
+      (id) => tree.nodes[String(id)]?.isAttribute,
+    );
 
     const group = build.skillSets[0]!.groups[0]!;
     group.gems[0]!.level = 20;
@@ -699,6 +708,8 @@ describe('CalcOffence — 6-Rung Arc Difficulty Ladder (PoB 2 @ bb52d6b)', () =>
     });
 
     build.config = {
+      disableCampaignQuests: true,
+      enemyElementalResist: 0,
       ArcLightningInfused: true,
       enemyIsShocked: true,
       usePowerCharges: true,

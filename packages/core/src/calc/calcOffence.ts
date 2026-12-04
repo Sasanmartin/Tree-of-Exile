@@ -327,8 +327,8 @@ export function calculateOffence(params: {
     baseCastTime > 0 && speedMult > 0
       ? (1 / (baseCastTime / speedMult + totalCastTimeAdded)) * actionSpeedMod
       : 0;
-  const castRate = round(rawSpeed, 4);
-  const castTime = castRate > 0 ? round(1 / castRate, 4) : 0;
+  const castRate = round(rawSpeed, 6);
+  const castTime = castRate > 0 ? round(1 / castRate, 6) : 0;
   playerOutput['Speed'] = castRate;
   playerOutput['CastRate'] = castRate;
   playerOutput['CastTime'] = castTime;
@@ -342,7 +342,7 @@ export function calculateOffence(params: {
       ? calcHitChance(defence.enemyEvasion, defence.accuracy)
       : 100;
   let critChance = 0;
-  let critMultiplier = 1;
+  let critMultiplier = 0;
   let critEffect = 1;
 
   if (!skillModList.flag(skillCfg, 'NeverCrit')) {
@@ -675,11 +675,11 @@ export function calculateOffence(params: {
   skillCfg.skillCond = { ...skillCfg.skillCond, CriticalStrike: false };
 
   const critChanceFraction = critChance / 100;
-  const averageHit = round(
-    totalHitAvg * (1 - critChanceFraction) + totalCritAvg * critChanceFraction,
-    2,
-  );
-  const averageDamage = round((averageHit * hitChance) / 100, 2);
+  const averageHitRaw =
+    totalHitAvg * (1 - critChanceFraction) + totalCritAvg * critChanceFraction;
+  const averageDamageRaw = (averageHitRaw * hitChance) / 100;
+  const averageHit = round(averageHitRaw, 4);
+  const averageDamage = round(averageDamageRaw, 4);
   const dpsMult = calcMod(skillModList, skillCfg, 'DPS');
 
   // Projectile count & skill-specific hit rate (Spark / Orb of Storms)
@@ -715,7 +715,7 @@ export function calculateOffence(params: {
     }
   }
 
-  const totalDps = round(averageDamage * effectiveHitRate * dpsMult, 2);
+  const totalDps = round(averageDamageRaw * effectiveHitRate * dpsMult, 4);
 
   // PoE 2 Ailments & DoT: Ignite, Bleed, Poison, Electrocute
   const weightedPreMitByType: Record<DamageType, number> = {
@@ -1093,11 +1093,11 @@ export function calculateOffence(params: {
     totalDps,
     averageHit,
     averageDamage,
-    castRate: round(castRate, 2),
-    castTime: round(castTime, 2),
+    castRate,
+    castTime,
     critChance: round(critChance, 2),
     critEffect: round(critEffect, 4),
-    critMultiplier: round(critMultiplier, 2),
+    critMultiplier: round(critMultiplier, 4),
     hitChance,
     manaCost,
     numberOfChains,

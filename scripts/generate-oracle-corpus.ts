@@ -224,7 +224,7 @@ function buildLadderBuilds(
 
   const connected30 = collectConnectedTreeNodes(tree, startNodeId, 30);
   const connected76 = collectConnectedTreeNodes(tree, startNodeId, 76);
-  const stormweaverNodes = [40721, 25618, 65413, 8867];
+  const stormweaverNodes = [40721, 65413, 12882, 25618, 64789, 8867];
 
   const arcLv1 = makeGem(skills, 'Arc', 'Arc', 'ArcPlayer', 1, 0);
   const arcLv20Q20 = makeGem(skills, 'Arc', 'Arc', 'ArcPlayer', 20, 20);
@@ -393,9 +393,7 @@ function buildLadderBuilds(
     ascendClassId: stormweaverAscId,
     groups: [makeSkillGroup('Arc', [arcLv20Q20])],
     config: {
-      ArcLightningInfused: true,
-      enemyIsShocked: true,
-      arcaneSurge: true,
+      conditionEnemyShocked: true,
     },
   });
 
@@ -406,13 +404,12 @@ function buildLadderBuilds(
     sorceressClassId,
     treeVersion: version,
     upstream: upstreamCommit,
-    nodes: [startNodeId, ...connected76, ...stormweaverNodes, 39640],
+    nodes: [startNodeId, ...connected76, ...stormweaverNodes],
     ascendancyId: 'Stormweaver',
     ascendClassId: stormweaverAscId,
     groups: [makeSkillGroup('Arc', [arcLv20Q20, consideredCasting])],
     config: {
-      ArcLightningInfused: true,
-      enemyIsShocked: true,
+      conditionEnemyShocked: true,
       usePowerCharges: true,
     },
   });
@@ -436,7 +433,7 @@ function buildLadderBuilds(
     sorceressClassId,
     treeVersion: version,
     upstream: upstreamCommit,
-    nodes: [startNodeId, ...connected76, ...stormweaverNodes, 39640],
+    nodes: [startNodeId, ...connected76, ...stormweaverNodes],
     ascendancyId: 'Stormweaver',
     ascendClassId: stormweaverAscId,
     groups: [
@@ -467,9 +464,7 @@ function buildLadderBuilds(
     ],
     mainSocketGroup: 1,
     config: {
-      enemyIsShocked: true,
-      arcaneSurge: true,
-      sparkHitsPerCast: 3,
+      conditionEnemyShocked: true,
     },
   });
   rung7.items = {

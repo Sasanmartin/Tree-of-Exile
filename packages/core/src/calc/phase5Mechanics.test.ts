@@ -189,8 +189,8 @@ describe('Phase 5 mechanics — Spark, Orb of Storms, Ailments, Flasks/Charms, a
     build.itemSets = [{ slots: { 'Charm 1': 1 } }];
 
     const inactiveSnap = calculateBuild(build, tree, skills, items);
-    expect(inactiveSnap.fireResist).toBe(-60);
-    expect(inactiveSnap.coldResist).toBe(-60);
+    expect(inactiveSnap.fireResist).toBe(-50);
+    expect(inactiveSnap.coldResist).toBe(-50);
 
     const activeSnap = calculateBuild(
       {
@@ -202,8 +202,8 @@ describe('Phase 5 mechanics — Spark, Orb of Storms, Ailments, Flasks/Charms, a
       items,
     );
     // Ruby Charm intrinsic buff grants +25% Fire Res and explicit grants +10% Cold Res
-    expect(activeSnap.fireResist).toBe(-35);
-    expect(activeSnap.coldResist).toBe(-50);
+    expect(activeSnap.fireResist).toBe(-25);
+    expect(activeSnap.coldResist).toBe(-40);
   });
 
   it('applies socketed Jewel modifiers when allocated & socketed in activeSpec.sockets', () => {

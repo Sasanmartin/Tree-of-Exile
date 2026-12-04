@@ -243,7 +243,7 @@ export function applyPassiveNodeToEnv(
   nodeId: number,
   spec?: TreeSpec,
 ): void {
-  const { tree, build, itemsPack, modDB, unsupportedMods, defaultAttr } = env;
+  const { tree, build, itemsPack, modDB, unsupportedMods } = env;
   const rawNode = tree.nodes[String(nodeId)];
   if (!rawNode || rawNode.isOnlyImage || rawNode.type === 'OnlyImage') {
     return;
@@ -273,12 +273,12 @@ export function applyPassiveNodeToEnv(
   const source = `Tree: ${node.name || node.id}`;
 
   if (node.isAttribute) {
-    const choice =
-      (normalizedSpec ? getNodeAttributeChoice(normalizedSpec, nodeId) : null) ??
-      defaultAttr;
-    const attrStat =
-      choice === 'str' ? 'Str' : choice === 'dex' ? 'Dex' : 'Int';
-    modDB.newMod(attrStat, 'BASE', 5, source);
+    const choice = normalizedSpec ? getNodeAttributeChoice(normalizedSpec, nodeId) : null;
+    if (choice) {
+      const attrStat =
+        choice === 'str' ? 'Str' : choice === 'dex' ? 'Dex' : 'Int';
+      modDB.newMod(attrStat, 'BASE', 5, source);
+    }
   } else if (node.stats && node.stats.length > 0) {
     const parsed = parseModLines(node.stats, source);
     modDB.addList(parsed.mods);
@@ -373,8 +373,13 @@ export function prepareBaseEnv(
     skills.characterConstants?.['base_critical_hit_damage_bonus'] ?? 100;
 
   const cfgMap = build.config ?? {};
+  const disableCampaignQuests = cfgMap['disableCampaignQuests'] === true;
   const resistPenalty =
-    typeof cfgMap['resistancePenalty'] === 'number' ? cfgMap['resistancePenalty'] : -60;
+    typeof cfgMap['resistancePenalty'] === 'number'
+      ? cfgMap['resistancePenalty']
+      : disableCampaignQuests
+        ? -60
+        : -50;
 
   modDB.newMod('Life', 'BASE', lifePerLevel, 'Base', {
     type: 'Multiplier',
@@ -386,7 +391,12 @@ export function prepareBaseEnv(
     var: 'Level',
     base: 30,
   });
-  modDB.newMod('Spirit', 'BASE', 0, 'Base');
+  modDB.newMod('Spirit', 'BASE', disableCampaignQuests ? 0 : 100, 'Base');
+  if (!disableCampaignQuests) {
+    modDB.newMod('Life', 'BASE', 20, 'Campaign');
+    modDB.newMod('Life', 'INC', 5, 'Campaign');
+    modDB.newMod('Mana', 'INC', 5, 'Campaign');
+  }
   modDB.newMod('CritMultiplier', 'BASE', baseCritBonus, 'Base');
   modDB.newMod('CritChanceCap', 'BASE', 100, 'Base');
   modDB.newMod('FireResist', 'BASE', resistPenalty, 'Base');
@@ -422,7 +432,7 @@ export function prepareBaseEnv(
   if (cfgMap['ArcLightningInfused']) {
     modDB.conditions['ArcLightningInfused'] = true;
   }
-  if (cfgMap['enemyIsShocked']) {
+  if (cfgMap['enemyIsShocked'] || cfgMap['conditionEnemyShocked']) {
     enemyDB.conditions['Shocked'] = true;
     modDB.conditions['EnemyShocked'] = true;
     modDB.conditions['ShockedEnemy'] = true;
@@ -439,16 +449,25 @@ export function prepareBaseEnv(
     modDB.conditions['UseEnduranceCharges'] = true;
     modDB.conditions['HaveEnduranceCharge'] = true;
   }
-  if (cfgMap['arcaneSurge'] || modDB.conditions['ArcaneSurge']) {
+  if (
+    cfgMap['arcaneSurge'] ||
+    cfgMap['buffArcaneSurge'] ||
+    cfgMap['conditionHaveArcaneSurge'] ||
+    modDB.conditions['ArcaneSurge']
+  ) {
     modDB.conditions['ArcaneSurge'] = true;
     modDB.conditions['HaveArcaneSurge'] = true;
     modDB.conditions['arcaneSurge'] = true;
   }
-  if (
-    typeof cfgMap['enemyLightningResist'] === 'number' &&
-    cfgMap['enemyLightningResist'] !== 0
-  ) {
-    enemyDB.newMod('LightningResist', 'BASE', cfgMap['enemyLightningResist'], 'Config');
+  const defaultEnemyEleRes =
+    typeof cfgMap['enemyElementalResist'] === 'number' ? cfgMap['enemyElementalResist'] : 50;
+  for (const elem of ['Fire', 'Cold', 'Lightning'] as const) {
+    const specificKey = `enemy${elem}Resist`;
+    const resVal =
+      typeof cfgMap[specificKey] === 'number' ? cfgMap[specificKey] : defaultEnemyEleRes;
+    if (resVal !== 0) {
+      enemyDB.newMod(`${elem}Resist`, 'BASE', resVal, 'Config');
+    }
   }
 
   const enemyLevel =

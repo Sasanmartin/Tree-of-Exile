@@ -234,7 +234,15 @@ local ORDERED_KEYS = {
 	"ehp",
 	"armour",
 	"evasion",
+	"evadeChance",
 	"blockChance",
+	"enemyLightningResist",
+	"maxHitPhysical",
+	"maxHitFire",
+	"maxHitCold",
+	"maxHitLightning",
+	"maxHitChaos",
+	"activeSkillLevel",
 	"activeSkillName",
 	"activeSkillId",
 }
@@ -355,20 +363,32 @@ local function evaluateBuildXml(xmlContent, meta)
 	local es = num(output.EnergyShield, 0)
 	local spirit = num(output.Spirit, 0)
 
+	local activeLevel = (mainSkill.activeEffect and mainSkill.activeEffect.level) or 0
+	local enemyModDB = env and env.enemyDB
+	local enemyLightRes = (enemyModDB and enemyModDB.Sum and enemyModDB:Sum("BASE", nil, "LightningResist", "ElementalResist")) or 0
+	local minHit = num(output.MinHit, 0)
+	local maxHit = num(output.MaxHit, 0)
+	local evadeChance = num(output.EvadeChance, 0)
+
 	io.stderr:write(string.format(
-		"[oracle:%s] level=%s class=%s ascend=%s groups=%d skill=%s DPS=%.2f avgHit=%.2f Life=%.0f Mana=%.0f ES=%.0f Spirit=%.0f\n",
+		"[oracle:%s] level=%s class=%s ascend=%s groups=%d skill=%s@%d DPS=%.2f avgHit=%.2f minMax=%.0f..%.0f enemyLRes=%s Life=%.0f Mana=%.0f ES=%.0f Spirit=%.0f evade=%.2f%%\n",
 		tag,
 		tostring(charLevel),
 		tostring(charClassName),
 		tostring(ascendName),
 		socketGroupCount,
 		activeSkillId,
+		tonumber(activeLevel) or 0,
 		totalDps,
 		avgHit,
+		minHit,
+		maxHit,
+		tostring(enemyLightRes),
 		life,
 		mana,
 		es,
-		spirit
+		spirit,
+		evadeChance
 	))
 
 	if xmlContent:find("<Gem ", 1, true) and activeSkillId == "MeleeUnarmedPlayer" then
@@ -435,9 +455,17 @@ local function evaluateBuildXml(xmlContent, meta)
 		ehp = num(output.TotalEHP or output.EHP, 0),
 		armour = num(output.Armour, 0),
 		evasion = num(output.Evasion, 0),
+		evadeChance = evadeChance,
 		blockChance = num(output.BlockChance, 0),
-		activeSkillName = tostring(activeEffect.name or "Unknown"),
-		activeSkillId = tostring(activeEffect.id or "Unknown"),
+		enemyLightningResist = enemyLightRes,
+		maxHitPhysical = num(output.PhysicalMaximumHitTaken, 0),
+		maxHitFire = num(output.FireMaximumHitTaken, 0),
+		maxHitCold = num(output.ColdMaximumHitTaken, 0),
+		maxHitLightning = num(output.LightningMaximumHitTaken, 0),
+		maxHitChaos = num(output.ChaosMaximumHitTaken, 0),
+		activeSkillLevel = tonumber(activeLevel) or 0,
+		activeSkillName = activeSkillName,
+		activeSkillId = activeSkillId,
 	}
 end
 
