@@ -1,5 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
 <PathOfBuilding2>
-	<Build level="50" mainSocketGroup="1" name="Rung 4: 30 Passives" targetVersion="0_0" className="Sorceress" ascendClassName="None" viewMode="TREE"/>
+	<Build level="50" mainSocketGroup="1" name="Rung 4: 30 Passives" targetVersion="0_1" className="Sorceress" ascendClassName="None" viewMode="TREE"/>
 	<Tree activeSpec="1">
 		<Spec title="Default" treeVersion="0_5" classId="7" ascendClassId="0" classInternalId="7" ascendancyInternalId="" secondaryAscendClassId="0" nodes="54447,4739,44871,18845,22419,30346,56216,1755,55807,18407,29695,34006,9485,41965,6686,47555,43736,15408,60685,51184,39886,53697,2254,1826,42736,3242,22314,29502,56935,3041,4748" masteryEffects="">
 			<Sockets/>
@@ -9,12 +10,12 @@
 		</Spec>
 	</Tree>
 	<Items activeItemSet="1">
-		<ItemSet title="Default"/>
+		<ItemSet id="1" title="Default" useSecondWeaponSet="false"/>
 	</Items>
 	<Skills activeSkillSet="1">
 		<SkillSet id="1" title="Default">
-			<Skill enabled="true" label="Arc" mainActiveSkill="1">
-				<Gem gemId="Arc" skillId="ArcPlayer" nameSpec="Arc" level="20" quality="0" enabled="true"/>
+			<Skill enabled="true" label="Arc" mainActiveSkill="1" mainActiveSkillCalcs="1" includeInFullDPS="true">
+				<Gem gemId="Metadata/Items/Gems/SkillGemArc" skillId="ArcPlayer" nameSpec="Arc" level="20" quality="0" enabled="true" variantId="Arc" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 			</Skill>
 		</SkillSet>
 	</Skills>

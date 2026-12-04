@@ -103,19 +103,50 @@ function collectConnectedTreeNodes(
 }
 
 function makeGem(
+  skills: SkillsPack,
   nameSpec: string,
-  gemId: string,
+  gemKey: string,
   skillId: string,
   level: number,
   quality = 0,
 ): Gem {
+  const gemDef = skills.gems[gemKey];
+  const resolvedGemId = gemDef?.gameId ?? gemKey;
+  const resolvedVariantId = gemDef?.variantId ?? gemKey;
   return {
     nameSpec,
-    gemId,
-    skillId,
+    gemId: resolvedGemId,
+    skillId: gemDef?.grantedEffectId ?? skillId,
     level,
     quality,
     enabled: true,
+    unknown: {
+      attrs: {
+        variantId: resolvedVariantId,
+        qualityId: 'Default',
+        enableGlobal1: 'true',
+        enableGlobal2: 'false',
+        count: '1',
+      },
+    },
+  };
+}
+
+function makeSkillGroup(
+  label: string,
+  gems: Gem[],
+  isMain = true,
+): SkillGroup {
+  return {
+    label,
+    enabled: true,
+    mainActiveSkill: 1,
+    gems,
+    unknown: {
+      attrs: isMain
+        ? { mainActiveSkillCalcs: '1', includeInFullDPS: 'true' }
+        : { mainActiveSkillCalcs: '1' },
+    },
   };
 }
 
@@ -142,6 +173,8 @@ function createSorceressLadderBuild(options: {
 
   build.level = options.level;
   build.mainSocketGroup = options.mainSocketGroup ?? 1;
+  build.itemSets[0]!.id = '1';
+  build.itemSets[0]!.useSecondWeaponSet = false;
   build.specs[0]!.nodes = options.nodes;
   build.specs[0]!.unknown = {
     attrs: {
@@ -154,7 +187,7 @@ function createSorceressLadderBuild(options: {
   }
   build.unknown = {
     attrs: {
-      targetVersion: '0_0',
+      targetVersion: '0_1',
       className: 'Sorceress',
       ascendClassName: options.ascendancyId || 'None',
       viewMode: 'TREE',
@@ -171,7 +204,10 @@ function buildLadderBuilds(
   gameData: GameData,
   upstreamCommit: string,
 ): Record<string, Build> {
-  const { tree, version } = gameData;
+  const { tree, skills, version } = gameData;
+  if (!skills) {
+    throw new Error(`Skills pack missing for "${version}"`);
+  }
   const sorcEntry = Object.entries(tree.classes).find(
     ([, cls]) => cls.name === 'Sorceress',
   );
@@ -190,10 +226,11 @@ function buildLadderBuilds(
   const connected76 = collectConnectedTreeNodes(tree, startNodeId, 76);
   const stormweaverNodes = [40721, 25618, 65413, 8867];
 
-  const arcLv1 = makeGem('Arc', 'Arc', 'ArcPlayer', 1, 0);
-  const arcLv20Q20 = makeGem('Arc', 'Arc', 'ArcPlayer', 20, 20);
-  const arcLv20Q0 = makeGem('Arc', 'Arc', 'ArcPlayer', 20, 0);
+  const arcLv1 = makeGem(skills, 'Arc', 'Arc', 'ArcPlayer', 1, 0);
+  const arcLv20Q20 = makeGem(skills, 'Arc', 'Arc', 'ArcPlayer', 20, 20);
+  const arcLv20Q0 = makeGem(skills, 'Arc', 'Arc', 'ArcPlayer', 20, 0);
   const controlledDestruction = makeGem(
+    skills,
     'Controlled Destruction',
     'ControlledDestructionSupport',
     'SupportControlledDestructionPlayer',
@@ -201,6 +238,7 @@ function buildLadderBuilds(
     0,
   );
   const consideredCasting = makeGem(
+    skills,
     'Considered Casting',
     'ConsideredCastingSupport',
     'SupportConsideredCastingPlayer',
@@ -208,6 +246,7 @@ function buildLadderBuilds(
     0,
   );
   const lightningMastery = makeGem(
+    skills,
     'Lightning Mastery',
     'LightningMasterySupport',
     'SupportLightningMasteryPlayer',
@@ -299,7 +338,7 @@ function buildLadderBuilds(
     treeVersion: version,
     upstream: upstreamCommit,
     nodes: [startNodeId],
-    groups: [{ label: 'Arc', enabled: true, mainActiveSkill: 1, gems: [arcLv1] }],
+    groups: [makeSkillGroup('Arc', [arcLv1])],
   });
 
   // Rung 2: Level 90 Sorceress — Arc Level 20 + 20% Quality
@@ -310,9 +349,7 @@ function buildLadderBuilds(
     treeVersion: version,
     upstream: upstreamCommit,
     nodes: [startNodeId],
-    groups: [
-      { label: 'Arc', enabled: true, mainActiveSkill: 1, gems: [arcLv20Q20] },
-    ],
+    groups: [makeSkillGroup('Arc', [arcLv20Q20])],
   });
 
   // Rung 3: Level 90 Sorceress — Arc + Controlled Destruction + Considered Casting + Lightning Mastery
@@ -324,17 +361,12 @@ function buildLadderBuilds(
     upstream: upstreamCommit,
     nodes: [startNodeId],
     groups: [
-      {
-        label: 'Arc',
-        enabled: true,
-        mainActiveSkill: 1,
-        gems: [
-          arcLv20Q20,
-          controlledDestruction,
-          consideredCasting,
-          lightningMastery,
-        ],
-      },
+      makeSkillGroup('Arc', [
+        arcLv20Q20,
+        controlledDestruction,
+        consideredCasting,
+        lightningMastery,
+      ]),
     ],
   });
 
@@ -346,9 +378,7 @@ function buildLadderBuilds(
     treeVersion: version,
     upstream: upstreamCommit,
     nodes: [startNodeId, ...connected30],
-    groups: [
-      { label: 'Arc', enabled: true, mainActiveSkill: 1, gems: [arcLv20Q0] },
-    ],
+    groups: [makeSkillGroup('Arc', [arcLv20Q0])],
   });
 
   // Rung 5: Level 75 Stormweaver — Ascendancy + Config Toggles
@@ -361,9 +391,7 @@ function buildLadderBuilds(
     nodes: [startNodeId, ...stormweaverNodes],
     ascendancyId: 'Stormweaver',
     ascendClassId: stormweaverAscId,
-    groups: [
-      { label: 'Arc', enabled: true, mainActiveSkill: 1, gems: [arcLv20Q20] },
-    ],
+    groups: [makeSkillGroup('Arc', [arcLv20Q20])],
     config: {
       ArcLightningInfused: true,
       enemyIsShocked: true,
@@ -381,14 +409,7 @@ function buildLadderBuilds(
     nodes: [startNodeId, ...connected76, ...stormweaverNodes, 39640],
     ascendancyId: 'Stormweaver',
     ascendClassId: stormweaverAscId,
-    groups: [
-      {
-        label: 'Arc',
-        enabled: true,
-        mainActiveSkill: 1,
-        gems: [arcLv20Q20, consideredCasting],
-      },
-    ],
+    groups: [makeSkillGroup('Arc', [arcLv20Q20, consideredCasting])],
     config: {
       ArcLightningInfused: true,
       enemyIsShocked: true,
@@ -419,30 +440,30 @@ function buildLadderBuilds(
     ascendancyId: 'Stormweaver',
     ascendClassId: stormweaverAscId,
     groups: [
-      {
-        label: 'Spark',
-        enabled: true,
-        mainActiveSkill: 1,
-        gems: [
-          makeGem('Spark', 'Spark', 'SparkPlayer', 20, 20),
-          consideredCasting,
-          lightningMastery,
+      makeSkillGroup('Spark', [
+        makeGem(skills, 'Spark', 'Spark', 'SparkPlayer', 20, 20),
+        consideredCasting,
+        lightningMastery,
+      ]),
+      makeSkillGroup(
+        'Orb of Storms',
+        [
+          makeGem(
+            skills,
+            'Orb of Storms',
+            'OrbOfStorms',
+            'OrbOfStormsPlayer',
+            20,
+            20,
+          ),
         ],
-      },
-      {
-        label: 'Orb of Storms',
-        enabled: true,
-        mainActiveSkill: 1,
-        gems: [
-          makeGem('Orb of Storms', 'OrbOfStorms', 'OrbOfStormsPlayer', 20, 20),
-        ],
-      },
-      {
-        label: 'Archmage',
-        enabled: true,
-        mainActiveSkill: 1,
-        gems: [makeGem('Archmage', 'Archmage', 'ArchmagePlayer', 20, 0)],
-      },
+        false,
+      ),
+      makeSkillGroup(
+        'Archmage',
+        [makeGem(skills, 'Archmage', 'Archmage', 'ArchmagePlayer', 20, 0)],
+        false,
+      ),
     ],
     mainSocketGroup: 1,
     config: {
@@ -499,7 +520,8 @@ function main(): void {
       );
     }
 
-    const xml = serializePob2Xml(build);
+    const xmlBody = serializePob2Xml(build);
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n${xmlBody}`;
     const code = encodeXmlToPob2Code(xml);
     const relativeXmlPath = `rungs/${entry.id}.xml`;
     writeFileSync(resolve(RUNGS_DIR, `${entry.id}.xml`), `${xml}\n`, 'utf-8');

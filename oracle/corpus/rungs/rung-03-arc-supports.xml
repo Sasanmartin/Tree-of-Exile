@@ -1,5 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
 <PathOfBuilding2>
-	<Build level="90" mainSocketGroup="1" name="Rung 3: Arc + Supports" targetVersion="0_0" className="Sorceress" ascendClassName="None" viewMode="TREE"/>
+	<Build level="90" mainSocketGroup="1" name="Rung 3: Arc + Supports" targetVersion="0_1" className="Sorceress" ascendClassName="None" viewMode="TREE"/>
 	<Tree activeSpec="1">
 		<Spec title="Default" treeVersion="0_5" classId="7" ascendClassId="0" classInternalId="7" ascendancyInternalId="" secondaryAscendClassId="0" nodes="54447" masteryEffects="">
 			<Sockets/>
@@ -9,15 +10,15 @@
 		</Spec>
 	</Tree>
 	<Items activeItemSet="1">
-		<ItemSet title="Default"/>
+		<ItemSet id="1" title="Default" useSecondWeaponSet="false"/>
 	</Items>
 	<Skills activeSkillSet="1">
 		<SkillSet id="1" title="Default">
-			<Skill enabled="true" label="Arc" mainActiveSkill="1">
-				<Gem gemId="Arc" skillId="ArcPlayer" nameSpec="Arc" level="20" quality="20" enabled="true"/>
-				<Gem gemId="ControlledDestructionSupport" skillId="SupportControlledDestructionPlayer" nameSpec="Controlled Destruction" level="1" quality="0" enabled="true"/>
-				<Gem gemId="ConsideredCastingSupport" skillId="SupportConsideredCastingPlayer" nameSpec="Considered Casting" level="1" quality="0" enabled="true"/>
-				<Gem gemId="LightningMasterySupport" skillId="SupportLightningMasteryPlayer" nameSpec="Lightning Mastery" level="1" quality="0" enabled="true"/>
+			<Skill enabled="true" label="Arc" mainActiveSkill="1" mainActiveSkillCalcs="1" includeInFullDPS="true">
+				<Gem gemId="Metadata/Items/Gems/SkillGemArc" skillId="ArcPlayer" nameSpec="Arc" level="20" quality="20" enabled="true" variantId="Arc" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SupportControlledDestructionPlayer" skillId="SupportControlledDestructionPlayer" nameSpec="Controlled Destruction" level="1" quality="0" enabled="true" variantId="ControlledDestructionSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SupportConsideredCastingPlayer" skillId="SupportConsideredCastingPlayer" nameSpec="Considered Casting" level="1" quality="0" enabled="true" variantId="ConsideredCastingSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SupportLightningMasteryPlayer" skillId="SupportLightningMasteryPlayer" nameSpec="Lightning Mastery" level="1" quality="0" enabled="true" variantId="LightningMasterySupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 			</Skill>
 		</SkillSet>
 	</Skills>

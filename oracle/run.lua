@@ -277,20 +277,131 @@ arg = {}
 dofile("HeadlessWrapper.lua")
 arg = cliArgs
 
+io.stderr:write(string.format(
+	"[oracle] HeadlessWrapper loaded (liveTargetVersion=%s, latestTreeVersion=%s)\n",
+	tostring(liveTargetVersion),
+	tostring(latestTreeVersion)
+))
+
+local function reportPopups(tag)
+	local messages = {}
+	if mainObject and mainObject.main and type(mainObject.main.popups) == "table" then
+		for idx, popup in ipairs(mainObject.main.popups) do
+			local title = popup and (popup.title or popup.caption or popup.heading or ("popup#" .. tostring(idx)))
+			local msg = popup and (popup.text or popup.msg or popup.promptMsg or popup.body or "")
+			if title or msg then
+				local entry = string.format("%s: %s", tostring(title), tostring(msg))
+				messages[#messages + 1] = entry
+				io.stderr:write(string.format("[oracle:%s] Popup -> %s\n", tag, entry))
+			end
+		end
+	end
+	if launch and launch.promptMsg and launch.promptMsg ~= "" then
+		messages[#messages + 1] = tostring(launch.promptMsg)
+		io.stderr:write(string.format("[oracle:%s] launch.promptMsg -> %s\n", tag, tostring(launch.promptMsg)))
+	end
+	return messages
+end
+
 local function evaluateBuildXml(xmlContent, meta)
-	loadBuildFromXML(xmlContent, (meta and meta.id) or "OracleBuild")
+	local tag = (meta and meta.id) or "OracleBuild"
+	if common and common.xml and common.xml.ParseXML then
+		local parsed, parseErr = common.xml.ParseXML(xmlContent)
+		if not parsed then
+			io.stderr:write(string.format("[oracle:%s] common.xml.ParseXML failed: %s\n", tag, tostring(parseErr)))
+			error(string.format("common.xml.ParseXML failed for %s: %s", tag, tostring(parseErr)))
+		end
+	end
+
+	if mainObject and mainObject.main then
+		mainObject.main.popups = {}
+	end
+	if launch and launch.promptMsg then
+		launch.promptMsg = nil
+	end
+
+	loadBuildFromXML(xmlContent, tag)
+	runCallback("OnFrame")
 	runCallback("OnFrame")
 
+	if mainObject and mainObject.main and mainObject.main.modes then
+		build = mainObject.main.modes["BUILD"] or build
+	end
+	if build and build.calcsTab and build.calcsTab.BuildOutput then
+		build.calcsTab:BuildOutput()
+	end
+
+	local popups = reportPopups(tag)
+
 	local env = build and build.calcsTab and build.calcsTab.mainEnv
-	local output = env and env.player and env.player.output or {}
+	local output = (build and build.calcsTab and build.calcsTab.mainOutput)
+		or (env and env.player and env.player.output)
+		or {}
 	local mainSkill = env and env.player and env.player.mainSkill or {}
 	local activeEffect = mainSkill.activeEffect and mainSkill.activeEffect.grantedEffect or {}
+	local activeSkillId = tostring(activeEffect.id or "Unknown")
+	local activeSkillName = tostring(activeEffect.name or "Unknown")
+	local socketGroupCount = (build and build.skillsTab and type(build.skillsTab.socketGroupList) == "table")
+		and #build.skillsTab.socketGroupList
+		or -1
+	local charClassName = (build and build.spec and (build.spec.curClassName or build.spec.curClassId)) or "Unknown"
+	local ascendName = (build and build.spec and (build.spec.curAscendClassName or build.spec.curAscendClassId)) or "None"
+	local charLevel = (build and build.characterLevel) or -1
+
+	local avgHit = num(output.AverageDamage or output.AverageHit, 0)
+	local totalDps = num(output.TotalDPS or output.CombinedDPS, 0)
+	local life = num(output.Life, 0)
+	local mana = num(output.Mana, 0)
+	local es = num(output.EnergyShield, 0)
+	local spirit = num(output.Spirit, 0)
+
+	io.stderr:write(string.format(
+		"[oracle:%s] level=%s class=%s ascend=%s groups=%d skill=%s DPS=%.2f avgHit=%.2f Life=%.0f Mana=%.0f ES=%.0f Spirit=%.0f\n",
+		tag,
+		tostring(charLevel),
+		tostring(charClassName),
+		tostring(ascendName),
+		socketGroupCount,
+		activeSkillId,
+		totalDps,
+		avgHit,
+		life,
+		mana,
+		es,
+		spirit
+	))
+
+	if xmlContent:find("<Gem ", 1, true) and activeSkillId == "MeleeUnarmedPlayer" then
+		local outKeys = {}
+		for k in pairs(output) do
+			outKeys[#outKeys + 1] = tostring(k)
+		end
+		table.sort(outKeys)
+		local sampleKeys = {}
+		for idx = 1, math.min(#outKeys, 25) do
+			sampleKeys[#sampleKeys + 1] = outKeys[idx]
+		end
+		io.stderr:write(string.format(
+			"[oracle:%s] FATAL fallback diag: liveTargetVersion=%s build.targetVersion=%s abortSave=%s popups=%d outputKeys=%s\n",
+			tag,
+			tostring(liveTargetVersion),
+			tostring(build and build.targetVersion),
+			tostring(build and build.abortSave),
+			#popups,
+			table.concat(sampleKeys, ",")
+		))
+		error(string.format(
+			"Build '%s' fell back to MeleeUnarmedPlayer despite containing <Gem> elements (popups=%d)",
+			tag,
+			#popups
+		))
+	end
 
 	return {
 		pob2Commit = POB2_COMMIT,
 		rungId = meta and meta.id or nil,
 		name = meta and meta.name or nil,
-		averageHit = num(output.AverageHit, 0),
+		averageHit = avgHit,
 		castRate = num(output.Speed, 0),
 		castTime = num(output.Time, 0),
 		critChance = num(output.CritChance, 0),
@@ -299,7 +410,7 @@ local function evaluateBuildXml(xmlContent, meta)
 		hitChance = num(output.HitChance, 100),
 		manaCost = num(output.ManaCost, 0),
 		numberOfChains = num(output.ChainMax or output.BeamChainCountMax, 0),
-		totalDps = num(output.TotalDPS or output.CombinedDPS, 0),
+		totalDps = totalDps,
 		lightningMin = num(output.LightningMin, 0),
 		lightningMax = num(output.LightningMax, 0),
 		fireMin = num(output.FireMin, 0),

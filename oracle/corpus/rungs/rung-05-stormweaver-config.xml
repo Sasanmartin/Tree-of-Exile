@@ -1,5 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
 <PathOfBuilding2>
-	<Build level="75" mainSocketGroup="1" name="Rung 5: Stormweaver + Config" targetVersion="0_0" className="Sorceress" ascendClassName="Stormweaver" viewMode="TREE"/>
+	<Build level="75" mainSocketGroup="1" name="Rung 5: Stormweaver + Config" targetVersion="0_1" className="Sorceress" ascendClassName="Stormweaver" viewMode="TREE"/>
 	<Tree activeSpec="1">
 		<Spec title="Default" treeVersion="0_5" classId="7" ascendClassId="1" classInternalId="7" ascendancyInternalId="Stormweaver" secondaryAscendClassId="0" nodes="54447,40721,25618,65413,8867" masteryEffects="">
 			<Sockets/>
@@ -9,12 +10,12 @@
 		</Spec>
 	</Tree>
 	<Items activeItemSet="1">
-		<ItemSet title="Default"/>
+		<ItemSet id="1" title="Default" useSecondWeaponSet="false"/>
 	</Items>
 	<Skills activeSkillSet="1">
 		<SkillSet id="1" title="Default">
-			<Skill enabled="true" label="Arc" mainActiveSkill="1">
-				<Gem gemId="Arc" skillId="ArcPlayer" nameSpec="Arc" level="20" quality="20" enabled="true"/>
+			<Skill enabled="true" label="Arc" mainActiveSkill="1" mainActiveSkillCalcs="1" includeInFullDPS="true">
+				<Gem gemId="Metadata/Items/Gems/SkillGemArc" skillId="ArcPlayer" nameSpec="Arc" level="20" quality="20" enabled="true" variantId="Arc" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 			</Skill>
 		</SkillSet>
 	</Skills>
