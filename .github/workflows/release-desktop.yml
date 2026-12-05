@@ -11,6 +11,9 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: write
+
 jobs:
   build-desktop:
     runs-on: windows-latest
@@ -32,17 +35,17 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+
+      - name: Pre-build desktop frontend dist for Tauri context check
+        run: npm --workspace=@poe2/desktop run build
+
       - run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 
       - name: Build Tauri 2 Windows NSIS installer
         working-directory: apps/desktop
         run: npx --yes @tauri-apps/cli@2 build --bundles nsis
 
-      - name: Package MSIX via winapp CLI (optional)
-        if: ${{ inputs.package_msix == true }}
-        uses: microsoft/setup-winapp@v1
-
-      - name: Run winapp package for MSIX
+      - name: Run winapp package for MSIX (optional)
         if: ${{ inputs.package_msix == true }}
         shell: pwsh
         working-directory: apps/desktop
@@ -50,7 +53,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path msix-stage | Out-Null
           Copy-Item .\src-tauri\target\release\poe2-build-planner.exe .\msix-stage\ -Force
           Copy-Item .\windows\Assets .\msix-stage\Assets -Recurse -Force
-          winapp package .\msix-stage `
+          npx --yes --package=@microsoft/winappcli winapp package .\msix-stage `
             --manifest .\windows\Package.appxmanifest `
             --skip-pri `
             --no-sign `
@@ -72,3 +75,23 @@ jobs:
         with:
           name: poe2-desktop-msix
           path: apps/desktop/PoE2BuildPlanner.msix
+
+      - name: Publish GitHub Release on version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          assets=(apps/desktop/src-tauri/target/release/bundle/nsis/*.exe)
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "No NSIS installer found in bundle/nsis/" >&2
+            exit 1
+          fi
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
+              --title "Tree of Exile $GITHUB_REF_NAME" \
+              --generate-notes
+          fi
