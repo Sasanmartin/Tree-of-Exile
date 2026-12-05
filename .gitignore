@@ -9,3 +9,13 @@ coverage/
 .env.*
 !.env.example
 apps/desktop/src-tauri/target/
+
+# Keys, certificates, and MSIX build staging
+*Key
+*Key.pub
+*.pem
+*.pfx
+*.cer
+apps/desktop/msix-stage/
+apps/desktop/*.msix
+poe2-build-planner@*
