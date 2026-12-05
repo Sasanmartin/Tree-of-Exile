@@ -56,9 +56,12 @@ describe('useBuildStore & useUiStore with real 0_5 tree pack', () => {
       allocMode: 0,
       defaultAttribute: 'int',
       searchQuery: '',
+      activeSearchMatchIndex: 0,
       hoveredNodeId: null,
       hoverScreenPos: null,
       attributePopover: null,
+      compareModalOpen: false,
+      pinnedComparison: null,
       importModalOpen: false,
       sidebarOpen: true,
       cameraTarget: null,
@@ -362,5 +365,28 @@ describe('useBuildStore & useUiStore with real 0_5 tree pack', () => {
     });
     ui.openJewelPopover(null);
     expect(useUiStore.getState().jewelPopover).toBeNull();
+
+    // Search match cycling resets on query change and wraps cleanly
+    ui.setSearchQuery('lightning');
+    ui.stepSearchMatch(1, 3);
+    expect(useUiStore.getState().activeSearchMatchIndex).toBe(1);
+    ui.stepSearchMatch(-1, 3);
+    expect(useUiStore.getState().activeSearchMatchIndex).toBe(0);
+    ui.stepSearchMatch(-1, 3);
+    expect(useUiStore.getState().activeSearchMatchIndex).toBe(2);
+    ui.setSearchQuery('chaos');
+    expect(useUiStore.getState().activeSearchMatchIndex).toBe(0);
+
+    // Compare modal and pinned comparison target
+    ui.setCompareModalOpen(true);
+    expect(useUiStore.getState().compareModalOpen).toBe(true);
+    ui.setPinnedComparison({
+      label: 'Baseline Spec',
+      build: useBuildStore.getState().build,
+      specIndex: 0,
+    });
+    expect(useUiStore.getState().pinnedComparison?.label).toBe('Baseline Spec');
+    ui.setPinnedComparison(null);
+    expect(useUiStore.getState().pinnedComparison).toBeNull();
   });
 });

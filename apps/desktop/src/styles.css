@@ -86,3 +86,14 @@ body {
     Arial,
     sans-serif;
 }
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgb(0 0 0 / 0.75);
+  backdrop-filter: blur(4px);
+}

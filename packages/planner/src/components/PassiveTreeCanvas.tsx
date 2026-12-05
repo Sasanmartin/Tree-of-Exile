@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, GitCompareArrows, Search, X } from 'lucide-react';
 import {
   type AllocMode,
   type AscendancyDef,
@@ -30,6 +31,8 @@ import {
   type PowerReportMetric,
   useUiStore,
 } from '../store/uiStore';
+import { matchesNodeQuery, parseNodeQuery, sortMatchedNodes } from '../utils/nodeSearch';
+import { computePassiveTreeDiff } from '../utils/buildCompare';
 import { type HoveredNodeDeltaState, NodeTooltip } from './NodeTooltip';
 import { AttributeNodePopover } from './AttributeNodePopover';
 import { JewelSocketPopover } from './JewelSocketPopover';
@@ -189,12 +192,19 @@ export function PassiveTreeCanvas({
   const allocMode = useUiStore((s) => s.allocMode);
   const defaultAttribute = useUiStore((s) => s.defaultAttribute);
   const searchQuery = useUiStore((s) => s.searchQuery);
+  const activeSearchMatchIndex = useUiStore((s) => s.activeSearchMatchIndex);
   const hoveredNodeId = useUiStore((s) => s.hoveredNodeId);
   const cameraTarget = useUiStore((s) => s.cameraTarget);
+  const pinnedComparison = useUiStore((s) => s.pinnedComparison);
   const powerHeatmapEnabled = useUiStore((s) => s.powerHeatmapEnabled);
   const powerReportMetric = useUiStore((s) => s.powerReportMetric);
   const powerNodeScores = useUiStore((s) => s.powerNodeScores);
+  const setSearchQuery = useUiStore((s) => s.setSearchQuery);
+  const setActiveSearchMatchIndex = useUiStore((s) => s.setActiveSearchMatchIndex);
+  const setCompareModalOpen = useUiStore((s) => s.setCompareModalOpen);
+  const setPinnedComparison = useUiStore((s) => s.setPinnedComparison);
   const setHoveredNode = useUiStore((s) => s.setHoveredNode);
+  const focusCameraOn = useUiStore((s) => s.focusCameraOn);
   const openAttributePopover = useUiStore((s) => s.openAttributePopover);
   const openJewelPopover = useUiStore((s) => s.openJewelPopover);
 
@@ -323,16 +333,45 @@ export function PassiveTreeCanvas({
 
   const allocatedSet = useMemo(() => new Set(allocatedModeMap.keys()), [allocatedModeMap]);
 
+  // Pinned comparison diff (+Added / -Removed)
+  const { pinnedTreeDiff, addedDiffSet, removedDiffSet } = useMemo(() => {
+    if (!pinnedComparison) {
+      return {
+        pinnedTreeDiff: null,
+        addedDiffSet: new Set<number>(),
+        removedDiffSet: new Set<number>(),
+      };
+    }
+    const baseSpec =
+      pinnedComparison.build.specs[pinnedComparison.specIndex] ?? pinnedComparison.build.specs[0];
+    if (!baseSpec) {
+      return {
+        pinnedTreeDiff: null,
+        addedDiffSet: new Set<number>(),
+        removedDiffSet: new Set<number>(),
+      };
+    }
+    const diff = computePassiveTreeDiff(tree, spec, baseSpec);
+    return {
+      pinnedTreeDiff: diff,
+      addedDiffSet: new Set(diff.addedNodeIds),
+      removedDiffSet: new Set(diff.removedNodeIds),
+    };
+  }, [tree, spec, pinnedComparison]);
+
   // Visible nodes list for current class & ascendancy
   const visibleNodes = useMemo(() => {
     const list: PassiveNode[] = [];
     for (const node of Object.values(tree.nodes)) {
-      if (isNodeVisible(tree, spec, activeAsc, allocatedSet, node)) {
+      if (
+        isNodeVisible(tree, spec, activeAsc, allocatedSet, node) ||
+        (removedDiffSet.has(node.id) && !(node.type === 'OnlyImage' || node.isOnlyImage))
+      ) {
         list.push(node);
       }
     }
     return list;
-  }, [tree, spec, activeAsc, allocatedSet]);
+  }, [tree, spec, activeAsc, allocatedSet, removedDiffSet]);
 
   const visibleNodeIdSet = useMemo(
     () => new Set(visibleNodes.map((n) => n.id)),
@@ -476,25 +515,63 @@ export function PassiveTreeCanvas({
   ]);
 
   // Search Matches
-  const searchMatchSet = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return new Set<number>();
+  const parsedSearchQuery = useMemo(() => parseNodeQuery(searchQuery), [searchQuery]);
 
-    const matches = new Set<number>();
+  const orderedSearchMatches = useMemo(() => {
+    if (parsedSearchQuery.isEmpty) return [] as PassiveNode[];
+
+    const matches: PassiveNode[] = [];
     for (const rawNode of visibleNodes) {
-      const node = rawNode.isSwitchable
+      if (
+        rawNode.type === 'OnlyImage' ||
+        rawNode.isOnlyImage ||
+        rawNode.type === 'ClassStart' ||
+        rawNode.type === 'AscendClassStart' ||
+        rawNode.isAscendancyStart
+      ) {
+        continue;
+      }
+      const resolved = rawNode.isSwitchable
         ? (resolveSwitchableNode(tree, spec, rawNode) ?? rawNode)
         : rawNode;
-      if (
-        node.name.toLowerCase().includes(q) ||
-        node.type.toLowerCase().includes(q) ||
-        node.stats.some((s) => s.toLowerCase().includes(q))
-      ) {
-        matches.add(node.id);
+      if (matchesNodeQuery(resolved, parsedSearchQuery, allocatedSet)) {
+        matches.push(resolved);
       }
     }
-    return matches;
-  }, [tree, spec, visibleNodes, searchQuery]);
+    return sortMatchedNodes(matches);
+  }, [tree, spec, visibleNodes, parsedSearchQuery, allocatedSet]);
+
+  const searchMatchSet = useMemo(
+    () => new Set(orderedSearchMatches.map((n) => n.id)),
+    [orderedSearchMatches],
+  );
+  const safeSearchMatchIndex =
+    orderedSearchMatches.length > 0
+      ? ((activeSearchMatchIndex % orderedSearchMatches.length) + orderedSearchMatches.length) %
+        orderedSearchMatches.length
+      : 0;
+  const activeMatchNode =
+    orderedSearchMatches.length > 0 ? orderedSearchMatches[safeSearchMatchIndex]! : null;
+
+  const handleCycleSearchMatch = useCallback(
+    (delta: 1 | -1) => {
+      if (orderedSearchMatches.length === 0) return;
+      const total = orderedSearchMatches.length;
+      const nextIndex = (((safeSearchMatchIndex + delta) % total) + total) % total;
+      const target = orderedSearchMatches[nextIndex]!;
+      setActiveSearchMatchIndex(nextIndex);
+      focusCameraOn(target.x, target.y, Math.max(camera.zoom, 0.32));
+      setHoveredNode(target.id);
+    },
+    [
+      orderedSearchMatches,
+      safeSearchMatchIndex,
+      setActiveSearchMatchIndex,
+      focusCameraOn,
+      camera.zoom,
+      setHoveredNode,
+    ],
+  );
 
   // Coordinate conversions
   const screenToWorld = useCallback(
@@ -847,6 +924,8 @@ export function PassiveTreeCanvas({
       const isPathPreview = previewPathSet.has(node.id);
       const isRefundPreview = previewRefundSet.has(node.id);
       const isSearchMatch = searchMatchSet.has(node.id);
+      const isAddedDiff = addedDiffSet.has(node.id);
+      const isRemovedDiff = removedDiffSet.has(node.id);
       const isHovered = hoveredNodeId === node.id;
 
       // Power Report Heatmap outer halo for unallocated scored nodes
@@ -865,13 +944,60 @@ export function PassiveTreeCanvas({
         }
       }
 
-      // Search Match outer glowing cyan ring
+      // Zoom-invariant Search Match outer cyan beacon ring
       if (isSearchMatch) {
+        const beaconR = r + Math.max(12, 14 / camera.zoom);
         ctx.beginPath();
-        ctx.arc(node.x, node.y, r + Math.max(10, 4 / camera.zoom), 0, Math.PI * 2);
+        ctx.arc(node.x, node.y, beaconR + Math.max(2, 2 / camera.zoom), 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.16)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, beaconR, 0, Math.PI * 2);
         ctx.strokeStyle = '#22d3ee';
-        ctx.lineWidth = Math.max(6, 2.5 / camera.zoom);
+        ctx.lineWidth = Math.max(7, 3 / camera.zoom);
         ctx.stroke();
+      }
+
+      // Active cycled search match outer gold target reticle
+      if (activeMatchNode && activeMatchNode.id === node.id) {
+        const reticleR = r + Math.max(20, 22 / camera.zoom);
+        const tickLen = Math.max(10, 8 / camera.zoom);
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, reticleR, 0, Math.PI * 2);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = Math.max(9, 3.8 / camera.zoom);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(node.x - reticleR - tickLen, node.y);
+        ctx.lineTo(node.x - reticleR, node.y);
+        ctx.moveTo(node.x + reticleR, node.y);
+        ctx.lineTo(node.x + reticleR + tickLen, node.y);
+        ctx.moveTo(node.x, node.y - reticleR - tickLen);
+        ctx.lineTo(node.x, node.y - reticleR);
+        ctx.moveTo(node.x, node.y + reticleR);
+        ctx.lineTo(node.x, node.y + reticleR + tickLen);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = Math.max(7, 3 / camera.zoom);
+        ctx.stroke();
+      }
+
+      // Pinned Build Comparison Diff Halos (+Added Emerald / -Removed Dashed Rose)
+      if (isAddedDiff) {
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r + Math.max(8, 5 / camera.zoom), 0, Math.PI * 2);
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = Math.max(6, 2.6 / camera.zoom);
+        ctx.stroke();
+      } else if (isRemovedDiff) {
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r + Math.max(8, 5 / camera.zoom), 0, Math.PI * 2);
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = Math.max(6, 2.6 / camera.zoom);
+        ctx.setLineDash([Math.max(12, 5 / camera.zoom), Math.max(8, 3.5 / camera.zoom)]);
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
 
       // Cascade Refund Preview outer bright red ring
@@ -1018,6 +1144,9 @@ export function PassiveTreeCanvas({
     previewPathSet,
     previewRefundSet,
     searchMatchSet,
+    activeMatchNode,
+    addedDiffSet,
+    removedDiffSet,
     hoveredNodeId,
     allocMode,
     defaultAttribute,
@@ -1041,6 +1170,95 @@ export function PassiveTreeCanvas({
         onContextMenu={handleContextMenu}
         className="block h-full w-full cursor-grab active:cursor-grabbing touch-none"
       />
+
+      {/* Floating Search Cycling HUD Pill */}
+      {!parsedSearchQuery.isEmpty && (
+        <div
+          role="region"
+          aria-label="Passive node search navigation"
+          className="absolute top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-slate-900/92 px-2.5 py-1.5 text-xs text-slate-100 shadow-xl backdrop-blur-md"
+        >
+          <Search className="h-3.5 w-3.5 shrink-0 text-cyan-400" aria-hidden="true" />
+          {orderedSearchMatches.length > 0 ? (
+            <>
+              <span className="font-mono text-[11px] font-semibold text-cyan-200">
+                Match {safeSearchMatchIndex + 1} of {orderedSearchMatches.length}
+              </span>
+              {activeMatchNode && (
+                <span className="max-w-44 truncate border-l border-slate-700/80 pl-1.5 text-[11px] text-amber-200">
+                  {activeMatchNode.name || `Node #${activeMatchNode.id}`}
+                </span>
+              )}
+              <div className="flex items-center gap-0.5 pl-1">
+                <button
+                  type="button"
+                  onClick={() => handleCycleSearchMatch(-1)}
+                  aria-label="Previous search match"
+                  title="Previous match (Shift+Enter)"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded border border-slate-700/80 bg-slate-800/80 text-slate-200 transition hover:border-cyan-400/60 hover:bg-slate-700 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
+                >
+                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCycleSearchMatch(1)}
+                  aria-label="Next search match"
+                  title="Next match (Enter)"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded border border-slate-700/80 bg-slate-800/80 text-slate-200 transition hover:border-cyan-400/60 hover:bg-slate-700 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
+                >
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </>
+          ) : (
+            <span className="font-mono text-[11px] font-medium text-amber-300">0 matches</span>
+          )}
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            aria-label="Clear search"
+            title="Clear search (Esc)"
+            className="ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded border border-slate-800 bg-slate-950/70 text-slate-400 transition hover:border-slate-700 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* Dismissible Pinned Comparison Diff Legend Banner */}
+      {pinnedComparison && pinnedTreeDiff && (
+        <div
+          role="region"
+          aria-label="Pinned passive tree comparison legend"
+          className="absolute top-3 right-4 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-zinc-700/80 bg-slate-900/92 px-3 py-1.5 text-xs text-slate-100 shadow-xl backdrop-blur-md"
+        >
+          <GitCompareArrows className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+          <span className="max-w-44 truncate text-[11px] font-medium text-zinc-200">
+            vs {pinnedComparison.label}
+          </span>
+          <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+            +{pinnedTreeDiff.addedNodeIds.length} Added
+          </span>
+          <span className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-300">
+            -{pinnedTreeDiff.removedNodeIds.length} Removed
+          </span>
+          <button
+            type="button"
+            onClick={() => setCompareModalOpen(true)}
+            className="rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[10px] font-semibold text-zinc-200 hover:bg-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
+          >
+            Table
+          </button>
+          <button
+            type="button"
+            onClick={() => setPinnedComparison(null)}
+            aria-label="Dismiss pinned tree comparison"
+            className="inline-flex h-5 w-5 items-center justify-center rounded border border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
+          >
+            <X className="h-3 w-3" aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       {/* Floating Zoom & Reset Controls */}
       <div className="absolute bottom-4 right-4 z-10 flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/90 p-1.5 shadow-xl backdrop-blur-md">

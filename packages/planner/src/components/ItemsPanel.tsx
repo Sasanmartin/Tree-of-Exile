@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
   buildItemRaw,
@@ -22,9 +22,18 @@ import {
   Sparkles,
   Swords,
   Trash2,
+  Wand2,
   X,
 } from 'lucide-react';
 import { useBuildStore } from '../store/buildStore';
+import {
+  CRAFT_ARCHETYPE_PRESETS,
+  type SelectedAffixSlot,
+  affixLineHasRange,
+  filterAffixesForBase,
+  partitionPresetsForSlot,
+  resolveSelectedAffixLines,
+} from '../utils/itemCrafting';
 
 export interface ItemsPanelProps {
   itemsPack?: ItemsPack | null;
@@ -91,6 +100,14 @@ const SLOT_ACTIVE_CONFIG_KEYS: Record<string, string> = {
   'Charm 3': 'charm3Active',
 };
 
+function createEmptyAffixSlots(): [SelectedAffixSlot, SelectedAffixSlot, SelectedAffixSlot] {
+  return [
+    { group: '', tierIndex: 0, rollPercent: 50 },
+    { group: '', tierIndex: 0, rollPercent: 50 },
+    { group: '', tierIndex: 0, rollPercent: 50 },
+  ];
+}
+
 export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
   const build = useBuildStore((s) => s.build);
   const setActiveWeaponSet = useBuildStore((s) => s.setActiveWeaponSet);
@@ -115,6 +132,23 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
   const [craftModsText, setCraftModsText] = useState(
     '+40 to maximum Energy Shield\n60% increased Spell Damage\n+30% to Lightning Resistance',
   );
+  const [selectedPresetId, setSelectedPresetId] = useState('');
+  const [affixFilterQuery, setAffixFilterQuery] = useState('');
+  const [prefixSlots, setPrefixSlots] = useState<
+    [SelectedAffixSlot, SelectedAffixSlot, SelectedAffixSlot]
+  >(createEmptyAffixSlots);
+  const [suffixSlots, setSuffixSlots] = useState<
+    [SelectedAffixSlot, SelectedAffixSlot, SelectedAffixSlot]
+  >(createEmptyAffixSlots);
+
+  const presetSelectId = useId();
+  const craftNameId = useId();
+  const craftRarityId = useId();
+  const craftBaseId = useId();
+  const craftQualityId = useId();
+  const craftSocketsId = useId();
+  const affixSearchId = useId();
+  const craftModsId = useId();
 
   const itemSetIndex = Math.min(
     Math.max(0, build.activeItemSet ?? 0),
@@ -168,6 +202,46 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
       .sort((a, b) => (a.req?.level ?? 0) - (b.req?.level ?? 0) || a.name.localeCompare(b.name));
   }, [itemsPack, targetSlot]);
 
+  const activeCraftBase = useMemo(
+    () => itemsPack?.itemBases?.[craftBaseName],
+    [itemsPack, craftBaseName],
+  );
+
+  const partitionedPresets = useMemo(
+    () => partitionPresetsForSlot(targetSlot),
+    [targetSlot],
+  );
+
+  const affixByGroup = useMemo(() => {
+    const map = new Map<string, NonNullable<ItemsPack['affixes']>[number]>();
+    for (const affix of itemsPack?.affixes ?? []) {
+      map.set(affix.group, affix);
+    }
+    return map;
+  }, [itemsPack?.affixes]);
+
+  const availablePrefixes = useMemo(
+    () =>
+      filterAffixesForBase(
+        itemsPack?.affixes ?? [],
+        activeCraftBase,
+        'Prefix',
+        affixFilterQuery,
+      ),
+    [itemsPack?.affixes, activeCraftBase, affixFilterQuery],
+  );
+
+  const availableSuffixes = useMemo(
+    () =>
+      filterAffixesForBase(
+        itemsPack?.affixes ?? [],
+        activeCraftBase,
+        'Suffix',
+        affixFilterQuery,
+      ),
+    [itemsPack?.affixes, activeCraftBase, affixFilterQuery],
+  );
+
   const livePreviewItem = useMemo(() => {
     const raw =
       editorMode === 'paste'
@@ -204,6 +278,10 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
       : [];
     const defaultBase = candidateBases[0]?.name ?? 'Crystal Focus';
     setCraftBaseName(defaultBase);
+    setSelectedPresetId('');
+    setAffixFilterQuery('');
+    setPrefixSlots(createEmptyAffixSlots());
+    setSuffixSlots(createEmptyAffixSlots());
     setRawTextDraft(
       buildItemRaw({
         rarity: 'RARE',
@@ -215,6 +293,106 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
       }),
     );
     setEditorOpen(true);
+  };
+
+  const syncAffixSlotsToModsText = (
+    nextPrefixes: readonly SelectedAffixSlot[],
+    nextSuffixes: readonly SelectedAffixSlot[],
+    prevPrefixes: readonly SelectedAffixSlot[],
+    prevSuffixes: readonly SelectedAffixSlot[],
+  ) => {
+    const allAffixes = itemsPack?.affixes ?? [];
+    const prevPicked = resolveSelectedAffixLines(allAffixes, [...prevPrefixes, ...prevSuffixes]);
+    const nextPicked = resolveSelectedAffixLines(allAffixes, [...nextPrefixes, ...nextSuffixes]);
+
+    setSelectedPresetId('');
+    if (prevPicked.length === 0) {
+      setCraftModsText(nextPicked.join('\n'));
+      return;
+    }
+
+    const prevSet = new Set(prevPicked);
+    const manualLines = craftModsText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0 && !prevSet.has(l));
+    setCraftModsText([...nextPicked, ...manualLines].join('\n'));
+  };
+
+  const handleApplyPreset = (presetId: string) => {
+    setSelectedPresetId(presetId);
+    const preset = CRAFT_ARCHETYPE_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setCraftRarity('RARE');
+    setCraftTitle(preset.itemTitle);
+    setCraftBaseName(preset.baseName);
+    setCraftQuality(20);
+    setCraftSockets(preset.sockets);
+    setPrefixSlots(createEmptyAffixSlots());
+    setSuffixSlots(createEmptyAffixSlots());
+    setCraftModsText(preset.mods.join('\n'));
+  };
+
+  const handleCraftBaseChange = (nextBaseName: string) => {
+    setCraftBaseName(nextBaseName);
+    const nextBase = itemsPack?.itemBases?.[nextBaseName];
+    if (!nextBase) return;
+    const baseTags = nextBase.tags ?? {};
+    const filterSlot = (slot: SelectedAffixSlot): SelectedAffixSlot => {
+      if (!slot.group) return slot;
+      const affix = affixByGroup.get(slot.group);
+      if (affix && affix.tags.some((t) => Boolean(baseTags[t]))) {
+        return slot;
+      }
+      return { group: '', tierIndex: 0, rollPercent: 50 };
+    };
+    const nextPrefixes = prefixSlots.map(filterSlot) as [
+      SelectedAffixSlot,
+      SelectedAffixSlot,
+      SelectedAffixSlot,
+    ];
+    const nextSuffixes = suffixSlots.map(filterSlot) as [
+      SelectedAffixSlot,
+      SelectedAffixSlot,
+      SelectedAffixSlot,
+    ];
+    const hadAnyPicked = [...prefixSlots, ...suffixSlots].some((s) => Boolean(s.group));
+    setPrefixSlots(nextPrefixes);
+    setSuffixSlots(nextSuffixes);
+    if (hadAnyPicked) {
+      syncAffixSlotsToModsText(nextPrefixes, nextSuffixes, prefixSlots, suffixSlots);
+    }
+  };
+
+  const handleUpdateAffixSlot = (
+    kind: 'Prefix' | 'Suffix',
+    slotIdx: number,
+    patch: Partial<SelectedAffixSlot>,
+  ) => {
+    if (kind === 'Prefix') {
+      const nextPrefixes = prefixSlots.map((slot, idx) =>
+        idx === slotIdx ? { ...slot, ...patch } : slot,
+      ) as [SelectedAffixSlot, SelectedAffixSlot, SelectedAffixSlot];
+      setPrefixSlots(nextPrefixes);
+      syncAffixSlotsToModsText(nextPrefixes, suffixSlots, prefixSlots, suffixSlots);
+    } else {
+      const nextSuffixes = suffixSlots.map((slot, idx) =>
+        idx === slotIdx ? { ...slot, ...patch } : slot,
+      ) as [SelectedAffixSlot, SelectedAffixSlot, SelectedAffixSlot];
+      setSuffixSlots(nextSuffixes);
+      syncAffixSlotsToModsText(prefixSlots, nextSuffixes, prefixSlots, suffixSlots);
+    }
+  };
+
+  const handleClearAffixSlots = () => {
+    const emptyPrefixes = createEmptyAffixSlots();
+    const emptySuffixes = createEmptyAffixSlots();
+    const hadAnyPicked = [...prefixSlots, ...suffixSlots].some((s) => Boolean(s.group));
+    setPrefixSlots(emptyPrefixes);
+    setSuffixSlots(emptySuffixes);
+    if (hadAnyPicked) {
+      syncAffixSlotsToModsText(emptyPrefixes, emptySuffixes, prefixSlots, suffixSlots);
+    }
   };
 
   const openEditDialogForItem = (itemId: number, slotName: string) => {
@@ -594,75 +772,263 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
                   />
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="mb-1 block text-[11px] text-zinc-400">Item Name</label>
-                    <input
-                      type="text"
-                      value={craftTitle}
-                      onChange={(e) => setCraftTitle(e.target.value)}
-                      className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-zinc-100"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] text-zinc-400">Rarity</label>
+                <div className="space-y-3">
+                  {/* Archetype Gear Presets */}
+                  <div className="rounded border border-amber-500/30 bg-amber-950/20 p-2.5">
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label
+                        htmlFor={presetSelectId}
+                        className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-200"
+                      >
+                        <Wand2 className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+                        <span>Archetype Gear Preset</span>
+                      </label>
+                      <span className="text-[10px] text-zinc-400">1-click template</span>
+                    </div>
                     <select
-                      value={craftRarity}
-                      onChange={(e) =>
-                        setCraftRarity(e.target.value as 'RARE' | 'MAGIC' | 'NORMAL')
-                      }
+                      id={presetSelectId}
+                      value={selectedPresetId}
+                      onChange={(e) => handleApplyPreset(e.target.value)}
                       className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-zinc-100"
                     >
-                      <option value="RARE">Rare</option>
-                      <option value="MAGIC">Magic</option>
-                      <option value="NORMAL">Normal</option>
-                    </select>
-                  </div>
-                  <div className="col-span-2">
-                    <label className="mb-1 block text-[11px] text-zinc-400">Base Type</label>
-                    <select
-                      value={craftBaseName}
-                      onChange={(e) => setCraftBaseName(e.target.value)}
-                      className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-zinc-100"
-                    >
-                      {filteredBasesForCraft.map((b) => (
-                        <option key={b.name} value={b.name}>
-                          {b.name} ({b.type}
-                          {b.req?.level ? `, Lv ${b.req.level}` : ''})
-                        </option>
-                      ))}
-                      {filteredBasesForCraft.length === 0 && (
-                        <option value={craftBaseName}>{craftBaseName}</option>
+                      <option value="">Choose an archetype preset...</option>
+                      {partitionedPresets.recommended.length > 0 && (
+                        <optgroup label={`Recommended for ${targetSlot}`}>
+                          {partitionedPresets.recommended.map((preset) => (
+                            <option key={preset.id} value={preset.id}>
+                              {preset.label} ({preset.baseName})
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {partitionedPresets.others.length > 0 && (
+                        <optgroup label="Other Slot Templates">
+                          {partitionedPresets.others.map((preset) => (
+                            <option key={preset.id} value={preset.id}>
+                              {preset.label} ({preset.baseName})
+                            </option>
+                          ))}
+                        </optgroup>
                       )}
                     </select>
                   </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] text-zinc-400">Quality (%)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={30}
-                      value={craftQuality}
-                      onChange={(e) => setCraftQuality(Number(e.target.value) || 0)}
-                      className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-zinc-100"
-                    />
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor={craftNameId} className="mb-1 block text-[11px] text-zinc-400">
+                        Item Name
+                      </label>
+                      <input
+                        id={craftNameId}
+                        type="text"
+                        value={craftTitle}
+                        onChange={(e) => setCraftTitle(e.target.value)}
+                        className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-zinc-100"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={craftRarityId} className="mb-1 block text-[11px] text-zinc-400">
+                        Rarity
+                      </label>
+                      <select
+                        id={craftRarityId}
+                        value={craftRarity}
+                        onChange={(e) =>
+                          setCraftRarity(e.target.value as 'RARE' | 'MAGIC' | 'NORMAL')
+                        }
+                        className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-zinc-100"
+                      >
+                        <option value="RARE">Rare</option>
+                        <option value="MAGIC">Magic</option>
+                        <option value="NORMAL">Normal</option>
+                      </select>
+                    </div>
+                    <div className="col-span-2">
+                      <label htmlFor={craftBaseId} className="mb-1 block text-[11px] text-zinc-400">
+                        Base Type
+                      </label>
+                      <select
+                        id={craftBaseId}
+                        value={craftBaseName}
+                        onChange={(e) => handleCraftBaseChange(e.target.value)}
+                        className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-zinc-100"
+                      >
+                        {filteredBasesForCraft.map((b) => (
+                          <option key={b.name} value={b.name}>
+                            {b.name} ({b.type}
+                            {b.req?.level ? `, Lv ${b.req.level}` : ''})
+                          </option>
+                        ))}
+                        {filteredBasesForCraft.length === 0 && (
+                          <option value={craftBaseName}>{craftBaseName}</option>
+                        )}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor={craftQualityId} className="mb-1 block text-[11px] text-zinc-400">
+                        Quality (%)
+                      </label>
+                      <input
+                        id={craftQualityId}
+                        type="number"
+                        min={0}
+                        max={30}
+                        value={craftQuality}
+                        onChange={(e) => setCraftQuality(Number(e.target.value) || 0)}
+                        className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-zinc-100"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={craftSocketsId} className="mb-1 block text-[11px] text-zinc-400">
+                        Rune Sockets
+                      </label>
+                      <input
+                        id={craftSocketsId}
+                        type="number"
+                        min={0}
+                        max={4}
+                        value={craftSockets}
+                        onChange={(e) => setCraftSockets(Number(e.target.value) || 0)}
+                        className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-zinc-100"
+                      />
+                    </div>
                   </div>
+
+                  {/* Structured Prefix / Suffix Affix Tier Picker */}
+                  {(itemsPack?.affixes?.length ?? 0) > 0 && (
+                    <div className="space-y-2 rounded border border-zinc-800 bg-zinc-950/70 p-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-zinc-200">
+                          Prefix / Suffix Affix Picker
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <label htmlFor={affixSearchId} className="sr-only">
+                            Filter craftable affixes
+                          </label>
+                          <input
+                            id={affixSearchId}
+                            type="search"
+                            value={affixFilterQuery}
+                            onChange={(e) => setAffixFilterQuery(e.target.value)}
+                            placeholder="Filter affixes (Life, Speed, Spell...)"
+                            className="w-48 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-100 placeholder:text-zinc-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleClearAffixSlots}
+                            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-300 hover:bg-zinc-800"
+                          >
+                            Clear Slots
+                          </button>
+                        </div>
+                      </div>
+
+                      {(['Prefix', 'Suffix'] as const).map((kind) => {
+                        const slotList = kind === 'Prefix' ? prefixSlots : suffixSlots;
+                        const filteredOptions =
+                          kind === 'Prefix' ? availablePrefixes : availableSuffixes;
+
+                        return (
+                          <div key={kind} className="space-y-1">
+                            <p className="text-[10px] font-semibold tracking-wider text-zinc-400 uppercase">
+                              {kind}es ({filteredOptions.length})
+                            </p>
+                            {slotList.map((slot, idx) => {
+                              const pickedDef = slot.group
+                                ? affixByGroup.get(slot.group)
+                                : undefined;
+                              const optionsForSelect =
+                                pickedDef && !filteredOptions.some((a) => a.group === pickedDef.group)
+                                  ? [pickedDef, ...filteredOptions]
+                                  : filteredOptions;
+                              const activeTier =
+                                pickedDef?.tiers[slot.tierIndex] ?? pickedDef?.tiers[0];
+                              const hasRange = activeTier
+                                ? activeTier.statLines.some((l) => affixLineHasRange(l))
+                                : false;
+
+                              return (
+                                <div
+                                  key={`${kind}-${idx}`}
+                                  className="grid grid-cols-12 items-center gap-1.5"
+                                >
+                                  <select
+                                    aria-label={`${kind} ${idx + 1} Affix`}
+                                    value={slot.group}
+                                    onChange={(e) =>
+                                      handleUpdateAffixSlot(kind, idx, {
+                                        group: e.target.value,
+                                        tierIndex: 0,
+                                      })
+                                    }
+                                    className="col-span-6 min-w-0 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-1 text-[11px] text-zinc-100"
+                                  >
+                                    <option value="">
+                                      -- {kind} {idx + 1} --
+                                    </option>
+                                    {optionsForSelect.map((affix) => (
+                                      <option key={affix.group} value={affix.group}>
+                                        {affix.affixName}: {affix.tiers[0]?.statLines[0] ?? affix.group}
+                                      </option>
+                                    ))}
+                                  </select>
+
+                                  <select
+                                    aria-label={`${kind} ${idx + 1} Tier`}
+                                    disabled={!pickedDef}
+                                    value={slot.tierIndex}
+                                    onChange={(e) =>
+                                      handleUpdateAffixSlot(kind, idx, {
+                                        tierIndex: Number(e.target.value) || 0,
+                                      })
+                                    }
+                                    className="col-span-3 min-w-0 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-1 text-[11px] text-zinc-200 disabled:opacity-40"
+                                  >
+                                    {pickedDef ? (
+                                      pickedDef.tiers.map((t, tIdx) => (
+                                        <option key={t.id} value={tIdx}>
+                                          T{t.tier} (Lv {t.level})
+                                        </option>
+                                      ))
+                                    ) : (
+                                      <option value={0}>Tier</option>
+                                    )}
+                                  </select>
+
+                                  <div className="col-span-3 flex items-center gap-1">
+                                    <input
+                                      type="range"
+                                      aria-label={`${kind} ${idx + 1} Roll Percent`}
+                                      min={0}
+                                      max={100}
+                                      disabled={!pickedDef || !hasRange}
+                                      value={slot.rollPercent}
+                                      onChange={(e) =>
+                                        handleUpdateAffixSlot(kind, idx, {
+                                          rollPercent: Number(e.target.value),
+                                        })
+                                      }
+                                      className="h-1.5 w-full accent-amber-400 disabled:opacity-40"
+                                    />
+                                    <span className="w-8 shrink-0 text-right font-mono text-[10px] text-zinc-400">
+                                      {pickedDef && hasRange ? `${slot.rollPercent}%` : '--'}
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   <div>
-                    <label className="mb-1 block text-[11px] text-zinc-400">Rune Sockets</label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={4}
-                      value={craftSockets}
-                      onChange={(e) => setCraftSockets(Number(e.target.value) || 0)}
-                      className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-zinc-100"
-                    />
-                  </div>
-                  <div className="col-span-2">
-                    <label className="mb-1 block text-[11px] text-zinc-400">
+                    <label htmlFor={craftModsId} className="mb-1 block text-[11px] text-zinc-400">
                       Modifier Lines (one per line)
                     </label>
                     <textarea
+                      id={craftModsId}
                       rows={5}
                       value={craftModsText}
                       onChange={(e) => setCraftModsText(e.target.value)}

@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   Check,
   FileCode2,
+  GitCompareArrows,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -95,9 +96,11 @@ export function TopToolbar({ tree, platform }: TopToolbarProps) {
   const allocMode = useUiStore((s) => s.allocMode);
   const defaultAttribute = useUiStore((s) => s.defaultAttribute);
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
+  const pinnedComparison = useUiStore((s) => s.pinnedComparison);
   const setAllocMode = useUiStore((s) => s.setAllocMode);
   const setDefaultAttribute = useUiStore((s) => s.setDefaultAttribute);
   const setImportModalOpen = useUiStore((s) => s.setImportModalOpen);
+  const setCompareModalOpen = useUiStore((s) => s.setCompareModalOpen);
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen);
 
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -443,8 +446,24 @@ export function TopToolbar({ tree, platform }: TopToolbarProps) {
           </button>
         </div>
 
-        {/* Import / Export PoB 2 & Save Build */}
+        {/* Compare, Import / Export PoB 2 & Save Build */}
         <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCompareModalOpen(true)}
+            title="Compare builds or tree specs"
+            className="inline-flex min-h-6 items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-amber-500/50 hover:bg-zinc-800 hover:text-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400"
+          >
+            <GitCompareArrows className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+            <span>Compare</span>
+            {pinnedComparison && (
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-emerald-400"
+                aria-label="Tree diff pinned"
+              />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => setImportModalOpen(true)}

@@ -20,6 +20,7 @@ import { SidebarPanel } from './components/SidebarPanel';
 import { PassiveTreeCanvas } from './components/PassiveTreeCanvas';
 import { StatsBreakdownBar } from './components/StatsBreakdownBar';
 import { ImportExportModal } from './components/ImportExportModal';
+import { BuildCompareModal } from './components/BuildCompareModal';
 
 export interface PlannerAppProps {
   platform: Platform;
@@ -280,6 +281,13 @@ export function PlannerApp({ platform }: PlannerAppProps) {
       </div>
       <StatsBreakdownBar snapshot={snapshot} isCalculating={isCalculating} />
       <ImportExportModal platform={platform} />
+      <BuildCompareModal
+        tree={tree}
+        skills={skills}
+        itemsPack={itemsPack}
+        snapshot={snapshot}
+        platform={platform}
+      />
     </div>
   );
 }

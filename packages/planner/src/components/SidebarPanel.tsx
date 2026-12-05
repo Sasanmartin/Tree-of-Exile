@@ -17,6 +17,7 @@ import {
   Flame,
   FolderOpen,
   GitBranch,
+  GitCompareArrows,
   Plus,
   RefreshCw,
   Search,
@@ -29,6 +30,7 @@ import {
 import type { Platform, SavedBuildSummary } from '../platform';
 import { useBuildStore } from '../store/buildStore';
 import { useUiStore } from '../store/uiStore';
+import { matchesNodeQuery, parseNodeQuery, sortMatchedNodes } from '../utils/nodeSearch';
 import { ConfigPanel } from './ConfigPanel';
 import { ItemsPanel } from './ItemsPanel';
 import { PowerReportPanel } from './PowerReportPanel';
@@ -94,10 +96,14 @@ export function SidebarPanel({
   const allocMode = useUiStore((s) => s.allocMode);
   const defaultAttribute = useUiStore((s) => s.defaultAttribute);
   const searchQuery = useUiStore((s) => s.searchQuery);
+  const activeSearchMatchIndex = useUiStore((s) => s.activeSearchMatchIndex);
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const sidebarTab = useUiStore((s) => s.sidebarTab);
   const hoveredNodeId = useUiStore((s) => s.hoveredNodeId);
   const setSearchQuery = useUiStore((s) => s.setSearchQuery);
+  const setActiveSearchMatchIndex = useUiStore((s) => s.setActiveSearchMatchIndex);
+  const setCompareModalOpen = useUiStore((s) => s.setCompareModalOpen);
+  const setPinnedComparison = useUiStore((s) => s.setPinnedComparison);
   const setSidebarTab = useUiStore((s) => s.setSidebarTab);
   const setHoveredNode = useUiStore((s) => s.setHoveredNode);
   const focusCameraOn = useUiStore((s) => s.focusCameraOn);
@@ -158,8 +164,9 @@ export function SidebarPanel({
     return result;
   }, [tree, activeSpec]);
 
+  const parsedQuery = useMemo(() => parseNodeQuery(searchQuery), [searchQuery]);
+
   const filteredNodes = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     const matches: PassiveNode[] = [];
 
     for (const node of searchableNodes) {
@@ -173,23 +180,21 @@ export function SidebarPanel({
         continue;
       }
 
-      if (q.length > 0) {
-        const nameMatch = node.name.toLowerCase().includes(q);
-        const statMatch = node.stats.some((s) => s.toLowerCase().includes(q));
-        const idMatch = String(node.id) === q;
-        if (!nameMatch && !statMatch && !idMatch) {
-          continue;
-        }
+      if (!parsedQuery.isEmpty && !matchesNodeQuery(node, parsedQuery, allocatedSet)) {
+        continue;
       }
 
       matches.push(node);
     }
 
+    const sortedMatches = sortMatchedNodes(matches);
+
     return {
-      totalCount: matches.length,
-      items: matches.slice(0, MAX_DISPLAY_NODES),
+      totalCount: sortedMatches.length,
+      allMatches: sortedMatches,
+      items: sortedMatches.slice(0, MAX_DISPLAY_NODES),
     };
-  }, [searchableNodes, activeFilter, allocatedSet, searchQuery]);
+  }, [searchableNodes, activeFilter, allocatedSet, parsedQuery]);
 
   const handleFocusNode = (node: PassiveNode) => {
     focusCameraOn(node.x, node.y, 0.35);
@@ -228,6 +233,22 @@ export function SidebarPanel({
     const loaded = await platform.builds.load(id);
     if (loaded) {
       setBuild(loaded, id);
+    }
+  };
+
+  const handleCompareSavedBuild = async (id: string) => {
+    const loaded = await platform.builds.load(id);
+    if (loaded) {
+      const specIndex = Math.min(
+        Math.max(0, loaded.activeSpec),
+        Math.max(0, loaded.specs.length - 1),
+      );
+      setPinnedComparison({
+        label: loaded.name,
+        build: loaded,
+        specIndex,
+      });
+      setCompareModalOpen(true);
     }
   };
 
@@ -449,7 +470,32 @@ export function SidebarPanel({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search nodes or stats... (/)"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    if (searchQuery) {
+                      e.preventDefault();
+                      setSearchQuery('');
+                    }
+                    return;
+                  }
+                  if (e.key === 'Enter' && filteredNodes.allMatches.length > 0) {
+                    e.preventDefault();
+                    const matches = filteredNodes.allMatches;
+                    const total = matches.length;
+                    const curIdx = ((activeSearchMatchIndex % total) + total) % total;
+                    let nextIdx = curIdx;
+                    if (e.shiftKey) {
+                      nextIdx = (((curIdx - 1) % total) + total) % total;
+                    } else if (hoveredNodeId === matches[curIdx]!.id) {
+                      nextIdx = (curIdx + 1) % total;
+                    }
+                    const target = matches[nextIdx]!;
+                    setActiveSearchMatchIndex(nextIdx);
+                    focusCameraOn(target.x, target.y, 0.35);
+                    setHoveredNode(target.id);
+                  }
+                }}
+                placeholder={'Search nodes, "phrases", a | b, type:keystone... (/)'}
                 className="w-full rounded border border-zinc-800 bg-zinc-900 py-1.5 pl-8 pr-7 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400"
               />
               {searchQuery && (
@@ -494,11 +540,15 @@ export function SidebarPanel({
               <kbd className="rounded border border-zinc-700 bg-zinc-900 px-1 py-0.5 font-mono text-[9px]">
                 Enter
               </kbd>{' '}
-              focus on tree •{' '}
+              /{' '}
+              <kbd className="rounded border border-zinc-700 bg-zinc-900 px-1 py-0.5 font-mono text-[9px]">
+                Shift+Enter
+              </kbd>{' '}
+              cycle matches •{' '}
               <kbd className="rounded border border-zinc-700 bg-zinc-900 px-1 py-0.5 font-mono text-[9px]">
                 Space
               </kbd>{' '}
-              allocate / refund
+              allocate
             </p>
 
             {/* Scrollable Node List (capped to top 80 results) */}
@@ -635,6 +685,15 @@ export function SidebarPanel({
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleCompareSavedBuild(item.id)}
+                        aria-label={`Compare current build against ${item.name}`}
+                        title={`Compare against ${item.name}`}
+                        className="inline-flex min-h-6 min-w-6 items-center justify-center rounded border border-zinc-700 bg-zinc-900 p-1 text-amber-300 hover:border-amber-500/50 hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
+                      >
+                        <GitCompareArrows className="h-3 w-3" aria-hidden="true" />
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleLoadSavedBuild(item.id)}
