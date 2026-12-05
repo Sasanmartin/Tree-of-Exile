@@ -150,10 +150,11 @@ function makeSkillGroup(
   };
 }
 
-function createSorceressLadderBuild(options: {
+function createClassLadderBuild(options: {
   name: string;
   level: number;
-  sorceressClassId: number;
+  className: string;
+  classId: number;
   treeVersion: string;
   upstream: string;
   nodes: number[];
@@ -165,7 +166,7 @@ function createSorceressLadderBuild(options: {
 }): Build {
   const build = createEmptyBuild({
     name: options.name,
-    classId: options.sorceressClassId,
+    classId: options.classId,
     ascendancyId: options.ascendancyId ?? '',
     treeVersion: options.treeVersion,
     upstream: options.upstream,
@@ -188,7 +189,7 @@ function createSorceressLadderBuild(options: {
   build.unknown = {
     attrs: {
       targetVersion: '0_1',
-      className: 'Sorceress',
+      className: options.className,
       ascendClassName: options.ascendancyId || 'None',
       viewMode: 'TREE',
       '__configAttr:activeConfigSet': '1',
@@ -198,6 +199,26 @@ function createSorceressLadderBuild(options: {
   };
 
   return build;
+}
+
+function createSorceressLadderBuild(options: {
+  name: string;
+  level: number;
+  sorceressClassId: number;
+  treeVersion: string;
+  upstream: string;
+  nodes: number[];
+  ascendancyId?: string;
+  ascendClassId?: number;
+  groups: SkillGroup[];
+  mainSocketGroup?: number;
+  config?: Record<string, number | boolean | string>;
+}): Build {
+  return createClassLadderBuild({
+    ...options,
+    className: 'Sorceress',
+    classId: options.sorceressClassId,
+  });
 }
 
 function buildLadderBuilds(
@@ -482,6 +503,258 @@ function buildLadderBuilds(
     Amulet: 5,
   };
 
+  const getClassMeta = (className: string, ascName: string) => {
+    const entry = Object.entries(tree.classes).find(([, cls]) => cls.name === className);
+    if (!entry) throw new Error(`Missing class "${className}" in tree`);
+    const cls = entry[1];
+    const asc = cls.ascendancies.find((a) => a.name === ascName || a.id === ascName);
+    return {
+      classId: Number(entry[0]),
+      startNodeId: cls.startNodeId,
+      ascId: asc?.ascendClassId ?? 1,
+      connected30: collectConnectedTreeNodes(tree, cls.startNodeId, 30),
+    };
+  };
+
+  // Rung 8: Level 85 Ranger (Deadeye) — Dualstring Bow + Lightning Arrow + Evasion
+  const ranger = getClassMeta('Ranger', 'Deadeye');
+  const rung8 = createClassLadderBuild({
+    name: 'Rung 8: Ranger Deadeye Bow',
+    level: 85,
+    className: 'Ranger',
+    classId: ranger.classId,
+    treeVersion: version,
+    upstream: upstreamCommit,
+    nodes: [ranger.startNodeId, ...ranger.connected30, 12033],
+    ascendancyId: 'Deadeye',
+    ascendClassId: ranger.ascId,
+    groups: [
+      makeSkillGroup('Lightning Arrow', [
+        makeGem(skills, 'Lightning Arrow', 'LightningArrow', 'LightningArrowPlayer', 20, 20),
+        makeGem(skills, 'Rapid Attacks I', 'RapidAttacksSupport', 'SupportRapidAttacksPlayer', 1, 0),
+      ]),
+    ],
+  });
+  rung8.items = {
+    '1': {
+      id: 1,
+      raw: [
+        'Rarity: RARE',
+        'Stormstring Bow',
+        'Dualstring Bow',
+        'Quality: 20',
+        'Implicits: 0',
+        '100% increased Physical Damage',
+        'Adds 15 to 30 Physical Damage',
+        '20% increased Attack Speed',
+        '+200 to Accuracy Rating',
+      ].join('\n'),
+    },
+    '2': {
+      id: 2,
+      raw: [
+        'Rarity: RARE',
+        'Volt Quiver',
+        'Broadhead Quiver',
+        'Implicits: 0',
+        'Adds 10 to 40 Lightning Damage to Attacks',
+        '30% increased Projectile Damage',
+      ].join('\n'),
+    },
+    '3': {
+      id: 3,
+      raw: [
+        'Rarity: RARE',
+        'Wind Hide',
+        'Smuggler Coat',
+        'Quality: 20',
+        'Implicits: 0',
+        '+90 to maximum Life',
+        '+35% to Fire Resistance',
+        '+35% to Cold Resistance',
+        '+35% to Lightning Resistance',
+      ].join('\n'),
+    },
+  };
+  rung8.itemSets[0]!.slots = { 'Weapon 1': 1, 'Weapon 2': 2, 'Body Armour': 3 };
+
+  // Rung 9: Level 85 Warrior (Titan) — Greatmace Sunder + Bleed + Armour
+  const warrior = getClassMeta('Warrior', 'Titan');
+  const rung9 = createClassLadderBuild({
+    name: 'Rung 9: Warrior Titan Sunder',
+    level: 85,
+    className: 'Warrior',
+    classId: warrior.classId,
+    treeVersion: version,
+    upstream: upstreamCommit,
+    nodes: [warrior.startNodeId, ...warrior.connected30, 12000, 24807],
+    ascendancyId: 'Titan',
+    ascendClassId: warrior.ascId,
+    groups: [
+      makeSkillGroup('Sunder', [
+        makeGem(skills, 'Sunder', 'Sunder', 'SunderPlayer', 20, 20),
+        makeGem(skills, 'Heavy Swing', 'MeleePhysicalDamageSupport', 'SupportMeleePhysicalDamagePlayer', 1, 0),
+        makeGem(skills, 'Bleed I', 'BleedSupport', 'SupportBleedPlayer', 1, 0),
+      ]),
+    ],
+  });
+  rung9.items = {
+    '1': {
+      id: 1,
+      raw: [
+        'Rarity: RARE',
+        'Earthsplitter',
+        'Greatmace',
+        'Quality: 20',
+        'Implicits: 0',
+        '120% increased Physical Damage',
+        'Adds 25 to 50 Physical Damage',
+        '+400 to Accuracy Rating',
+      ].join('\n'),
+    },
+    '2': {
+      id: 2,
+      raw: [
+        'Rarity: RARE',
+        'Titan Carapace',
+        'Full Plate',
+        'Quality: 20',
+        'Implicits: 0',
+        '+100 to maximum Life',
+        '30% increased Magnitude of Bleeding you inflict',
+        '+40% to Fire Resistance',
+        '+40% to Cold Resistance',
+      ].join('\n'),
+    },
+  };
+  rung9.itemSets[0]!.slots = { 'Weapon 1': 1, 'Body Armour': 2 };
+
+  // Rung 10: Level 85 Monk (Invoker) — Quarterstaff Ice Strike Crit Hybrid
+  const monk = getClassMeta('Monk', 'Invoker');
+  const rung10 = createClassLadderBuild({
+    name: 'Rung 10: Monk Invoker Ice Strike',
+    level: 85,
+    className: 'Monk',
+    classId: monk.classId,
+    treeVersion: version,
+    upstream: upstreamCommit,
+    nodes: [monk.startNodeId, ...monk.connected30, 7621, 23587],
+    ascendancyId: 'Invoker',
+    ascendClassId: monk.ascId,
+    groups: [
+      makeSkillGroup('Ice Strike', [
+        makeGem(skills, 'Ice Strike', 'IceStrike', 'IceStrikePlayer', 20, 20),
+        makeGem(skills, 'Rapid Attacks I', 'RapidAttacksSupport', 'SupportRapidAttacksPlayer', 1, 0),
+      ]),
+    ],
+  });
+  rung10.items = {
+    '1': {
+      id: 1,
+      raw: [
+        'Rarity: RARE',
+        'Glacial Reach',
+        'Warding Quarterstaff',
+        'Quality: 20',
+        'Implicits: 0',
+        '100% increased Physical Damage',
+        '+3% to Critical Hit Chance',
+        '+500 to Accuracy Rating',
+      ].join('\n'),
+    },
+    '2': {
+      id: 2,
+      raw: [
+        'Rarity: RARE',
+        'Invoker Garb',
+        'Hermit Garb',
+        'Quality: 20',
+        'Implicits: 0',
+        '+80 to maximum Life',
+        '+35% to Lightning Resistance',
+        '+35% to Cold Resistance',
+      ].join('\n'),
+    },
+  };
+  rung10.itemSets[0]!.slots = { 'Weapon 1': 1, 'Body Armour': 2 };
+
+  // Rung 11: Level 85 Sorceress (Stormweaver) — CI + Mind Over Matter + Eldritch Battery
+  const rung11 = createSorceressLadderBuild({
+    name: 'Rung 11: CI + MoM + EB Keystones',
+    level: 85,
+    sorceressClassId,
+    treeVersion: version,
+    upstream: upstreamCommit,
+    nodes: [startNodeId, ...stormweaverNodes, 56349, 45918, 57513],
+    ascendancyId: 'Stormweaver',
+    ascendClassId: stormweaverAscId,
+    groups: [makeSkillGroup('Arc', [arcLv20Q20, consideredCasting])],
+  });
+  rung11.items = {
+    '1': { id: 1, raw: wandRaw },
+    '2': {
+      id: 2,
+      raw: [
+        'Rarity: RARE',
+        'Astral Regalia',
+        'Silk Robe',
+        'Quality: 20',
+        'Implicits: 0',
+        '150% increased Energy Shield',
+        '+150 to maximum Energy Shield',
+        '+40% to Fire Resistance',
+        '+40% to Cold Resistance',
+        '+40% to Lightning Resistance',
+      ].join('\n'),
+    },
+    '3': { id: 3, raw: spiritAmuletRaw },
+  };
+  rung11.itemSets[0]!.slots = { 'Weapon 1': 1, 'Body Armour': 2, Amulet: 3 };
+
+  // Rung 12: Level 85 Witch (Infernalist) — Fireball Ignite + Skeletal Arsonist Spirit
+  const witch = getClassMeta('Witch', 'Infernalist');
+  const rung12 = createClassLadderBuild({
+    name: 'Rung 12: Witch Infernalist Ignite + Spirit',
+    level: 85,
+    className: 'Witch',
+    classId: witch.classId,
+    treeVersion: version,
+    upstream: upstreamCommit,
+    nodes: [witch.startNodeId, ...witch.connected30, 18348],
+    ascendancyId: 'Infernalist',
+    ascendClassId: witch.ascId,
+    groups: [
+      makeSkillGroup('Fireball', [
+        makeGem(skills, 'Fireball', 'Fireball', 'FireballPlayer', 20, 20),
+        consideredCasting,
+      ]),
+      makeSkillGroup(
+        'Arsonists',
+        [makeGem(skills, 'Skeletal Arsonist', 'SkeletalArsonist', 'SummonSkeletalArsonistsPlayer', 20, 0)],
+        false,
+      ),
+    ],
+    mainSocketGroup: 1,
+  });
+  rung12.items = {
+    '1': {
+      id: 1,
+      raw: [
+        'Rarity: RARE',
+        'Infernal Baton',
+        'Attuned Wand',
+        'Implicits: 0',
+        '60% increased Fire Damage',
+        '25% chance to Ignite',
+        '40% increased Ignite Magnitude',
+        '+100 to maximum Mana',
+      ].join('\n'),
+    },
+    '2': { id: 2, raw: spiritAmuletRaw },
+    '3': { id: 3, raw: bodyArmourRaw },
+  };
+  rung12.itemSets[0]!.slots = { 'Weapon 1': 1, Amulet: 2, 'Body Armour': 3 };
+
   return {
     'rung-01-naked-arc-lv1': rung1,
     'rung-02-arc-lv20-q20': rung2,
@@ -490,6 +763,11 @@ function buildLadderBuilds(
     'rung-05-stormweaver-config': rung5,
     'rung-06-items-defences': rung6,
     'rung-07-spark-orb-archmage': rung7,
+    'rung-08-ranger-deadeye-bow': rung8,
+    'rung-09-warrior-titan-mace-bleed': rung9,
+    'rung-10-monk-invoker-staff-crit': rung10,
+    'rung-11-ci-mom-eb-defences': rung11,
+    'rung-12-witch-infernalist-ignite-spirit': rung12,
   };
 }
 

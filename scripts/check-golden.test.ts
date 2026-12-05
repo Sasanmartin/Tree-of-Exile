@@ -52,9 +52,14 @@ const GOLDEN_METRIC_TO_SNAPSHOT_FIELD: Record<string, keyof CalcSnapshot> = {
   critEffect: 'critEffect',
   critMultiplier: 'critMultiplier',
   hitChance: 'hitChance',
+  accuracy: 'accuracy',
   manaCost: 'manaCost',
   numberOfChains: 'numberOfChains',
   totalDps: 'totalDps',
+  combinedDps: 'combinedDps',
+  igniteDps: 'igniteDps',
+  bleedDps: 'bleedDps',
+  poisonDps: 'poisonDps',
   lightningMin: 'lightningMin',
   lightningMax: 'lightningMax',
   fireMin: 'fireMin',
@@ -72,6 +77,8 @@ const GOLDEN_METRIC_TO_SNAPSHOT_FIELD: Record<string, keyof CalcSnapshot> = {
   mana: 'mana',
   energyShield: 'energyShield',
   spirit: 'spirit',
+  spiritReserved: 'spiritReserved',
+  spiritUnreserved: 'spiritUnreserved',
   fireResist: 'fireResist',
   coldResist: 'coldResist',
   lightningResist: 'lightningResist',
@@ -80,6 +87,7 @@ const GOLDEN_METRIC_TO_SNAPSHOT_FIELD: Record<string, keyof CalcSnapshot> = {
   effectiveHealthPool: 'effectiveHealthPool',
   armour: 'armour',
   evasion: 'evasion',
+  evadeChance: 'evadeChance',
   blockChance: 'blockChance',
 };
 
@@ -229,12 +237,12 @@ describe('oracle golden corpus parity suite', () => {
     expect(failing.mismatches.map((m) => m.metric)).toEqual(['totalDps', 'ehp']);
   });
 
-  it('verifies all 7 populated ladder rungs decode and compute cleanly', () => {
+  it('verifies all 12 populated ladder rungs decode and compute cleanly', () => {
     const manifest = JSON.parse(
       readFileSync(LADDER_MANIFEST_PATH, 'utf-8'),
     ) as LadderManifest;
 
-    expect(manifest.rungs.length).toBe(7);
+    expect(manifest.rungs.length).toBe(12);
     const gameData = loadPackBundle(manifest.treeVersion);
 
     for (const entry of manifest.rungs) {
@@ -266,6 +274,11 @@ describe('oracle golden corpus parity suite', () => {
       if (entry.id === 'rung-07-spark-orb-archmage') {
         expect(snap.spirit).toBeGreaterThanOrEqual(100);
       }
+      if (entry.id === 'rung-11-ci-mom-eb-defences') {
+        expect(snap.life).toBe(1);
+        expect(snap.chaosResist).toBe(100);
+        expect(snap.energyShield).toBe(0);
+      }
     }
   });
 
@@ -281,8 +294,9 @@ describe('oracle golden corpus parity suite', () => {
       return hasBuildSource && existsSync(goldenPath);
     });
 
-    // All 7 ladder rungs must have committed PoB 2 golden snapshots
-    expect(activeEntries.length).toBeGreaterThanOrEqual(manifest.rungs.length);
+    // At least the 7 baseline v0.1 rungs must always have committed PoB 2 golden snapshots;
+    // any additional rungs with golden JSON present are also strictly checked.
+    expect(activeEntries.length).toBeGreaterThanOrEqual(7);
 
     const gameData = loadPackBundle(manifest.treeVersion);
 

@@ -247,6 +247,7 @@ export function performCalc(env: CalcEnv): CalcSnapshot {
     accuracy: defence.accuracy,
     effectiveHealthPool: defence.effectiveHealthPool,
     maxHitTaken: defence.maxHitTaken,
+    ...(offence.minionSummary ? { minionSummary: offence.minionSummary } : {}),
     activeSkillName: activeSkill.activeSkillName,
     activeSkillId: activeSkill.activeSkillId,
     supportedGems: activeSkill.supportedGemNames,

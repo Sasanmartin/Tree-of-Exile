@@ -346,7 +346,112 @@ export const FALLBACK_STAT_MAP: Record<string, StatMapEntry[]> = {
   base_skill_effect_duration: [
     { div: 1000, mods: [{ name: 'DurationBase', type: 'BASE', value: null }] },
   ],
+  'active_skill_base_physical_damage_%_to_convert_to_lightning': [
+    { mods: [{ name: 'SkillPhysicalDamageConvertToLightning', type: 'BASE', value: null }] },
+  ],
+  'active_skill_base_physical_damage_%_to_convert_to_cold': [
+    { mods: [{ name: 'SkillPhysicalDamageConvertToCold', type: 'BASE', value: null }] },
+  ],
+  'active_skill_base_physical_damage_%_to_convert_to_fire': [
+    { mods: [{ name: 'SkillPhysicalDamageConvertToFire', type: 'BASE', value: null }] },
+  ],
+  'active_skill_base_physical_damage_%_to_convert_to_chaos': [
+    { mods: [{ name: 'SkillPhysicalDamageConvertToChaos', type: 'BASE', value: null }] },
+  ],
+  'attack_speed_+%': [
+    { mods: [{ name: 'Speed', type: 'INC', value: null, flags: ModFlag.Attack }] },
+  ],
+  'active_skill_attack_speed_+%_final': [
+    { mods: [{ name: 'Speed', type: 'MORE', value: null, flags: ModFlag.Attack }] },
+  ],
+  'active_skill_critical_strike_chance_+%_final': [
+    { mods: [{ name: 'CritChance', type: 'MORE', value: null }] },
+  ],
+  'base_chance_to_inflict_bleeding_%': [
+    { mods: [{ name: 'BleedChance', type: 'BASE', value: null }] },
+  ],
+  'base_chance_to_poison_on_hit_%': [
+    { mods: [{ name: 'PoisonChance', type: 'BASE', value: null }] },
+  ],
+  'base_chance_to_ignite_%': [
+    { mods: [{ name: 'EnemyIgniteChance', type: 'BASE', value: null }] },
+  ],
+  'base_reduce_enemy_fire_resistance_%': [
+    { mods: [{ name: 'FirePenetration', type: 'BASE', value: null }] },
+  ],
+  'base_reduce_enemy_cold_resistance_%': [
+    { mods: [{ name: 'ColdPenetration', type: 'BASE', value: null }] },
+  ],
+  deal_no_elemental_damage: [
+    {
+      mods: [
+        { name: 'DealNoFire', type: 'FLAG', value: true },
+        { name: 'DealNoCold', type: 'FLAG', value: true },
+        { name: 'DealNoLightning', type: 'FLAG', value: true },
+      ],
+    },
+  ],
+  base_deal_no_chaos_damage: [
+    { mods: [{ name: 'DealNoChaos', type: 'FLAG', value: true }] },
+  ],
+  cannot_inflict_elemental_ailments: [
+    { mods: [{ name: 'CannotIgnite', type: 'FLAG', value: true }, { name: 'CannotShock', type: 'FLAG', value: true }] },
+  ],
+  'supported_minion_skill_gem_level_+': [
+    {
+      mods: [
+        {
+          name: 'GemLevel',
+          type: 'BASE',
+          value: null,
+          tags: [{ type: 'SkillType', skillType: SkillType.Minion }],
+        },
+      ],
+    },
+  ],
 };
+
+export function getWeaponModFlags(weaponType: string | undefined): number {
+  switch (weaponType) {
+    case 'Bow':
+      return or64(ModFlag.Weapon, ModFlag.Bow, ModFlag.WeaponRanged, ModFlag.Weapon2H);
+    case 'Crossbow':
+      return or64(ModFlag.Weapon, ModFlag.Crossbow, ModFlag.WeaponRanged, ModFlag.Weapon2H);
+    case 'One Hand Mace':
+    case 'Mace':
+      return or64(ModFlag.Weapon, ModFlag.Mace, ModFlag.WeaponMelee, ModFlag.Weapon1H);
+    case 'Two Hand Mace':
+      return or64(ModFlag.Weapon, ModFlag.Mace, ModFlag.WeaponMelee, ModFlag.Weapon2H);
+    case 'Staff':
+    case 'Warstaff':
+    case 'Quarterstaff':
+      return or64(ModFlag.Weapon, ModFlag.Staff, ModFlag.WeaponMelee, ModFlag.Weapon2H);
+    case 'One Hand Sword':
+    case 'Sword':
+      return or64(ModFlag.Weapon, ModFlag.Sword, ModFlag.WeaponMelee, ModFlag.Weapon1H);
+    case 'Two Hand Sword':
+      return or64(ModFlag.Weapon, ModFlag.Sword, ModFlag.WeaponMelee, ModFlag.Weapon2H);
+    case 'One Hand Axe':
+    case 'Axe':
+      return or64(ModFlag.Weapon, ModFlag.Axe, ModFlag.WeaponMelee, ModFlag.Weapon1H);
+    case 'Two Hand Axe':
+      return or64(ModFlag.Weapon, ModFlag.Axe, ModFlag.WeaponMelee, ModFlag.Weapon2H);
+    case 'Spear':
+      return or64(ModFlag.Weapon, ModFlag.Spear, ModFlag.WeaponMelee, ModFlag.Weapon1H);
+    case 'Flail':
+      return or64(ModFlag.Weapon, ModFlag.Flail, ModFlag.WeaponMelee, ModFlag.Weapon1H);
+    case 'Dagger':
+      return or64(ModFlag.Weapon, ModFlag.Dagger, ModFlag.WeaponMelee, ModFlag.Weapon1H);
+    case 'Claw':
+      return or64(ModFlag.Weapon, ModFlag.Claw, ModFlag.WeaponMelee, ModFlag.Weapon1H);
+    case 'Wand':
+      return or64(ModFlag.Weapon, ModFlag.Wand, ModFlag.WeaponRanged, ModFlag.Weapon1H);
+    case 'Sceptre':
+      return or64(ModFlag.Weapon, ModFlag.Mace, ModFlag.WeaponMelee, ModFlag.Weapon1H);
+    default:
+      return ModFlag.Unarmed;
+  }
+}
 
 // Ported from src/Modules/CalcActiveSkill.lua#L80-L140 @ bb52d6b
 export function applySkillStatsToModList(
@@ -649,7 +754,7 @@ export function resolveActiveSkill(env: CalcEnv): ActiveSkillResult {
   // Build skillCfg flags and keywordFlags (CalcActiveSkill.lua#L580-L664)
   let modFlags: number = ModFlag.Hit;
   if (baseFlags['attack'] || skillTypes[SkillType.Attack]) {
-    modFlags = or64(modFlags, ModFlag.Attack);
+    modFlags = or64(modFlags, ModFlag.Attack, getWeaponModFlags(player.weaponData1?.type));
   } else {
     modFlags = or64(modFlags, ModFlag.Cast);
     if (baseFlags['spell'] || skillTypes[SkillType.Spell]) {
@@ -663,7 +768,7 @@ export function resolveActiveSkill(env: CalcEnv): ActiveSkillResult {
     modFlags = or64(modFlags, ModFlag.Area);
   }
   if (baseFlags['melee'] || skillTypes[SkillType.Melee]) {
-    modFlags = or64(modFlags, ModFlag.Melee);
+    modFlags = or64(modFlags, ModFlag.Melee, ModFlag.MeleeHit);
   }
 
   let keywordFlags: number = KeywordFlag.Hit;
@@ -672,6 +777,9 @@ export function resolveActiveSkill(env: CalcEnv): ActiveSkillResult {
   }
   if (skillTypes[SkillType.Attack] || baseFlags['attack']) {
     keywordFlags = or64(keywordFlags, KeywordFlag.Attack);
+  }
+  if (skillTypes[SkillType.Minion] || baseFlags['minion']) {
+    keywordFlags = or64(keywordFlags, KeywordFlag.Minion);
   }
   if (skillTypes[SkillType.Lightning] || activeGemDef?.tags?.['lightning']) {
     keywordFlags = or64(keywordFlags, KeywordFlag.Lightning);
@@ -765,14 +873,18 @@ export function resolveActiveSkill(env: CalcEnv): ActiveSkillResult {
 
   // Compute effective active gem level & quality
   const rawGemLevel = activeGemInstance?.level ?? 1;
-  const addedGemLevel = skillModList.sum(
-    'BASE',
-    skillCfg,
-    'GemLevel',
-    'SpellLevel',
-    'LightningGemLevel',
-    'AllGemLevel',
-  );
+  const gemLevelStatNames = ['GemLevel', 'AllGemLevel'];
+  if (skillTypes[SkillType.Spell] || baseFlags['spell']) gemLevelStatNames.push('SpellLevel');
+  if (skillTypes[SkillType.Attack] || baseFlags['attack']) gemLevelStatNames.push('AttackGemLevel');
+  if (skillTypes[SkillType.Melee] || baseFlags['melee']) gemLevelStatNames.push('MeleeGemLevel');
+  if (skillTypes[SkillType.Projectile] || baseFlags['projectile']) gemLevelStatNames.push('ProjectileGemLevel');
+  if (skillTypes[SkillType.Minion] || baseFlags['minion']) gemLevelStatNames.push('MinionGemLevel');
+  if (skillTypes[SkillType.Lightning] || activeGemDef?.tags?.['lightning']) gemLevelStatNames.push('LightningGemLevel');
+  if (skillTypes[SkillType.Fire] || activeGemDef?.tags?.['fire']) gemLevelStatNames.push('FireGemLevel');
+  if (skillTypes[SkillType.Cold] || activeGemDef?.tags?.['cold']) gemLevelStatNames.push('ColdGemLevel');
+  if (skillTypes[SkillType.Physical] || activeGemDef?.tags?.['physical']) gemLevelStatNames.push('PhysicalGemLevel');
+  if (skillTypes[SkillType.Chaos] || activeGemDef?.tags?.['chaos']) gemLevelStatNames.push('ChaosGemLevel');
+  const addedGemLevel = skillModList.sum('BASE', skillCfg, ...gemLevelStatNames);
   const effectiveGemLevel = Math.max(
     1,
     Math.min(40, Math.round(rawGemLevel + addedGemLevel)),
@@ -799,9 +911,15 @@ export function resolveActiveSkill(env: CalcEnv): ActiveSkillResult {
     `Skill: ${activeSkillName}`,
   );
 
+  const effectLevelData = resolveLevelData(activeEffectDef.levels, effectiveGemLevel);
+  const statSetLevelData = resolveLevelData(activeStatSet?.levels, effectiveGemLevel);
   const activeLevelData =
-    resolveLevelData(activeEffectDef.levels, effectiveGemLevel) ??
-    resolveLevelData(activeStatSet?.levels, effectiveGemLevel);
+    effectLevelData || statSetLevelData
+      ? {
+          ...(statSetLevelData ?? { levelRequirement: 0, values: [] }),
+          ...(effectLevelData ?? {}),
+        }
+      : undefined;
 
   return {
     activeGemInstance,

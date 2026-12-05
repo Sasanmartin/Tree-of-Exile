@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="85" mainSocketGroup="1" name="Rung 9: Warrior Titan Sunder" targetVersion="0_1" className="Warrior" ascendClassName="Titan" viewMode="TREE"/>
+	<Tree activeSpec="1">
+		<Spec title="Default" treeVersion="0_5" classId="6" ascendClassId="1" classInternalId="6" ascendancyInternalId="Titan" secondaryAscendClassId="0" nodes="47175,3936,38646,13397,46325,1913,23570,1207,33556,39581,4665,36709,41031,38323,55473,6839,61534,63393,54232,5710,6015,22928,43164,7721,16168,44659,6529,53443,58528,35426,51248,12000,24807" masteryEffects="">
+			<Sockets/>
+			<Overrides>
+				<AttributeOverride strNodes="" dexNodes="" intNodes=""/>
+			</Overrides>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1">
+		<Item id="1">Rarity: RARE
+Earthsplitter
+Greatmace
+Quality: 20
+Implicits: 0
+120% increased Physical Damage
+Adds 25 to 50 Physical Damage
++400 to Accuracy Rating</Item>
+		<Item id="2">Rarity: RARE
+Titan Carapace
+Full Plate
+Quality: 20
+Implicits: 0
++100 to maximum Life
+30% increased Magnitude of Bleeding you inflict
++40% to Fire Resistance
++40% to Cold Resistance</Item>
+		<ItemSet id="1" title="Default" useSecondWeaponSet="false">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Body Armour" itemId="2"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Default">
+			<Skill enabled="true" label="Sunder" mainActiveSkill="1" mainActiveSkillCalcs="1" includeInFullDPS="true">
+				<Gem gemId="Metadata/Items/Gems/SkillGemSunder" skillId="SunderPlayer" nameSpec="Sunder" level="20" quality="20" enabled="true" variantId="Sunder" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SkillGemMeleePhysicalDamageSupport" skillId="SupportMeleePhysicalDamagePlayer" nameSpec="Heavy Swing" level="1" quality="0" enabled="true" variantId="MeleePhysicalDamageSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SkillGemBleedSupport" skillId="SupportBleedPlayer" nameSpec="Bleed I" level="1" quality="0" enabled="true" variantId="BleedSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default"/>
+	</Config>
+</PathOfBuilding2>

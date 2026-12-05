@@ -378,6 +378,18 @@ function resolveDamageScope(rawScope: string): DamageScopeFlags | null {
   if (s === 'area') {
     return { modNames: ['Damage'], flags: ModFlag.Area, keywordFlags: 0 };
   }
+  if (s === 'minion') {
+    return { modNames: ['MinionDamage'], flags: 0, keywordFlags: KeywordFlag.Minion };
+  }
+  if (s === 'bow') {
+    return { modNames: ['Damage'], flags: ModFlag.Bow, keywordFlags: 0 };
+  }
+  if (s === 'mace' || s === 'maces') {
+    return { modNames: ['Damage'], flags: ModFlag.Mace, keywordFlags: 0 };
+  }
+  if (s === 'quarterstaff' || s === 'quarterstaves' || s === 'staff') {
+    return { modNames: ['Damage'], flags: ModFlag.Staff, keywordFlags: 0 };
+  }
   if (s === 'hit' || s === 'hits') {
     return { modNames: ['Damage'], flags: ModFlag.Hit, keywordFlags: 0 };
   }
@@ -576,8 +588,25 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
   // ---------------------------------------------------------------------------
   // 1. Keystones & Special Flags / Mechanics
   // ---------------------------------------------------------------------------
-  if (/^chaos inoculation$/i.test(coreText) || /^maximum life becomes 1, immune to chaos damage$/i.test(coreText)) {
-    return [makeMod('ChaosInoculation', 'FLAG', true, source, 0, 0, tags, originalLine)];
+  if (
+    /^chaos inoculation$/i.test(coreText) ||
+    /^maximum life becomes 1, immune to chaos damage$/i.test(coreText) ||
+    /^maximum life is 1$/i.test(coreText)
+  ) {
+    return [
+      makeMod('ChaosInoculation', 'FLAG', true, source, 0, 0, tags, originalLine),
+      makeMod('Life', 'OVERRIDE', 1, source, 0, 0, tags, originalLine),
+    ];
+  }
+  if (/^immune to chaos damage(?: and bleeding)?$/i.test(coreText)) {
+    const res: Mod[] = [
+      makeMod('ChaosInoculation', 'FLAG', true, source, 0, 0, tags, originalLine),
+      makeMod('ChaosDamageTaken', 'MORE', -100, source, 0, 0, tags, originalLine),
+    ];
+    if (/bleeding/i.test(coreText)) {
+      res.push(makeMod('BleedImmune', 'FLAG', true, source, 0, 0, tags, originalLine));
+    }
+    return res;
   }
   if (/^eldritch battery$/i.test(coreText) || /^converts all energy shield to mana$/i.test(coreText)) {
     return [
@@ -585,12 +614,60 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
       makeMod('EnergyShieldConvertToMana', 'BASE', 100, source, 0, 0, tags, originalLine),
     ];
   }
+  if ((m = /^convert (\d+(?:\.\d+)?)% of maximum energy shield to maximum mana$/i.exec(coreText))) {
+    const pct = Number(m[1]);
+    const mods = [makeMod('EnergyShieldConvertToMana', 'BASE', pct, source, 0, 0, tags, originalLine)];
+    if (pct >= 100) {
+      mods.unshift(makeMod('EldritchBattery', 'FLAG', true, source, 0, 0, tags, originalLine));
+    }
+    return mods;
+  }
+  if (/^(?:doubles mana costs|mana costs are doubled)$/i.test(coreText)) {
+    return [makeMod('ManaCost', 'MORE', 100, source, 0, 0, tags, originalLine)];
+  }
+  if (/^converts all evasion rating to armour$/i.test(coreText)) {
+    return [
+      makeMod('IronReflexes', 'FLAG', true, source, 0, 0, tags, originalLine),
+      makeMod('EvasionConvertToArmour', 'BASE', 100, source, 0, 0, tags, originalLine),
+    ];
+  }
+  if (/^accuracy rating is doubled$/i.test(coreText)) {
+    return [makeMod('Accuracy', 'MORE', 100, source, 0, 0, tags, originalLine)];
+  }
+  if (/^inherent life granted by strength is halved$/i.test(coreText)) {
+    return [makeMod('HalvesLifeFromStrength', 'FLAG', true, source, 0, 0, tags, originalLine)];
+  }
+  if (/^you can wield two-handed axes, maces and swords in one hand$/i.test(coreText)) {
+    return [makeMod('GiantsBlood', 'FLAG', true, source, 0, 0, tags, originalLine)];
+  }
+  if (/^triple attribute requirements of martial weapons$/i.test(coreText)) {
+    return [makeMod('GiantsBloodReq', 'FLAG', true, source, 0, 0, tags, originalLine)];
+  }
   if (/^mind over matter$/i.test(coreText) || /^all damage(?: from hits)? is taken from(?: your)? mana before life$/i.test(coreText)) {
     return [makeMod('DamageTakenFromManaBeforeLife', 'BASE', 100, source, 0, 0, tags, originalLine)];
   }
-  if (/^you have (\d+)% less mana regeneration rate$/i.test(coreText)) {
-    m = /^you have (\d+)% less mana regeneration rate$/i.exec(coreText)!;
-    return [makeMod('ManaRegen', 'MORE', -Number(m[1]), source, 0, 0, tags, originalLine)];
+  if ((m = /^(?:you have )?(\d+(?:\.\d+)?)% (increased|reduced|more|less) mana (?:regeneration|recovery) rate$/i.exec(coreText))) {
+    const rawVal = Number(m[1]);
+    const kw = m[2]!.toLowerCase();
+    const modType: ModType = kw === 'more' || kw === 'less' ? 'MORE' : 'INC';
+    const sign = kw === 'reduced' || kw === 'less' ? -1 : 1;
+    const isRecovery = /recovery/i.test(coreText);
+    return [
+      makeMod(
+        isRecovery ? 'ManaRecoveryRate' : 'ManaRegen',
+        modType,
+        rawVal * sign,
+        source,
+        0,
+        0,
+        tags,
+        originalLine,
+      ),
+    ];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) effect of small passive skills$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('SmallPassiveSkillEffect', 'INC', val, source, 0, 0, tags, originalLine)];
   }
   if (/^(\d+)% of damage is taken from mana before life$/i.test(coreText)) {
     m = /^(\d+)% of damage is taken from mana before life$/i.exec(coreText)!;
@@ -614,8 +691,12 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
   if (/^all damage(?: with hits)? contributes to freeze(?: build-?up)?$/i.test(coreText)) {
     return [makeMod('AllDamageFreezes', 'FLAG', true, source, 0, 0, tags, originalLine)];
   }
-  if (/^all damage(?: with hits)? contributes to ignite(?: chance| magnitude)?$/i.test(coreText)) {
+  if (/^all damage(?: with hits)? contributes to ignite(?: chance| magnitude)?$/i.test(coreText) ||
+      /^contributes to flammability and ignite magnitudes$/i.test(coreText)) {
     return [makeMod('AllDamageIgnites', 'FLAG', true, source, 0, 0, tags, originalLine)];
+  }
+  if (/^all damage from you and allies in your presence$/i.test(coreText)) {
+    return [makeMod('AllDamageIgnitesPresencePrefix', 'FLAG', true, source, 0, 0, tags, originalLine)];
   }
   if (/^hits against Enemies can apply an additional shock$/i.test(coreText) || /^can apply an additional shock$/i.test(coreText) || /^enemies you shock can have (\d+) additional shock$/i.test(coreText)) {
     m = /^enemies you shock can have (\d+) additional shock$/i.exec(coreText);
@@ -800,8 +881,11 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
     };
     return [makeMod(map[target]!, modType, rawVal * sign, source, 0, 0, tags, originalLine)];
   }
-  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) (armour|evasion rating|evasion|energy shield) from equipped (focus|body armour|helmet|gloves|boots|shield)$/i.exec(coreText))) {
-    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) (armour|evasion rating|evasion|energy shield) from equipped (focus|body armour|helmet|gloves|boots|shield)$/i.exec(coreText))) {
+    const rawVal = Number(m[1]);
+    const kw = m[2]!.toLowerCase();
+    const modType: ModType = kw === 'more' || kw === 'less' ? 'MORE' : 'INC';
+    const val = rawVal * (kw === 'reduced' || kw === 'less' ? -1 : 1);
     const statRaw = m[3]!.toLowerCase();
     const slotRaw = m[4]!.toLowerCase();
     const statMap: Record<string, string> = {
@@ -821,7 +905,7 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
     return [
       makeMod(
         statMap[statRaw]!,
-        'INC',
+        modType,
         val,
         source,
         0,
@@ -1248,13 +1332,13 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
   // ---------------------------------------------------------------------------
   // 12. Gem Levels ("+X to Level of all [Lightning/Cold/Fire/Chaos/Physical] Spell? Skill? Gems")
   // ---------------------------------------------------------------------------
-  if ((m = /^([+-]?\d+) to level of all (?:(physical|lightning|cold|fire|chaos|minion) )?(?:(spell) )?skills?(?: gems)?$/i.exec(coreText))) {
+  if ((m = /^([+-]?\d+) to level of all (?:(physical|lightning|cold|fire|chaos|minion|melee|projectile) )?(?:(spell|attack) )?skills?(?: gems)?$/i.exec(coreText))) {
     const val = Number(m[1]);
     const elemOrType = m[2]?.toLowerCase();
-    const isSpell = Boolean(m[3]);
+    const spellOrAttack = m[3]?.toLowerCase();
     const gemTags: ModTag[] = [...tags];
-    if (isSpell) {
-      gemTags.unshift({ type: 'GemTag', gemTag: 'spell' });
+    if (spellOrAttack) {
+      gemTags.unshift({ type: 'GemTag', gemTag: spellOrAttack });
     }
     if (elemOrType) {
       gemTags.unshift({ type: 'GemTag', gemTag: elemOrType });
@@ -1262,11 +1346,29 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
     return [makeMod('GemLevel', 'BASE', val, source, 0, 0, gemTags, originalLine)];
   }
 
+  // Minions
+  if ((m = /^minions have (\d+(?:\.\d+)?)% (increased|reduced|more|less) maximum life$/i.exec(coreText))) {
+    const kw = m[2]!.toLowerCase();
+    const modType: ModType = kw === 'more' || kw === 'less' ? 'MORE' : 'INC';
+    const val = Number(m[1]) * (kw === 'reduced' || kw === 'less' ? -1 : 1);
+    return [makeMod('MinionLife', modType, val, source, 0, KeywordFlag.Minion, tags, originalLine)];
+  }
+  if ((m = /^minions deal (\d+(?:\.\d+)?)% (increased|reduced|more|less) damage$/i.exec(coreText))) {
+    const kw = m[2]!.toLowerCase();
+    const modType: ModType = kw === 'more' || kw === 'less' ? 'MORE' : 'INC';
+    const val = Number(m[1]) * (kw === 'reduced' || kw === 'less' ? -1 : 1);
+    return [makeMod('MinionDamage', modType, val, source, 0, KeywordFlag.Minion, tags, originalLine)];
+  }
+  if ((m = /^minions have (\d+(?:\.\d+)?)% (increased|reduced) (?:attack|attack and cast|cast) speed$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('MinionSpeed', 'INC', val, source, 0, KeywordFlag.Minion, tags, originalLine)];
+  }
+
   // ---------------------------------------------------------------------------
   // 13. Shock / Ignite / Chill / Freeze / Electrocute / Ailments / Arcane Surge / Curse / Exposure
   // ---------------------------------------------------------------------------
-  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) (shock|chill|ignite|bleed|poison|ailment|elemental ailment) (?:effect|magnitude)$/i.exec(coreText)) ||
-      (m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) magnitude of (shock|chill|ignite|bleed|poison|ailments|elemental ailments) you inflict$/i.exec(coreText))) {
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) (shock|chill|ignite|bleed|bleeding|poison|ailment|elemental ailment) (?:effect|magnitude)$/i.exec(coreText)) ||
+      (m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) magnitude of (shock|chill|ignite|bleed|bleeding|poison|ailments|elemental ailments) you inflict$/i.exec(coreText))) {
     const rawVal = Number(m[1]);
     const kw = m[2]!.toLowerCase();
     const modType: ModType = kw === 'more' || kw === 'less' ? 'MORE' : 'INC';
@@ -1282,7 +1384,7 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
     if (ailment === 'ignite') {
       return [makeMod('AilmentMagnitude', modType, val, source, 0, KeywordFlag.Ignite, tags, originalLine)];
     }
-    if (ailment === 'bleed') {
+    if (ailment === 'bleed' || ailment === 'bleeding') {
       return [makeMod('AilmentMagnitude', modType, val, source, 0, KeywordFlag.Bleed, tags, originalLine)];
     }
     if (ailment === 'poison') {
@@ -1294,30 +1396,30 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
       makeMod('AilmentMagnitude', modType, val, source, 0, 0, tags, originalLine),
     ];
   }
-  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) chance to (shock|ignite|bleed|poison)$/i.exec(coreText)) ||
-      (m = /^(\d+(?:\.\d+)?)% chance to (shock|ignite|bleed|poison)(?: on hit)?$/i.exec(coreText))) {
-    if (m.length === 4) {
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) chance to (?:cause |inflict )?(shock|ignite|bleed|bleeding|poison)$/i.exec(coreText)) ||
+      (m = /^(\d+(?:\.\d+)?)% chance to (?:cause |inflict )?(shock|ignite|bleed|bleeding|poison)(?: on hit)?$/i.exec(coreText)) ||
+      (m = /^attacks have (\d+(?:\.\d+)?)% chance to (?:cause |inflict )?(bleed|bleeding|poison|ignite)(?: on hit)?$/i.exec(coreText))) {
+    const map: Record<string, string> = {
+      shock: 'EnemyShockChance',
+      ignite: 'EnemyIgniteChance',
+      bleed: 'BleedChance',
+      bleeding: 'BleedChance',
+      poison: 'PoisonChance',
+    };
+    if (/^attacks have/i.test(coreText)) {
+      const val = Number(m[1]);
+      const target = m[2]!.toLowerCase();
+      return [makeMod(map[target]!, 'BASE', val, source, ModFlag.Attack, 0, tags, originalLine)];
+    } else if (m.length === 4) {
       const rawVal = Number(m[1]);
       const kw = m[2]!.toLowerCase();
       const modType: ModType = kw === 'more' || kw === 'less' ? 'MORE' : 'INC';
       const sign = kw === 'reduced' || kw === 'less' ? -1 : 1;
       const target = m[3]!.toLowerCase();
-      const map: Record<string, string> = {
-        shock: 'EnemyShockChance',
-        ignite: 'EnemyIgniteChance',
-        bleed: 'BleedChance',
-        poison: 'PoisonChance',
-      };
       return [makeMod(map[target]!, modType, rawVal * sign, source, 0, 0, tags, originalLine)];
     } else {
       const val = Number(m[1]);
       const target = m[2]!.toLowerCase();
-      const map: Record<string, string> = {
-        shock: 'EnemyShockChance',
-        ignite: 'EnemyIgniteChance',
-        bleed: 'BleedChance',
-        poison: 'PoisonChance',
-      };
       return [makeMod(map[target]!, 'BASE', val, source, 0, 0, tags, originalLine)];
     }
   }
@@ -1394,7 +1496,7 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
   // ---------------------------------------------------------------------------
   // 14. Percentage Damage ("X% increased/reduced/more/less [Scope] Damage [with Hits/Spells/Attacks]")
   // ---------------------------------------------------------------------------
-  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) (?:(.*?) )?damage(?:\s+(with hits and ailments|with hits|with spells|with attacks|for spells|for attacks|over time))?$/i.exec(coreText))) {
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) (?:(.*?) )?damage(?:\s+(with hits and ailments|with hits|with spells|with attacks|for spells|for attacks|with bows|with maces|with quarterstaves|over time))?$/i.exec(coreText))) {
     const rawVal = Number(m[1]);
     const kw = m[2]!.toLowerCase();
     const modType: ModType = kw === 'more' || kw === 'less' ? 'MORE' : 'INC';
@@ -1416,6 +1518,12 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
         flags = or64(flags, ModFlag.Spell);
       } else if (suffix === 'with attacks' || suffix === 'for attacks') {
         flags = or64(flags, ModFlag.Attack);
+      } else if (suffix === 'with bows') {
+        flags = or64(flags, ModFlag.Bow);
+      } else if (suffix === 'with maces') {
+        flags = or64(flags, ModFlag.Mace);
+      } else if (suffix === 'with quarterstaves') {
+        flags = or64(flags, ModFlag.Staff);
       } else if (suffix === 'over time') {
         flags = or64(flags, ModFlag.Dot);
       }

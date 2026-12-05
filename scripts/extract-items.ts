@@ -4,6 +4,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type {
+  ItemAffixDef,
+  ItemAffixTierDef,
   ItemBaseDef,
   ItemsPack,
   RuneDef,
@@ -397,11 +399,149 @@ function extractRunes(runesSrc: string): Record<string, RuneDef> {
   return runes;
 }
 
+const ALLOWED_AFFIX_TAGS = new Set([
+  'weapon',
+  'one_hand_weapon',
+  'two_hand_weapon',
+  'bow',
+  'mace',
+  'one_hand_mace',
+  'two_hand_mace',
+  'staff',
+  'warstaff',
+  'quarterstaff',
+  'wand',
+  'sceptre',
+  'crossbow',
+  'spear',
+  'flail',
+  'sword',
+  'axe',
+  'dagger',
+  'claw',
+  'focus',
+  'shield',
+  'quiver',
+  'body_armour',
+  'helmet',
+  'gloves',
+  'boots',
+  'amulet',
+  'ring',
+  'belt',
+]);
+
+interface RawModItemEntry {
+  type?: string;
+  affix?: string;
+  group?: string;
+  level?: number;
+  weightKey?: string[];
+  weightVal?: number[];
+  [key: string]: unknown;
+}
+
+function extractAffixes(modItemPath: string): ItemAffixDef[] {
+  if (!fs.existsSync(modItemPath)) {
+    return [];
+  }
+  const raw = JSON.parse(fs.readFileSync(modItemPath, 'utf8')) as Record<string, RawModItemEntry>;
+  const grouped = new Map<
+    string,
+    {
+      group: string;
+      affixName: string;
+      type: 'Prefix' | 'Suffix';
+      tags: Set<string>;
+      tiers: Array<{ id: string; level: number; statLines: string[] }>;
+    }
+  >();
+
+  for (const [id, entry] of Object.entries(raw)) {
+    if (!entry || (entry.type !== 'Prefix' && entry.type !== 'Suffix')) continue;
+    if (
+      id.includes('Influence') ||
+      id.includes('Veiled') ||
+      id.includes('Delve') ||
+      id.includes('Essence')
+    ) {
+      continue;
+    }
+
+    const statLines: string[] = [];
+    for (let i = 1; i <= 10; i++) {
+      const line = entry[String(i)];
+      if (typeof line === 'string' && line.trim().length > 0) {
+        statLines.push(line.trim());
+      }
+    }
+    if (statLines.length === 0) continue;
+
+    const wk = Array.isArray(entry.weightKey) ? entry.weightKey : [];
+    const wv = Array.isArray(entry.weightVal) ? entry.weightVal : [];
+    const matchedTags: string[] = [];
+    for (let i = 0; i < wk.length; i++) {
+      const tag = wk[i];
+      if (tag && (wv[i] ?? 0) > 0 && ALLOWED_AFFIX_TAGS.has(tag)) {
+        matchedTags.push(tag);
+      }
+    }
+    if (matchedTags.length === 0) continue;
+
+    const groupName = entry.group || id;
+    const key = `${entry.type}:${groupName}`;
+    let bucket = grouped.get(key);
+    if (!bucket) {
+      bucket = {
+        group: groupName,
+        affixName: entry.affix || groupName,
+        type: entry.type,
+        tags: new Set<string>(),
+        tiers: [],
+      };
+      grouped.set(key, bucket);
+    }
+    for (const tag of matchedTags) {
+      bucket.tags.add(tag);
+    }
+    bucket.tiers.push({
+      id,
+      level: typeof entry.level === 'number' ? entry.level : 1,
+      statLines,
+    });
+  }
+
+  const result: ItemAffixDef[] = [];
+  for (const bucket of grouped.values()) {
+    bucket.tiers.sort((a, b) => b.level - a.level || a.id.localeCompare(b.id));
+    const tiers: ItemAffixTierDef[] = bucket.tiers.map((t, idx) => ({
+      id: t.id,
+      tier: idx + 1,
+      level: t.level,
+      statLines: t.statLines,
+    }));
+    result.push({
+      group: bucket.group,
+      affixName: bucket.affixName,
+      type: bucket.type,
+      tags: [...bucket.tags].sort(),
+      tiers,
+    });
+  }
+
+  result.sort((a, b) => a.type.localeCompare(b.type) || a.group.localeCompare(b.group));
+  return result;
+}
+
 function main() {
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
   const repoRoot = path.resolve(__dirname, '..');
   const pob2SrcDir =
-    '/home/sasanmartin/.gemini/antigravity/brain/3b795627-b858-4850-8c9c-aa44b2ed665d/scratch/PathOfBuilding-PoE2/src';
+    process.env.POB2_PATH
+      ? path.join(process.env.POB2_PATH, 'src')
+      : '/home/sasanmartin/.gemini/antigravity/brain/3b795627-b858-4850-8c9c-aa44b2ed665d/scratch/PathOfBuilding-PoE2/src';
+  const modItemDumpPath =
+    '/home/sasanmartin/.gemini/antigravity/brain/3b795627-b858-4850-8c9c-aa44b2ed665d/scratch/pob2-raw-dumps/mod_item.json';
 
   const basesDir = path.join(pob2SrcDir, 'Data', 'Bases');
   const itemBases: Record<string, ItemBaseDef> = {};
@@ -421,6 +561,7 @@ function main() {
 
   const runesPath = path.join(pob2SrcDir, 'Data', 'ModRunes.lua');
   const runes = extractRunes(fs.readFileSync(runesPath, 'utf8'));
+  const affixes = extractAffixes(modItemDumpPath);
 
   const miscSrc = fs.readFileSync(path.join(pob2SrcDir, 'Data', 'Misc.lua'), 'utf8');
   const monsterAccuracyTable = extractNumberArrayFromMisc(miscSrc, 'monsterAccuracyTable');
@@ -441,6 +582,7 @@ function main() {
     extractedAt: new Date().toISOString(),
     itemBases,
     runes,
+    ...(affixes.length > 0 ? { affixes } : {}),
     monsterAccuracyTable,
     monsterDamageTable,
     monsterArmourTable,
@@ -466,7 +608,7 @@ function main() {
 
   const bytes = fs.statSync(outPath).size;
   console.log(
-    `Extracted ${Object.keys(itemBases).length} item bases and ${Object.keys(runes).length} runes/soul cores -> ${outPath} (${(bytes / 1024).toFixed(1)} KB)`,
+    `Extracted ${Object.keys(itemBases).length} item bases, ${Object.keys(runes).length} runes/soul cores, and ${affixes.length} affix groups -> ${outPath} (${(bytes / 1024).toFixed(1)} KB)`,
   );
 }
 

@@ -97,6 +97,61 @@
       "code": "eNrFWE1v2zgQPde_gjCwp2jXEilSUpG0SNKkG6BpCju7PS4YibaFUJJXotJ6f_0-6sO2bKdBDkUvhjgczsx7Gs6MfPr-e6bJkyqrtMjPxt4f7pioPC6SNF-cjf-6v_49HL9_Nzr9Is3ybn5Rp9ru0HejN6fNgmj1pPTZOMK5TKb5rIgflflYFvUK1sYkl5k6G0_rfEGCt2S2kuUjmZC78gG_52W8zORCjYmR5UKZv_so3H9wMtayqj43x2dFGatSVdWYyCpWeXK5s2eKMvumJCCMyVOqvt0WCcT306ur8cSGeV8qRWRs0ic1W6nYRgXxm1O7ICY1Gtof1FzW2iAQKO-EwbswbpKzcTBwbiV9kDe5UWUu9UBL5vF6d2MQZ6XiAirl-nxoESTmCL86G3Pf9wPHD1jk-H4YeI4Xhj53KPW9yGEu84XDBfWE4wWcO5yHbgAVH780EhF3mO-6won8kDs4IbgjRChgj0PbZwHDQe67oSNcARXu4azDohA6nIkIVij3YZDiDLXajPoUQub5cMBdCu8RgxvX92DVDx2PBSJyPF8I64YhEBa5DBCoyxweCdigNKTQ5pziOIIKHSYYTCFWHjo8CDwX8VDmOiHWXkR9FycDoPGCKGBOJBAD9wDUE4GNRkQeImggUTeA38i1vEQCLllImSP8RuAxhEopjVyQyQHGEz7gCmrhRgjcCYWlkgsvdMBhiIhZFICX0MUZz0Us4DhyI0hwzP6GgBbaVySYDdbFYcQFO9YAYArue8zxaBgi0saw8IMwckAxciSTFVJjfTWfq9jgdTcpiZxsbk9l8xarO-RKmSIdmuWb03NjyvShNqrfIJUpP7f5MiaJ-r55TnPTP3e2JgNjpxOb_fZ2TOz1sA83RmVVd0_s80yZzVWxa5I2Gf9uKsvUrN-S6fn0anSvspWqDO51WqoR4qtzlZCvMk9GN9lKp3FqqrfEHTH-G2KKSyUr7MO31uSDtHd_dMKIKcgnW0VIMScSO5_SxdLkKDOd5uwx1boaCXfXyFapM0QHPi5BsD2uEnjg1oW9jFqnC1Q3ePWoa4WZ_J5mdUZuZS5PJxbnEDDdA3yb5hZfmYwuy3VlpCbXRVxXo6tclYs1mS1TpZO3xOPukAB_EPuAADbYuoSzNIbdP1NDLpeoIorMi7I9Uu2D7JVbU-SiyBHLCT2Clw_gfkrn6hhctge3KVpkhihMjWo1mqX6kUyLB7UPmNE9wJ1DmxipGZ2EB-5HJ5YTCK-ROmSqqhR0NqF28ssC3WVXbpPIpsrmxW83j2Hx93N1WeeJKsmFzc77YiX_I1NY2Q3bs9w962R0Io6gGCKzeYRIn0HWyQ-Q0U6-lEX1Aiq-h6rvoTCaJzWonhValuQ8q7Uye9i8Ji_6V-IPVtQ9huMwkYaJbNUQMLZUKQ2aJplKsx83KklXPA7abV2pWdMKvyq5KvKm5sylrlRfD3VhuhGi1SAwksJm23672naoRbda9IjWRZGsMX1kRY1e3CuyI4o2QXZd-kd0Wqq3OrzVaUkAoqbKNtXVPrW1rJ9H7GK30PaCZ_jqfFslDGnyQSuombLGBKXlgx3DmgGrncTOty4aW3uyS6lj9AcLLo91naib_LrW-sOXWWeyazofkXiLFtmtMjKRRrZoJtipJo0tPHWOK7tsxh27_qLl2o47lqh29urUuqGRYt75t5Ya6dwu9kA9IdNlbjb2NtpWskmi9tBHXTxI7fVHd4W0TyoSF3XesN2-xpfR1atVURrcrQqts1SJbSvIiR7YFu4LilsGtipNj4LOhg68iw0bPyTjwE3n_lfxs6mWt-1Y8xw9z-lt2dnW3U7l9eTsO_lJ3GCEsuhevpL2WweDTdNK8QHzmqv5uisIR3fz3s2G-h3pId17sb3-Wg58_iKCt5-RP4_brY8Nsb3okNWt8jFCf8jn9uhPI7N77DtT25DsI6rKPF10rald7PamjeSHzekmX9V9Z7SNHQNqkWNYzNazpf24ScbkoSi0kvi-buLvmuXGehNUu8LfDpP9_x3-B3UGNhU=",
       "expectedTolerance": 0.001,
       "notes": "Covers remaining vertical-slice Stormweaver skills and Spirit reservation."
+    },
+    {
+      "id": "rung-08-ranger-deadeye-bow",
+      "rung": 8,
+      "name": "Level 85 Ranger (Deadeye) — Bow Lightning Arrow + Accuracy + Evasion",
+      "mechanic": "Bow weapon attack, 80% Phys->Lightning skill conversion, Accuracy hitChance, Deadeye Endless Munitions",
+      "status": "ready-for-oracle",
+      "xmlPath": "rungs/rung-08-ranger-deadeye-bow.xml",
+      "code": "eNqtVktz2zYQPpu_AsOZnMxWJEFSZEZyRpYf1UyTOJKbHDswCcmoQUAFQMX6912ApJ52p4fesE98u_thydGn15qjDVWaSTH2o19DH1FRyoqJ1dj_4_Hul9z_dOWNHoh5_rq8bhi3lvjKuxg5AXG6oXzs56mPasLEQpYv1Nwr2awhm48EqenYnzdihfKPaE7Eiip0Q0lFtxRdy58-MkStqPneIwj_hKiSE62_tKEuxEdEl1RU072hS-KjDaM_P8sKVI_z21t_YLE9KkoRKQ3b0MWalhYKqC9GVkCGGe4SLEnDDSAA54P7oRJ3_6wa-_HRxVbTo5sJQ5Ug_MiLiHJ7aNhh1LSUYFbbyXE26LYA6Hrsp2GSFkGE8zgP0ixLoyCKkjBIiqyIApzGOAlwHiU4iNI0HAYYjEWQRVGYBdkwL8Aly8AdD5MsSPIkjALIiIdBWmQpBn0EkXma5EGUJeAYhQXE47TIh5AFR3EQ50URQ64hHJM8Tq2jzYtDiI-KZBgGcZHmYC1ygJGmuBgGURxibCevoejt7XJJSwPFuGZDtx0ZtJ0ISF-BZYpBsU68GE2MUeypMbQ3IG3Ul7YbPqro6-7MhOnPXa7BUbLRwM7Vzn1gB28PM0Nr3THAnhfU7EhgZcTcLK_mRDGzBWZO5rfewkhVAwhguOWmd9MQfiB-A9E5x6E3q9eclczojyj0ojD8ACBLRYmmFXp43mpWEo5uSE1W1JtUlUZRioxEODyzxkex0BRSviCoh1beZRyGNmpSlo0i5RbejwEwo4Gt4LiU-KSU75Ib9K2B6pV3rSSpnoGKveIIfIvO3ZOE6He2ejbCVtzCc9c7TNrDx1Uq-RdMm3Haub4FC5_A-sFEhX6DuXmLulmtOCyDqSTm_dZeFg5ZTV5Z3dQAb0m9S5x-sMo7piiaU820gYe3108l7KU39Pva9sYT0ECTjhlnW6LRdOFe8Q9K1lI4Qi2BH7QnO5emW3etB4IkDHK2W6Mj7rkXLI_eK37D61pWWzRRtWxgCfaOuHVswQMSR31HeXtavDDOe_I74ZD9veKdOjsA1gk-BOSJU3AzqoElxsmTXfX7Nk6Ushvc7v3J_jKX9UQ3JbyE52s7IkreVHQm7hrObx4WXfJuJ9wDb1ZtjZ-pIRUxpK1rABY9cLngtIPQIdBWb4OODQ-cbO23w3ay_QycYe8-XzEs4r9bDrbCSekbIDER5vyKXVi77juutNH3XD4RHvU5DpVxzx1Uyka44bSj_88tmJM1q7qXuWjWa6ng3l0fOs2h03kznLV_3Wi2awZMadeLf23Fmxj-337Aarc1dVu-o66je8tye5xKsWSrju-tcEj4neYdxrsfhkHrBX86g9NfnX8AwdXenA==",
+      "expectedTolerance": 0.001,
+      "notes": "Generated via scripts/generate-oracle-corpus.ts for v0.2 multi-class coverage."
+    },
+    {
+      "id": "rung-09-warrior-titan-mace-bleed",
+      "rung": 9,
+      "name": "Level 85 Warrior (Titan) — 2H Mace Sunder + Bleed + Armour",
+      "mechanic": "Melee 2H Mace attack, Heavy Swing + Bleed support, Titan Hulking/Life/Armour nodes, Armour PDR",
+      "status": "ready-for-oracle",
+      "xmlPath": "rungs/rung-09-warrior-titan-mace-bleed.xml",
+      "code": "eNrFVttu4zYQfY6_ghCwT8vWkqiLHdhZOImTGmh2UzvtPhaMRDvEUpRLUt7o7zskJcd2mqAFCuwbOXNmeOYKTj49VwLtmNK8ltMg-jkMEJNFXXK5mQa_P9z8NAo-XQwm99Q8fVlfNlxYTXwxOJu4CxJsx8Q0GKUBqiiXq7r4xsytqpsteAuQpBWbBstGbtD4HH2lSvFaoQduqESrRpZMBchQtWHmj55D-CfYFYJq_dkZd0YBorpgsrx60Tg3Adpx9v2uLq1gOZ8HQ0vuQTGGaGH4jq22rLBcQHw2sRdkuBGAvmZr2ggDBAB88DyE4p5flNMgO3rWSnpyC2mYklQcoags2kNFx1CzogalamfHviDZEojraZDkUZ5iMiYZJqMsyXBEyDjHSUbiFEfjiOCYpHmIozjMMSFpCrhxOooAkYFdlodjnEQhicCcxASnaZITnI3IGGdRShKcgT8QJzGJcZpHIc7CKMVxPI5HOCFRluA8jyMcZVEGgiRLwTCNxxhsE7AbpYAjYJ7hNIqTkSUShhhOYW4rryHmdr5es8JANC7XkGzXDNoWBG5foMsUh2jd9WwyM0bxx8awXoG0UZ99OgJUsuf9mUvTnztfwyNnk6Etqy370NbdHhaGVbprAHteMbPvAXtH3JXyYkkVN-05Ws6W88GcKvOkt4IbiGZwqxg1FS3Y4LeGggxQcThYVKAvuNHnKBxAEj4AuwKQmpXo_qnVvKACXdOKbthgVpYaxSkyNUrDV9qPSRha1awoGkWLFi2pgdmaDC2_Y6LxCVE_P1dU0a3ld9MIge4FNe9Q_Rj51yr6zKumQr_yNRuQI_p3dCO5aaAQ9RpdCsbsqKO2bgCzBk_GUv5gndxwxdCSaa6BBxDo5Vc1bIQX-UkoUIMu7a8msNFs5WbkK6PbWrpqranQrO8kUZtul3gEAiccfPqJ7LriAHVZly2aqapuYHH0wNgDPS14w3WM6xR7Wn3jQvQ94y6HTdML3oigI2BBsD_po2AAM6phARL00W7IftvZLTl7ecM5O5FdUVFAs9sQZSGgIAtpS3x9v-p8dhN0C-2x8aHdMUNLaqgPZwgaPXS-4NS_rO3dgr0AGqa1YpswvyN7YLfTY1hPf_l-8peTwHbQklSaF497uBXta-utbkX9SEXU2x4K477WqKgb6VLuC_qvI7xj0K39fPnxWjXbba3g-YOoneQfsK8z8QujuxatvsMA7NMB5dhn491kvMfmByXITfObKXHa10lwYrT47wk4fu3_DRl2vWXfrf1uKN0g-_m1x6tarvmmm2R_ORzlveSNWXYfiKFHwddnePr3-RsBdeiy",
+      "expectedTolerance": 0.001,
+      "notes": "Generated via scripts/generate-oracle-corpus.ts for v0.2 melee & bleed coverage."
+    },
+    {
+      "id": "rung-10-monk-invoker-staff-crit",
+      "rung": 10,
+      "name": "Level 85 Monk (Invoker) — Quarterstaff Ice Strike Crit Hybrid",
+      "mechanic": "Quarterstaff attack, 80% Phys->Cold conversion, Invoker Extra Cold/Lightning, Hybrid Evasion/ES",
+      "status": "ready-for-oracle",
+      "xmlPath": "rungs/rung-10-monk-invoker-staff-crit.xml",
+      "code": "eNqtVVtv2zYUfo5_BSGgT-Vmibo6sFO4TuoaaNrMztbHgaZomzBFeSLlxf9-h5TkyO4y7KEvwrlfPx6NP7wUEh15pUWpJl7wq-8hrliZC7WdeL8_f_ol8z7cDcZP1Oy-bT7WQloNuRvcjB2DJD9yOfGy2EMFFWpVsj0386qsDxDNQ4oWfOIta7VFgX-LHku1Rwt1LPe8QgvG0cpUYs89ZGi15eaPrg7_T_Blkmr91QWwfh6imnGVz17FbSQPHQX_-7HMQfS8fHjwhra-54pzRJkRR746cGbLAfHN2DLICCPB-p5vaC0N5AfjXnboxmVf5OAGI-lltiLSqZXhlaLy0owqduprzlVqzkpQV6fpZTjwVFC8nnhRlGQhDvwwiXBMRpmPI5LFKY7jMCI4yEYpSKIwCnEapwkmvk8iHKQkynAQjEL4pmGSgDkBbRhmQEcRISGOw1Hi43A0gsBkFCYBDsIoCHA0IsTHEDfGoR_HMY6yYJThOPUJBoMQ_APIH0QpiTEJQhCESZqCRRZkBCeQNcFpQgJMwjhLLQg0dH562Gw4M9CRmzkM3eFC28UA9w0AVwno2LE346kBGKxrwzsF0qb62ozEQzl_OdNCmY5uYw0vgo2Hdr12_UO7f0ssDC90CwRLr7g5Y8HySNjteXdLWglzukXL6fJhMJeUCSrRklO2G3ynlYU9-q2mFXSnDd1sBsBI50D8waI4SMGE0bfIHwS-_w4KZRWnmufoaXfSgkGse1rQLR-8D98hU6IZZHPiz8Kg2Q5AA6rY961uylhdUXZCS2og73ho67wsmFwV3D2qOa3Wg8-8KiCqo98s833mchX0RRR1gb6Ija0tdsV9EdudUbblJdcC-nXVtcpZCe_-VX5VHYy3negPj6zWfOWewHdOD6Vyi9hQqXkHElma9mI0FgiCCIjp3le38J7VxzI_oWlVlDW8rs6QNIZNWZDDgcGBwFKrvZCyg4Nj-njoBG900BZgjeBK0rXkYGaqGg6YpGt7B_s3zd7D6WseF_BKNqOSAZZtm4rJOucL9amW8v5p1cZtH8gctr5t2nvkhubU0KalIWj00MUCCrJ3ybUVuevTyZ4kPdkrZEfXHMR-se0dJ3CL_moQ0zBXbR4Bc1SZi8BnDys9L7txnMtyTWXQufeFpFs-YmWt3A6aDf_vdpf0IHK4HZTt9ao-HMoK8p4bbyV9ox9H4LSoVaPFeQ6wkfMY_nMK_1rDz50H3DTbU3veWoQ6VDdgtuSsVBuxbWHdMH1cnyVvANv9MIeNFfzth9e_-38AfJyLOQ==",
+      "expectedTolerance": 0.001,
+      "notes": "Generated via scripts/generate-oracle-corpus.ts for v0.2 Quarterstaff & hybrid defence coverage."
+    },
+    {
+      "id": "rung-11-ci-mom-eb-defences",
+      "rung": 11,
+      "name": "Level 85 Sorceress (Stormweaver) — CI + Mind Over Matter + Eldritch Battery",
+      "mechanic": "Chaos Inoculation (Life=1, Chaos=100%), Eldritch Battery ES->Mana + 2x Cost, Mind Over Matter EHP",
+      "status": "ready-for-oracle",
+      "xmlPath": "rungs/rung-11-ci-mom-eb-defences.xml",
+      "code": "eNqtVktz4kYQPlu_YkpVOZkEJBBgF3gL29hFZdl1kJM9pgapwVMezZCZEWv-fbr1AAl7s5dcqOmeT_34-jFMPr1lku3BWKHV1A9-6_kMVKJTobZT_8_nh1_H_qcbb_LE3cvXzW0uJN2EN97FpBCYhD3IqT-OfJZxoWKdvIJ7NDrfoTWfKZ7B1F_lasuC4JrdLdglW-ol_s5v2e9wsE4rsD5z3GzB_VXH0fsbv00kt_ZLYSDWJgEDFpHcJqDSu8ad0yb7DhyT8NlewPelTlH9vJrP_S4F-mwAGE-c2EO8g4TiQvXFhATmhJOIvocNz6XDQBDcCAPTKsJYpFN_1HJOmjrIhXJgFJctFFfJoXnRitNCohFiDrO2RaRfYfh26keDwWDUGfRGYdAZRoOg3wnC8TjshNEwGHeGg9H4qjMeD0edaNgfXHUG0RWqo1EU9KkSFv0e5psNJA5tFfliwkVxLJGC0lcMxAj0VYgXk5lzRqxzB_UFs858KYPxWQpvx7NQrj5XtrotY5MuUUvUd4l7OiwcZLYqAp1jcMc6kMxEQefNihvhDtdsNVvNvWfIdmAdi3fCgIfx5QpS9o2r1FtkOykS4ew163n96BeMKTHALd6jbynZPc_4FrzLPnOafaYmZXrDON58FtsXp7CLK2T8KqS03rDXNHICVYbClo87JJg-hxQ9ROSCKi2l2OLwoNcg7JEy428iyzO25IpPupRnO-HwLOEZMs4lW8GWS8G9WMhXttJr8P7IUUGwsNdOPYhaYc8VmO2BxS8CJIaGt80wzm4H-CnePiC56NIK67BlMfhKf6dxvD_Qn6g5XX6UXP88OZO8EJVoWKW5cF6sJTdsluUSXDOrgAInT1R3xF0OWlLYe8fth0WgcE_MEIyIBeSAO5xutuLuPG7syqoR3-2F3EJczOw34Dutiv7dcGmhni2pXbXtSgRDIwJtlnuimpMG6lanBzYzmc5xHdTA8ANgSdAJ0y8xZegYRzFnxXzRqezmet2R0By1WvGDLCvfBMJXgK8lIMyZHHwm-Zr2PBaxXPSzk4PC0pnujssE9wNxoBKZp7BQD7mU909xZbBaOo_YLNsyryU4nnLHy1y6eGO7hS08FW4tCYRE6UnyA-1Roqhc6gWkeo1CXKP_lCNTCmfJ7LEvuXKVrSOW5GPBy08epV5zGdQfNpVh3QAs0bkqOC6L9_Os8t1OG4dzYHFlGkhpneBA1UkdE_0Z8JT9CVLsJsQcycAaHLn4Tyreuanc_9_84PNACVYvRdWRRReXzUtHjGUjtlUbl0Kzj4-aHzRy8e53SxT-e-me_335F29o3yA=",
+      "expectedTolerance": 0.001,
+      "notes": "Generated via scripts/generate-oracle-corpus.ts for v0.2 keystone stress testing."
+    },
+    {
+      "id": "rung-12-witch-infernalist-ignite-spirit",
+      "rung": 12,
+      "name": "Level 85 Witch (Infernalist) — Fireball Ignite + Skeletal Arsonist Spirit",
+      "mechanic": "Fireball Ignite DoT scaling, Altered Flesh, persistent Skeletal Arsonist Spirit reservation",
+      "status": "ready-for-oracle",
+      "xmlPath": "rungs/rung-12-witch-infernalist-ignite-spirit.xml",
+      "code": "eNq1Vttu4zYQfV59BSFgn6LWulCyHDhZOFcY2OwGVto8Fow0tolQlEtSafz3Hepiy052gwXal4QcHg7PzJwZefrltRTkBZTmlTxzg999l4DMq4LL1Zn7x8PNb6n75dyZ3jOz_r68qLmwJ-G582nabIiAFxBnbhq7pGRcZlX-DOZWVfUGvblEshLO3EUtVyQIT8kjN_mazOUSlGSCa0PmK8kNkBOSbbjixiWGqRWYP3tG_l_oJRdM62-Nq8aDS5jOQRaXe_vAp0teOPxzVxVoflhcX7sjS_dBARCWG_4C2QZyyw7Nn6Z2Qww3AtFXsGS1sCQQPKCAwTUU5kUT1ODxztKeStNQOEAxmW-HBwc8NeQVQtR2dugRiyCRvj5zY0rp2KPjaOJRmo4DL0hTGnthSIOJF_kRTbw4CYPEC8Zx7MVx6o8RQvFvOEkmsRdR30-8CU1jD28ksZckaYL-YkTTaBzhxZj6qZf4CULiAO960SRFTBwlE_QSxhQdhngntOgopCEao4DiA7Ef4uuTCJ_xaYBeaYrYiKZWCxpj3l4vl5AbjKPJNSa7kYe2BcHdd9Sd4hhns_00nRmj-FNtoD8g2qhvbSJcUsDrbs2l6dedr9GBs-nIltWWfWTrbhdzA6XuBGDXGZidBuye8KZs5wuGMtyeksVsce301SIXzFTSQYK1hII8Mlk483IjeM6NPiW-k_ifkVSugGk8v-EKyBUr2QqcMP5M8jXKAIipOrk79ADe9cAds__rApyTwPctumSvvKxLPJFsOrIsD-mGR3RnKl_bR8klyqrmxskqwRSZlbUAMyQc4BOxfaHtOueEHuzCt887J1EDsVoWgq9wSByHYWFkAXgEihlsHbJgBt7jHR3xzkylSpJhkkyN3eBkXDyTRfUEzjX6Wm1JtuYgilMShf5h3k_SA6Zf-RKzZ2mhsanCAjS2mk3_zn5Z4dwa2iMsEdq_8tXaSBxvg8Mj9iiaTidvRkatIWva-RHYppKNvJZMaOilLyrTjcMWQdAJlr1sx0Un4wGqrdoeE76DuaiKLZmpsqrVHhi1wJY68mjaoJG_XWXPXIi-EZrNsBN6ww-i7AhYEH4m2JMAhBlVg0sEe7IfApv0JyZE-zmY7V9p3B3ZLpnIsYdtImQuUPlzeVMLcXWfdV67wXCLulm1wd2BYQUzrA1ohCd61PjC1f5tbS0W3pvuBdsC5simrR3_e3D3CQtx6v5d42Q223ZzFOALKpZJM_S6u2CNOyW0925FhZCgvz00hr0ySF7Vskl-W9qPI603m0oZbG-No05BcYlzFhXbh7eL-yPgPg97COkwu4xgXXYJ-Wk-3jzTPf9f5wfHug3wYxXOlK4ktrD-NRn-mtyyZ8AGZaJ_7CD9ZYkz4Aig32a_h2AT907ek-NPs_-Wx_-W9W7ZD5V2ltglKmDJV91UaTfDsbKz_GCuNL_QRi0Kf22Ojn9u_gt4yWP0",
+      "expectedTolerance": 0.001,
+      "notes": "Generated via scripts/generate-oracle-corpus.ts for v0.2 Ignite & Spirit minion coverage."
     }
   ],
   "communityBuilds": [

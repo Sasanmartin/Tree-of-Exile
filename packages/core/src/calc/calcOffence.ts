@@ -7,10 +7,12 @@ import {
   ModFlag,
   round,
   SkillType,
+  type MinionSummary,
   type ModCfg,
   type StatBreakdown,
 } from './types';
 import { buildStatBreakdown, calcMod, type ModStore } from './modStore';
+import { resolveGemAndEffect } from './calcActiveSkill';
 import { calcHitChance, type DefenceResult } from './calcDefence';
 import type { CalcEnv } from './calcSetup';
 import type { ActiveSkillResult } from './calcActiveSkill';
@@ -117,6 +119,7 @@ export interface OffenceResult {
   poisonDps: number;
   shockMagnitude: number;
   electrocuteBuildup: number;
+  minionSummary?: MinionSummary;
   breakdowns: Record<string, StatBreakdown>;
 }
 
@@ -312,31 +315,63 @@ export function calculateOffence(params: {
   }
   playerOutput['ManaCost'] = manaCost;
 
-  // Cast Speed & Cast Time (CalcOffence.lua#L2886-L3053)
-  const baseCastTime =
-    (activeEffectDef.castTime ?? 1.1) + skillModList.sum('BASE', skillCfg, 'Speed');
-  const speedInc = skillModList.sum('INC', skillCfg, 'Speed', 'CastSpeed');
-  const speedMore = skillModList.more(skillCfg, 'Speed', 'CastSpeed');
-  const actionSpeedMod = Math.max(
-    0,
-    calcMod(skillModList, null, 'ActionSpeed'),
-  );
-  const speedMult = round((1 + speedInc / 100) * speedMore, 2);
-  const totalCastTimeAdded = skillModList.sum('BASE', skillCfg, 'TotalCastTime');
-  const rawSpeed =
-    baseCastTime > 0 && speedMult > 0
-      ? (1 / (baseCastTime / speedMult + totalCastTimeAdded)) * actionSpeedMod
-      : 0;
-  const castRate = round(rawSpeed, 6);
-  const castTime = castRate > 0 ? round(1 / castRate, 6) : 0;
+  // Cast/Attack Speed & Time (CalcOffence.lua#L2873-L3053)
+  const isAttackSkill =
+    Boolean(skillTypes[SkillType.Attack] || baseFlags['attack']) &&
+    !Boolean(skillTypes[SkillType.Spell] || baseFlags['spell']);
+  const weapon = env.player.weaponData1;
+
+  let castRate = 0;
+  let castTime = 0;
+  if (isAttackSkill) {
+    let sourceAttackRate = activeLevelData?.attackTime
+      ? 1000 / activeLevelData.attackTime
+      : (weapon?.attackRate ?? 1.4);
+    if (typeof activeLevelData?.attackSpeedMultiplier === 'number') {
+      sourceAttackRate *= 1 + activeLevelData.attackSpeedMultiplier / 100;
+    }
+    const baseAttackTime =
+      (sourceAttackRate > 0 ? 1 / sourceAttackRate : 1) +
+      skillModList.sum('BASE', skillCfg, 'Speed');
+    const speedInc = skillModList.sum('INC', skillCfg, 'Speed', 'AttackSpeed');
+    const speedMore = skillModList.more(skillCfg, 'Speed', 'AttackSpeed');
+    const actionSpeedMod = Math.max(
+      0,
+      calcMod(skillModList, null, 'ActionSpeed'),
+    );
+    const speedMult = round((1 + speedInc / 100) * speedMore, 2);
+    const totalTimeAdded =
+      skillModList.sum('BASE', skillCfg, 'TotalAttackTime') +
+      skillModList.sum('BASE', skillCfg, 'TotalCastTime');
+    const rawSpeed =
+      baseAttackTime > 0 && speedMult > 0
+        ? (1 / (baseAttackTime / speedMult + totalTimeAdded)) * actionSpeedMod
+        : 0;
+    castRate = round(rawSpeed, 6);
+    castTime = castRate > 0 ? round(1 / castRate, 6) : 0;
+  } else if (activeEffectDef.castTime !== 0) {
+    const baseCastTime =
+      (activeEffectDef.castTime ?? 1.1) + skillModList.sum('BASE', skillCfg, 'Speed');
+    const speedInc = skillModList.sum('INC', skillCfg, 'Speed', 'CastSpeed');
+    const speedMore = skillModList.more(skillCfg, 'Speed', 'CastSpeed');
+    const actionSpeedMod = Math.max(
+      0,
+      calcMod(skillModList, null, 'ActionSpeed'),
+    );
+    const speedMult = round((1 + speedInc / 100) * speedMore, 2);
+    const totalCastTimeAdded = skillModList.sum('BASE', skillCfg, 'TotalCastTime');
+    const rawSpeed =
+      baseCastTime > 0 && speedMult > 0
+        ? (1 / (baseCastTime / speedMult + totalCastTimeAdded)) * actionSpeedMod
+        : 0;
+    castRate = round(rawSpeed, 6);
+    castTime = castRate > 0 ? round(1 / castRate, 6) : 0;
+  }
   playerOutput['Speed'] = castRate;
   playerOutput['CastRate'] = castRate;
   playerOutput['CastTime'] = castTime;
 
   // Critical Hit Chance & Critical Damage Bonus (CalcOffence.lua#L3817-L4040)
-  const isAttackSkill =
-    Boolean(skillTypes[SkillType.Attack] || baseFlags['attack']) &&
-    !Boolean(skillTypes[SkillType.Spell] || baseFlags['spell']);
   const hitChance =
     isAttackSkill && !skillModList.flag(skillCfg, 'CannotBeEvaded')
       ? calcHitChance(defence.enemyEvasion, defence.accuracy)
@@ -347,10 +382,11 @@ export function calculateOffence(params: {
 
   if (!skillModList.flag(skillCfg, 'NeverCrit')) {
     const critOverride = skillModList.override(skillCfg, 'CritChance');
+    const defaultBaseCrit = isAttackSkill ? (weapon?.critChance ?? 5) : 9;
     const skillBaseCrit =
       skillModList.override(skillCfg, 'CritChanceBase') ??
       activeLevelData?.critChance ??
-      9;
+      defaultBaseCrit;
     if (typeof critOverride === 'number') {
       critChance = Math.max(0, Math.min(100, critOverride));
     } else {
@@ -369,6 +405,10 @@ export function calculateOffence(params: {
         skillModList.sum('BASE', skillCfg, 'CritChanceCap') ??
         100;
       critChance = Math.max(0, Math.min(critCap, rawCrit));
+      if (isAttackSkill && hitChance < 100) {
+        // Attacks roll a second accuracy check on critical strikes (CalcOffence.lua#L3897)
+        critChance = round((critChance * hitChance) / 100, 4);
+      }
       if (skillModList.flag(skillCfg, 'CritChanceLucky')) {
         critChance = round((1 - Math.pow(1 - critChance / 100, 2)) * 100, 2);
       }
@@ -476,7 +516,29 @@ export function calculateOffence(params: {
     }
   }
 
-  // Base flat damage per type
+  // Base flat damage per type (Spell gem scalars OR Weapon attack damage * baseMultiplier)
+  const baseMultiplier = isAttackSkill
+    ? (activeLevelData?.baseMultiplier ?? activeSkill.activeStatSet?.baseEffectiveness ?? 1)
+    : 1;
+  const weaponMinByType: Record<DamageType, number> = isAttackSkill
+    ? {
+        Physical: weapon ? weapon.physicalMin : 2,
+        Lightning: weapon?.lightningMin ?? 0,
+        Cold: weapon?.coldMin ?? 0,
+        Fire: weapon?.fireMin ?? 0,
+        Chaos: weapon?.chaosMin ?? 0,
+      }
+    : { Physical: 0, Lightning: 0, Cold: 0, Fire: 0, Chaos: 0 };
+  const weaponMaxByType: Record<DamageType, number> = isAttackSkill
+    ? {
+        Physical: weapon ? weapon.physicalMax : 6,
+        Lightning: weapon?.lightningMax ?? 0,
+        Cold: weapon?.coldMax ?? 0,
+        Fire: weapon?.fireMax ?? 0,
+        Chaos: weapon?.chaosMax ?? 0,
+      }
+    : { Physical: 0, Lightning: 0, Cold: 0, Fire: 0, Chaos: 0 };
+
   const baseMinByType: Record<DamageType, number> = {
     Physical: 0,
     Lightning: 0,
@@ -505,8 +567,8 @@ export function calculateOffence(params: {
     const rawMax =
       skillModList.sum('BASE', skillCfg, `${dmgType}Max`) +
       enemyDB.sum('BASE', skillCfg, `Self${dmgType}Max`);
-    baseMinByType[dmgType] = rawMin * addedMult;
-    baseMaxByType[dmgType] = rawMax * addedMult;
+    baseMinByType[dmgType] = (weaponMinByType[dmgType] + rawMin * addedMult) * baseMultiplier;
+    baseMaxByType[dmgType] = (weaponMaxByType[dmgType] + rawMax * addedMult) * baseMultiplier;
   }
 
   // Converted + Gained base damage per type
@@ -584,6 +646,9 @@ export function calculateOffence(params: {
     }
     if (and64(modFlags, ModFlag.Spell) !== 0) {
       names.push('SpellDamage');
+    }
+    if (and64(modFlags, ModFlag.Attack) !== 0) {
+      names.push('AttackDamage');
     }
     return names;
   };
@@ -755,6 +820,7 @@ export function calculateOffence(params: {
   const igniteCfg = withKeyword(KeywordFlag.Ignite);
   const canIgnite =
     igniteHitBase > 0 &&
+    !skillModList.flag(skillCfg, 'CannotIgnite') &&
     (critChance > 0 ||
       skillModList.flag(skillCfg, 'AlwaysIgnite') ||
       skillModList.sum('BASE', skillCfg, 'EnemyIgniteChance') > 0);
@@ -883,6 +949,58 @@ export function calculateOffence(params: {
 
   const combinedDps = round(totalDps + igniteDps + bleedDps + poisonDps, 2);
 
+  // Scoped v0.2 Minion Summary (computes active or persistent minion group reserve, life, and scaled DPS)
+  let minionSummary: MinionSummary | undefined;
+  for (const group of env.activeSkillGroups) {
+    if (group.enabled === false) continue;
+    for (const gem of group.gems) {
+      if (gem.enabled === false) continue;
+      const { effectDef: mEffect } = resolveGemAndEffect(gem, skills);
+      if (!mEffect?.skillTypes?.[SkillType.Minion]) continue;
+
+      const minionSkillCfg: ModCfg = { keywordFlags: KeywordFlag.Minion };
+      const gemLvl = Math.max(
+        1,
+        Math.min(
+          40,
+          Math.round((gem.level ?? 1) + modDB.sum('BASE', minionSkillCfg, 'GemLevel', 'AllGemLevel')),
+        ),
+      );
+      const maxCount = Math.max(1, Number(gem.unknown?.attrs?.['count'] ?? 1));
+      const lvlEntry = mEffect.levels?.[String(gemLvl)] as
+        | (Record<string, unknown> & { spiritReservationFlat?: number })
+        | undefined;
+      const spiritReservedPerMinion =
+        typeof lvlEntry?.['spiritReservationFlat'] === 'number'
+          ? lvlEntry['spiritReservationFlat']
+          : 0;
+
+      const baseLife = round(80 * Math.pow(1.11, gemLvl - 1));
+      const baseHit = round(14 * Math.pow(1.12, gemLvl - 1));
+      const lifeMult = calcMod(modDB, minionSkillCfg, 'MinionLife');
+      const dmgMult = calcMod(modDB, minionSkillCfg, 'MinionDamage', 'Damage');
+      const speedMult = calcMod(modDB, minionSkillCfg, 'MinionSpeed');
+
+      const life = Math.max(1, round(baseLife * lifeMult));
+      const averageHit = round(baseHit * dmgMult, 2);
+      const attackCastRate = round(1.0 * speedMult, 2);
+      const minionTotalDps = round(averageHit * attackCastRate * maxCount, 2);
+
+      minionSummary = {
+        skillName: mEffect.name,
+        minionName: mEffect.minionList?.[0] ?? mEffect.name,
+        maxCount,
+        spiritReservedPerMinion,
+        life,
+        averageHit,
+        attackCastRate,
+        totalDps: minionTotalDps,
+      };
+      break;
+    }
+    if (minionSummary) break;
+  }
+
   // Build Offence Stat Breakdowns for Inspector UI
   const lightningModNames = getDamageModNames('Lightning');
   const lightningBreakdown = buildStatBreakdown(
@@ -959,15 +1077,19 @@ export function calculateOffence(params: {
 
   const castSpeedBreakdown = buildStatBreakdown(
     skillModList,
-    'Cast Speed',
-    ['Speed', 'CastSpeed'],
+    isAttackSkill ? 'Attack Speed' : 'Cast Speed',
+    isAttackSkill ? ['Speed', 'AttackSpeed'] : ['Speed', 'CastSpeed'],
     skillCfg,
     {
-      baseOverride: round(1 / (activeEffectDef.castTime ?? 1.1), 2),
+      baseOverride: isAttackSkill
+        ? round(weapon?.attackRate ?? 1.4, 2)
+        : round(1 / (activeEffectDef.castTime ?? 1.1), 2),
       finalOverride: round(castRate, 2),
     },
   );
 
+  const displayedBaseCrit =
+    activeLevelData?.critChance ?? (isAttackSkill ? (weapon?.critChance ?? 5) : 9);
   const critChanceBreakdown = buildStatBreakdown(
     skillModList,
     'Critical Hit Chance',
@@ -975,13 +1097,12 @@ export function calculateOffence(params: {
     skillCfg,
     {
       baseOverride:
-        (activeLevelData?.critChance ?? 9) +
-        skillModList.sum('BASE', skillCfg, 'CritChance'),
+        displayedBaseCrit + skillModList.sum('BASE', skillCfg, 'CritChance'),
       finalOverride: critChance,
     },
   );
   critChanceBreakdown.rows.unshift({
-    value: activeLevelData?.critChance ?? 9,
+    value: displayedBaseCrit,
     modType: 'BASE',
     source: `Skill: ${activeSkillName}`,
     name: 'Base Critical Hit Chance',
@@ -1119,6 +1240,7 @@ export function calculateOffence(params: {
     poisonDps,
     shockMagnitude,
     electrocuteBuildup,
+    ...(minionSummary ? { minionSummary } : {}),
     breakdowns: {
       TotalDPS: totalDpsBreakdown,
       LightningDamage: lightningBreakdown,

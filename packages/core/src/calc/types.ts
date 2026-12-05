@@ -693,6 +693,10 @@ export interface SkillLevelData {
   critChance?: number;
   cost?: Record<string, number>;
   damageEffectiveness?: number;
+  baseMultiplier?: number;
+  attackSpeedMultiplier?: number;
+  attackTime?: number;
+  spiritReservationFlat?: number;
   statInterpolation?: number[];
   actorLevel?: number;
   values: number[];
@@ -717,6 +721,8 @@ export interface GrantedEffectDef {
   color?: number;
   description?: string;
   support?: boolean;
+  weaponTypes?: Record<string, boolean>;
+  minionList?: string[];
   skillTypes?: Record<number, boolean>;
   requireSkillTypes?: number[];
   addSkillTypes?: number[];
@@ -860,12 +866,28 @@ export interface RuneDef {
   slots: Record<string, RuneSlotModDef>;
 }
 
+export interface ItemAffixTierDef {
+  id: string;
+  tier: number;
+  level: number;
+  statLines: string[];
+}
+
+export interface ItemAffixDef {
+  group: string;
+  affixName: string;
+  type: 'Prefix' | 'Suffix';
+  tags: string[];
+  tiers: ItemAffixTierDef[];
+}
+
 export interface ItemsPack {
   version: string;
   pob2Commit: string;
   extractedAt: string;
   itemBases: Record<string, ItemBaseDef>;
   runes: Record<string, RuneDef>;
+  affixes?: ItemAffixDef[];
   monsterAccuracyTable: number[];
   monsterDamageTable: number[];
   monsterArmourTable: number[];
@@ -1065,10 +1087,22 @@ export interface CalcSnapshot {
     lightning: number;
     chaos: number;
   };
+  minionSummary?: MinionSummary;
   activeSkillName: string;
   activeSkillId: string;
   supportedGems: string[];
   breakdowns: Record<string, StatBreakdown>;
   unsupportedMods: UnsupportedModLine[];
   unsupportedLineCount: number;
+}
+
+export interface MinionSummary {
+  skillName: string;
+  minionName: string;
+  maxCount: number;
+  spiritReservedPerMinion: number;
+  life: number;
+  averageHit: number;
+  attackCastRate: number;
+  totalDps: number;
 }

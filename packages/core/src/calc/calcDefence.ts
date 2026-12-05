@@ -155,6 +155,9 @@ function getSpiritReservationFromSkillGroups(
 
       if ((hasReservationFlag || isArchmage) && baseFlat > 0) {
         countedSkillIds.add(effectDef.id);
+        const countMult = effectDef.skillTypes?.[SkillType.Minion]
+          ? Math.max(1, Number(gem.unknown?.attrs?.['count'] ?? 1))
+          : 1;
         const qualEfficiency =
           isArchmage && gem.quality > 0 ? Math.trunc(0.5 * gem.quality) : 0;
         const effInc = Math.max(
@@ -167,12 +170,13 @@ function getSpiritReservationFromSkillGroups(
           'SpiritReservationEfficiency',
           'ReservationEfficiency',
         );
-        const reserved = Math.max(0, round(baseFlat / (1 + effInc / 100) / effMore));
+        const reserved =
+          Math.max(0, round(baseFlat / (1 + effInc / 100) / effMore)) * countMult;
         spiritReserved += reserved;
         reservedBreakdownRows.push({
           value: -reserved,
           modType: 'BASE',
-          source: `Skill: ${effectDef.name}`,
+          source: `Skill: ${effectDef.name}${countMult > 1 ? ` x${countMult}` : ''}`,
           name: 'Spirit Reserved',
           flags: 0,
           keywordFlags: 0,
@@ -281,10 +285,13 @@ export function calculateDefence(params: {
     playerOutput[`${elem}ResistOverCap`] = overCap;
   }
 
-  // 2. Primary Defences (Armour, Evasion, Energy Shield, Ward) & Eldritch Battery ES->Mana conversion
+  // 2. Primary Defences (Armour, Evasion, Energy Shield, Ward), Iron Reflexes & Eldritch Battery conversion
   const esToManaPct = modDB.flag(null, 'EldritchBattery')
     ? 100
     : Math.min(100, Math.max(0, modDB.sum('BASE', null, 'EnergyShieldConvertToMana')));
+  const evaToArmourPct = modDB.flag(null, 'IronReflexes')
+    ? 100
+    : Math.min(100, Math.max(0, modDB.sum('BASE', null, 'EvasionConvertToArmour')));
 
   let armour = 0;
   let evasion = 0;
@@ -304,7 +311,8 @@ export function calculateDefence(params: {
     const slotCfg = { slotName: slot };
     const slotTagSource = `Item: ${slot} (${item.name})`;
 
-    if (ad.armour > 0) {
+    const slotArmourBase = ad.armour + ad.evasion * (evaToArmourPct / 100);
+    if (slotArmourBase > 0) {
       const { inc, more } = calcMods(
         modDB,
         slotCfg,
@@ -313,18 +321,22 @@ export function calculateDefence(params: {
         'ArmourAndEnergyShield',
         'Defences',
       );
-      armour += ad.armour * (1 + inc / 100) * more;
+      armour += slotArmourBase * (1 + inc / 100) * more;
       armourSlotRows.push({
-        value: ad.armour,
+        value: round(slotArmourBase),
         modType: 'BASE',
         source: slotTagSource,
-        name: 'Armour (Local Slot Base)',
+        name:
+          evaToArmourPct > 0 && ad.evasion > 0
+            ? 'Armour (Local + Converted Evasion)'
+            : 'Armour (Local Slot Base)',
         flags: 0,
         keywordFlags: 0,
       });
     }
 
-    if (ad.evasion > 0) {
+    const slotEvasionRemaining = ad.evasion * (1 - evaToArmourPct / 100);
+    if (slotEvasionRemaining > 0) {
       const { inc, more } = calcMods(
         modDB,
         slotCfg,
@@ -333,9 +345,9 @@ export function calculateDefence(params: {
         'EvasionAndEnergyShield',
         'Defences',
       );
-      evasion += ad.evasion * (1 + inc / 100) * more;
+      evasion += slotEvasionRemaining * (1 + inc / 100) * more;
       evasionSlotRows.push({
-        value: ad.evasion,
+        value: round(slotEvasionRemaining),
         modType: 'BASE',
         source: slotTagSource,
         name: 'Evasion (Local Slot Base)',
@@ -378,16 +390,24 @@ export function calculateDefence(params: {
 
   // Global Armour, Evasion, EnergyShield, Ward
   {
-    const globalArmourBase = modDB.sum('BASE', null, 'Armour', 'ArmourAndEvasion');
-    if (globalArmourBase > 0) {
+    const globalArmourOwn = modDB.sum('BASE', null, 'Armour');
+    const globalArmourAndEva = modDB.sum('BASE', null, 'ArmourAndEvasion');
+    const globalEvaOwn = modDB.sum('BASE', null, 'Evasion');
+
+    const effGlobalArmourBase =
+      globalArmourOwn + globalArmourAndEva + globalEvaOwn * (evaToArmourPct / 100);
+    if (effGlobalArmourBase > 0) {
       armour +=
-        globalArmourBase * calcMod(modDB, null, 'Armour', 'ArmourAndEvasion', 'Defences');
+        effGlobalArmourBase *
+        calcMod(modDB, null, 'Armour', 'ArmourAndEvasion', 'Defences');
     }
 
-    const globalEvaBase = modDB.sum('BASE', null, 'Evasion', 'ArmourAndEvasion');
-    if (globalEvaBase > 0) {
+    const effGlobalEvaBase =
+      (globalEvaOwn + globalArmourAndEva) * (1 - evaToArmourPct / 100);
+    if (effGlobalEvaBase > 0) {
       evasion +=
-        globalEvaBase * calcMod(modDB, null, 'Evasion', 'ArmourAndEvasion', 'Defences');
+        effGlobalEvaBase *
+        calcMod(modDB, null, 'Evasion', 'ArmourAndEvasion', 'Defences');
     }
 
     const globalEsBase = modDB.sum('BASE', null, 'EnergyShield');
@@ -613,7 +633,8 @@ export function calculateDefence(params: {
     (1 - evadeChance / 100) * (1 - blockChance / 100),
   );
   const ehpPool =
-    (chaosInoculation ? 0 : life + momManaPool) +
+    (chaosInoculation ? 0 : life) +
+    momManaPool +
     (chaosInoculation ? energyShield : energyShield * 0.5);
   const effectiveHealthPool =
     weightedHitMult > 0

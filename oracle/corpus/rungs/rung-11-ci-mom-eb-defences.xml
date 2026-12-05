@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="85" mainSocketGroup="1" name="Rung 11: CI + MoM + EB Keystones" targetVersion="0_1" className="Sorceress" ascendClassName="Stormweaver" viewMode="TREE"/>
+	<Tree activeSpec="1">
+		<Spec title="Default" treeVersion="0_5" classId="7" ascendClassId="1" classInternalId="7" ascendancyInternalId="Stormweaver" secondaryAscendClassId="0" nodes="54447,40721,65413,12882,25618,64789,8867,56349,45918,57513" masteryEffects="">
+			<Sockets/>
+			<Overrides>
+				<AttributeOverride strNodes="" dexNodes="" intNodes=""/>
+			</Overrides>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1">
+		<Item id="1">Rarity: RARE
+Tempest Spire
+Attuned Wand
+Implicits: 0
+35% increased Spell Damage
++3 to Level of all Lightning Spell Skills
+60% increased Lightning Damage
+25% increased Cast Speed
++35 to Intelligence
++120 to maximum Mana</Item>
+		<Item id="2">Rarity: RARE
+Astral Regalia
+Silk Robe
+Quality: 20
+Implicits: 0
+150% increased Energy Shield
++150 to maximum Energy Shield
++40% to Fire Resistance
++40% to Cold Resistance
++40% to Lightning Resistance</Item>
+		<Item id="3">Rarity: RARE
+Archmage Conduit
+Solar Amulet
+Implicits: 1
++15 to Spirit
++45 to Spirit
++200 to maximum Mana
++35 to Intelligence
+40% increased Mana Regeneration Rate</Item>
+		<ItemSet id="1" title="Default" useSecondWeaponSet="false">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Body Armour" itemId="2"/>
+			<Slot name="Amulet" itemId="3"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Default">
+			<Skill enabled="true" label="Arc" mainActiveSkill="1" mainActiveSkillCalcs="1" includeInFullDPS="true">
+				<Gem gemId="Metadata/Items/Gems/SkillGemArc" skillId="ArcPlayer" nameSpec="Arc" level="20" quality="20" enabled="true" variantId="Arc" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SupportConsideredCastingPlayer" skillId="SupportConsideredCastingPlayer" nameSpec="Considered Casting" level="1" quality="0" enabled="true" variantId="ConsideredCastingSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default"/>
+	</Config>
+</PathOfBuilding2>
