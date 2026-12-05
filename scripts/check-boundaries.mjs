@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Architectural boundary linter for the PoE 2 Build Planner monorepo.
  *
