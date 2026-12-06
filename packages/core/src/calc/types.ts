@@ -1238,6 +1238,7 @@ export interface FullDpsSkillEntry {
   skillName: string;
   skillId: string;
   count: number;
+  weaponSet?: 1 | 2;
   hitDps: number;
   igniteDps: number;
   bleedDps: number;

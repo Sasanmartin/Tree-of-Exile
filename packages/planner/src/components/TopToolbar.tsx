@@ -308,12 +308,14 @@ export function TopToolbar({ tree, platform }: TopToolbarProps) {
         >
           {ALLOC_MODES.map(({ mode, label, dotClass, activeClass }) => {
             const isActive = allocMode === mode;
+            const shortcut = mode === 0 ? '0' : mode === 1 ? '1' : '2';
             return (
               <button
                 key={mode}
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => handleAllocModeSelect(mode)}
+                title={`${label} allocation mode (Shortcut: ${shortcut})`}
                 className={`inline-flex min-h-6 items-center gap-1.5 rounded px-2 py-0.5 text-[11px] font-medium border transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400 ${
                   isActive
                     ? activeClass
@@ -322,10 +324,37 @@ export function TopToolbar({ tree, platform }: TopToolbarProps) {
               >
                 <span className={`h-2 w-2 rounded-full ${dotClass}`} aria-hidden="true" />
                 <span>{label}</span>
+                <kbd className="rounded bg-zinc-950/70 px-1 text-[9px] font-mono text-zinc-400">
+                  {shortcut}
+                </kbd>
               </button>
             );
           })}
         </div>
+
+        {/* Active Weapon Set Quick Swap */}
+        <button
+          type="button"
+          onClick={() => setActiveWeaponSet(build.activeWeaponSet === 2 ? 1 : 2)}
+          aria-pressed={build.activeWeaponSet === 2}
+          title="Toggle Active Weapon Set I / II (Shortcut: X)"
+          className={`inline-flex min-h-6 items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400 ${
+            build.activeWeaponSet === 2
+              ? 'border-emerald-500/60 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+              : 'border-red-500/60 bg-red-500/20 text-red-200 hover:bg-red-500/30'
+          }`}
+        >
+          <span
+            className={`h-2 w-2 rounded-full ${
+              build.activeWeaponSet === 2 ? 'bg-emerald-400' : 'bg-red-400'
+            }`}
+            aria-hidden="true"
+          />
+          <span>{build.activeWeaponSet === 2 ? 'Active: Set II' : 'Active: Set I'}</span>
+          <kbd className="rounded bg-zinc-950/70 px-1 text-[9px] font-mono text-zinc-300">
+            X
+          </kbd>
+        </button>
 
         {/* Default Travel Attribute Selector */}
         <div

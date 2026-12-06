@@ -40,6 +40,7 @@ function getGemColorClass(gem: GemDef): string {
 export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills, snapshot }) => {
   const build = useBuildStore((s) => s.build);
   const setMainSocketGroup = useBuildStore((s) => s.setMainSocketGroup);
+  const setActiveWeaponSet = useBuildStore((s) => s.setActiveWeaponSet);
   const addSkillGroup = useBuildStore((s) => s.addSkillGroup);
   const removeSkillGroup = useBuildStore((s) => s.removeSkillGroup);
   const updateSkillGroup = useBuildStore((s) => s.updateSkillGroup);
@@ -277,7 +278,12 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills, snapshot }) =>
                 <div className="flex min-w-0 flex-1 items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setMainSocketGroup(groupIndex + 1)}
+                    onClick={() => {
+                      setMainSocketGroup(groupIndex + 1);
+                      if (group.weaponSet === 1 || group.weaponSet === 2) {
+                        setActiveWeaponSet(group.weaponSet);
+                      }
+                    }}
                     title={isMainGroup ? 'Main Active Skill Group' : 'Set as Main Skill Group'}
                     className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider transition ${
                       isMainGroup
@@ -303,6 +309,45 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills, snapshot }) =>
                 </div>
 
                 <div className="flex items-center gap-1.5">
+                  <div
+                    role="group"
+                    aria-label={`${group.label || `Group ${groupIndex + 1}`} Weapon Set`}
+                    title="Bind skill group to Weapon Set I, Set II, or follow active toolbar set (Auto)"
+                    className="inline-flex items-center overflow-hidden rounded border border-slate-700 bg-slate-950"
+                  >
+                    {(['auto', 1, 2] as const).map((wsOption) => {
+                      const currentWs = group.weaponSet ?? 'auto';
+                      const isSelected = currentWs === wsOption;
+                      const label = wsOption === 'auto' ? 'Auto' : wsOption === 1 ? 'I' : 'II';
+                      const activeColors =
+                        wsOption === 1
+                          ? 'bg-red-500/25 text-red-200 font-bold'
+                          : wsOption === 2
+                            ? 'bg-emerald-500/25 text-emerald-200 font-bold'
+                            : 'bg-amber-500/25 text-amber-200 font-semibold';
+                      return (
+                        <button
+                          key={String(wsOption)}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            updateSkillGroup(groupIndex, { weaponSet: wsOption });
+                            if (isMainGroup && (wsOption === 1 || wsOption === 2)) {
+                              setActiveWeaponSet(wsOption);
+                            }
+                          }}
+                          className={`px-1.5 py-0.5 text-[10px] transition ${
+                            isSelected
+                              ? activeColors
+                              : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   <label
                     className="flex cursor-pointer items-center gap-1 text-[10px] text-emerald-300/90"
                     title="Include this skill group in Multi-Skill Full DPS"

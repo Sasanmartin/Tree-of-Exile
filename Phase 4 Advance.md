@@ -6,12 +6,12 @@
 
 - **Latest Release Tag:** `v0.3.0` (commit `42e2b32`; `release-desktop.yml` [run 47664255079](https://github.com/Sasanmartin/Tree-of-Exile/actions/runs/47664255079) `success`)
 - **Active Branch:** `main`
-- **Last Verified Engine/Parity Commit:** Feature `A3` (updating on commit)
+- **Last Verified Engine/Parity Commit:** Feature `B1` (updating on commit)
 - **Baseline Metrics:**
   - Golden Oracle Parity (`check-golden.test.ts`): **16 / 16** builds passing (`rung-01`–`rung-12` + `community-01`–`community-04`) at `< 0.1%` tolerance
-  - Full Test Suite (`npm test`): **27 / 27** files, **166 / 166** tests passing
+  - Full Test Suite (`npm test`): **28 / 28** files, **169 / 169** tests passing
   - `ModParser` `0_5` Tree Coverage: **71.7%** (`4,342 / 6,058` lines)
-  - Benchmarks (`npm run bench`): `packLoadMs = 108.2 ms`, `singleCalcP50Ms = 1.49 ms`, `powerReportMs = 263.8 ms`
+  - Benchmarks (`npm run bench`): `packLoadMs = 93.4 ms`, `singleCalcP50Ms = 1.27 ms`, `powerReportMs = 253.7 ms`
 
 ---
 
@@ -22,7 +22,7 @@
 - [x] **A1** — Runes & Soul Cores (local vs. global mod routing, global rune effect, Soul Core limits, searchable picker UI)
 - [x] **A2** — Passive Tree Jewels & Radius Rings (`jewelRadii × 1.2`, Special uniques, spatial radius engine, disconnected allocation, canvas rings)
 - [x] **A3** — Flasks & Charms (`ModFlask`/`ModCharm` affixes, `FlaskEffect`/`CharmEffect` scaling, Belt charm slot budget, breakdown strip)
-- [ ] **B1** — Per-Skill Weapon Set Binding & Dual-Branch Canvas Polish (`Auto | Set I | Set II`, inactive dimming, `0/1/2/X` hotkeys)
+- [x] **B1** — Per-Skill Weapon Set Binding & Dual-Branch Canvas Polish (`Auto | Set I | Set II`, inactive dimming, `0/1/2/X` hotkeys)
 - [ ] **B2** — Live Item Upgrade Evaluator (paste/clipboard `Δ DPS` / `Δ EHP` diff preview & 1-click equip)
 - [ ] **B3** — Vite Bundle Code-Splitting (`< 500 kB` chunks) & Interactive Browser Visual QA
 - [ ] **C1** — Expanded `ModParser` (`71.7%` → `>= 85%`) & 12-Class Ascendancy Audit
@@ -69,10 +69,18 @@
 - **Key Files:** [extract-items.ts](file:///home/sasanmartin/projects/PoE/scripts/extract-items.ts), [items.json](file:///home/sasanmartin/projects/PoE/apps/desktop/public/packs/0_5/items.json), [types.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/types.ts), [modParser.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/modParser.ts), [item.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/item.ts), [calcSetup.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcSetup.ts), [calcPerform.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcPerform.ts), [flasksAndCharms.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/flasksAndCharms.test.ts), [itemCrafting.ts](file:///home/sasanmartin/projects/PoE/packages/planner/src/utils/itemCrafting.ts), [itemCrafting.test.ts](file:///home/sasanmartin/projects/PoE/packages/planner/src/utils/itemCrafting.test.ts), [ItemsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/ItemsPanel.tsx), [StatsBreakdownBar.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/StatsBreakdownBar.tsx).
 - **Verification:** `npm run typecheck` (0 errors), `npm run lint` (0 violations across 39 runtime + 21 test files), `npm test` (27/27 files, 166/166 tests, 16/16 golden parity), `npm run bench` (`packLoadMs: 108.2ms`, `singleCalcP50Ms: 1.49ms`), `npm --workspace=@poe2/desktop run build` (`1715` modules).
 
+### B1 — Per-Skill Weapon Set Binding & Dual-Branch Canvas Polish (2026-12-06)
+- **Summary:**
+  - Added `SkillWeaponSet` (`'auto' | 1 | 2`) on `SkillGroup` (`build.ts`), optional `weaponSet` on `FullDpsSkillEntry` (`types.ts`), and lossless PoB 2 XML `set1`/`set2` round-tripping in `codec.ts`.
+  - Updated `calcSetup.ts` (`weaponSetOverride` + resolving `activeWeaponSet` from the main skill group's explicit `weaponSet` binding before `'auto'`/`build.activeWeaponSet`) and refactored `calcPerform.ts` (`prepareEnvForOffence`) so each `includeInFullDPS` group evaluates on its own bound Weapon Set (`1` vs `2`).
+  - Added `Auto | I | II` segmented selectors in `SkillsPanel.tsx`, `0/1/2/X` shortcut hints + an `Active: Set I / II` quick-swap toggle in `TopToolbar.tsx`, inactive Weapon Set dashed dimmed branch rendering in `PassiveTreeCanvas.tsx`, and global `0/1/2/X` hotkeys in `PlannerApp.tsx`.
+- **Key Files:** [build.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/schema/build.ts), [types.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/types.ts), [codec.ts](file:///home/sasanmartin/projects/PoE/packages/pob2/src/codec.ts), [codec.test.ts](file:///home/sasanmartin/projects/PoE/packages/pob2/src/codec.test.ts), [calcSetup.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcSetup.ts), [calcPerform.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcPerform.ts), [weaponSetBinding.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/weaponSetBinding.test.ts), [SkillsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/SkillsPanel.tsx), [TopToolbar.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/TopToolbar.tsx), [PassiveTreeCanvas.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/PassiveTreeCanvas.tsx), [PlannerApp.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/PlannerApp.tsx).
+- **Verification:** `npm run typecheck` (0 errors), `npm run lint` (0 violations across 39 runtime + 22 test files), `npm test` (28/28 files, 169/169 tests, 16/16 golden parity), `npm run bench` (`packLoadMs: 93.4ms`, `singleCalcP50Ms: 1.27ms`), `npm --workspace=@poe2/desktop run build` (`1715` modules).
+
 ---
 
 ## Next Concrete Step
 
-- **Next Feature:** **B1 — Per-Skill Weapon Set Binding & Dual-Branch Canvas Polish**
-  1. Add per-skill Weapon Set binding (`'auto' | 1 | 2` or `skillSet` / group assignment) in [build.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/schema/build.ts), [SkillsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/SkillsPanel.tsx), and active skill calculation in [calcActiveSkill.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcActiveSkill.ts) / [calcPerform.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcPerform.ts).
-  2. Polish dual-branch Weapon Set I (`red`) / II (`green`) passive tree allocation UX in [PassiveTreeCanvas.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/PassiveTreeCanvas.tsx), [TopToolbar.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/TopToolbar.tsx), and [passiveSpec.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/tree/passiveSpec.ts): dim inactive Weapon Set branch nodes/edges and bind `0 / 1 / 2 / X` keyboard hotkeys to switch alloc mode / active weapon set cleanly.
+- **Next Feature:** **B2 — Live Item Upgrade Evaluator**
+  1. Add a pure upgrade-diff evaluator helper (`packages/core/src/calc/itemUpgrade.ts` + tests) that computes exact baseline vs candidate item `Δ DPS`, `Δ Full DPS`, `Δ EHP`, `Δ Life`, `Δ Mana`, `Δ ES`, `Δ Spirit`, and resist changes for any target slot via `calculateBuild`.
+  2. Integrate live paste/clipboard + craft/unique preview upgrade diff badges (`+DPS` / `+EHP` / `Δ Res`) and 1-click **Equip & Compare** action into [ItemsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/ItemsPanel.tsx).

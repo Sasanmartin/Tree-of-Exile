@@ -671,7 +671,16 @@ function parseGemElement(gemNode: OrderedXmlNode): Gem {
 function parseSkillGroupElement(skillNode: OrderedXmlNode): SkillGroup {
   const attrs = getNodeAttrs(skillNode);
   const children = getNodeChildren(skillNode, 'Skill');
-  const consumedAttrs = ['label', 'enabled', 'slot', 'mainActiveSkill', 'includeInFullDPS', 'groupCount'];
+  const consumedAttrs = [
+    'label',
+    'enabled',
+    'slot',
+    'mainActiveSkill',
+    'includeInFullDPS',
+    'groupCount',
+    'set1',
+    'set2',
+  ];
 
   let enabled = true;
   if (attrs.enabled !== undefined) {
@@ -701,6 +710,13 @@ function parseSkillGroupElement(skillNode: OrderedXmlNode): SkillGroup {
     }
   }
 
+  let weaponSet: 'auto' | 1 | 2 | undefined;
+  if (attrs.set1 !== undefined || attrs.set2 !== undefined) {
+    const s1 = attrs.set1 !== 'false';
+    const s2 = attrs.set2 !== 'false';
+    weaponSet = s1 && !s2 ? 1 : !s1 && s2 ? 2 : 'auto';
+  }
+
   const gems: Gem[] = [];
   const unknownChildren: UnknownXmlElement[] = [];
 
@@ -725,6 +741,7 @@ function parseSkillGroupElement(skillNode: OrderedXmlNode): SkillGroup {
     ...(mainActiveSkill !== undefined ? { mainActiveSkill } : {}),
     ...(includeInFullDPS !== undefined ? { includeInFullDPS } : {}),
     ...(groupCount !== undefined ? { groupCount } : {}),
+    ...(weaponSet !== undefined ? { weaponSet } : {}),
     gems,
     ...(unknown ? { unknown } : {}),
   };
@@ -1529,6 +1546,13 @@ function serializeSkillGroupElement(group: SkillGroup): OrderedXmlNode {
     ...(group.mainActiveSkill !== undefined ? { mainActiveSkill: String(group.mainActiveSkill) } : {}),
     ...(group.includeInFullDPS !== undefined ? { includeInFullDPS: String(group.includeInFullDPS) } : {}),
     ...(group.groupCount !== undefined ? { groupCount: String(group.groupCount) } : {}),
+    ...(group.weaponSet === 1
+      ? { set1: 'true', set2: 'false' }
+      : group.weaponSet === 2
+        ? { set1: 'false', set2: 'true' }
+        : group.weaponSet === 'auto'
+          ? { set1: 'true', set2: 'true' }
+          : {}),
   };
 
   if (group.unknown?.attrs) {

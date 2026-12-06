@@ -187,6 +187,8 @@ export interface InitEnvOptions {
   excludeNodes?: Set<number> | number[];
   /** Pre-parsed equipped items keyed by normalized slot name (avoids re-parsing items in Power Report). */
   preParsedEquippedBySlot?: Record<string, ParsedItem>;
+  /** Override active Weapon Set (`1 | 2`) for per-skill Full DPS evaluation. */
+  weaponSetOverride?: 1 | 2;
 }
 
 /**
@@ -458,7 +460,24 @@ export function prepareBaseEnv(
   modDB.conditions['Buffed'] = true;
   modDB.conditions['Combat'] = true;
   modDB.conditions['Effective'] = true;
-  const activeWeaponSet: 1 | 2 = build.activeWeaponSet === 2 ? 2 : 1;
+
+  const skillSetIndex = Math.min(
+    Math.max(0, build.activeSkillSet ?? 0),
+    Math.max(0, (build.skillSets?.length ?? 1) - 1),
+  );
+  const activeSkillSet = build.skillSets?.[skillSetIndex] ?? build.skillSets?.[0];
+  const activeSkillGroups = activeSkillSet?.groups ?? [];
+  const mainGroup =
+    activeSkillGroups[Math.max(0, (build.mainSocketGroup ?? 1) - 1)] ??
+    activeSkillGroups[0];
+  const activeWeaponSet: 1 | 2 =
+    options?.weaponSetOverride === 1 || options?.weaponSetOverride === 2
+      ? options.weaponSetOverride
+      : mainGroup?.weaponSet === 1 || mainGroup?.weaponSet === 2
+        ? mainGroup.weaponSet
+        : build.activeWeaponSet === 2
+          ? 2
+          : 1;
   modDB.conditions[`WeaponSet${activeWeaponSet}`] = true;
 
   // Apply build.config toggles & numeric inputs
@@ -555,13 +574,6 @@ export function prepareBaseEnv(
   if (enemyArmour > 0) {
     enemyDB.newMod('Armour', 'BASE', enemyArmour, 'Config');
   }
-
-  const skillSetIndex = Math.min(
-    Math.max(0, build.activeSkillSet ?? 0),
-    Math.max(0, (build.skillSets?.length ?? 1) - 1),
-  );
-  const activeSkillSet = build.skillSets?.[skillSetIndex] ?? build.skillSets?.[0];
-  const activeSkillGroups = activeSkillSet?.groups ?? [];
 
   const equippedBySlot: Record<string, ParsedItem> = {};
   const excludeSet = options?.excludeNodes

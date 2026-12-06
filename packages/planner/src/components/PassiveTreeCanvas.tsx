@@ -231,6 +231,8 @@ export function PassiveTreeCanvas({
   const hoveredDeltaNonceRef = useRef(0);
 
   const spec = build.specs[build.activeSpec] ?? build.specs[0]!;
+  const activeWeaponSet: 1 | 2 =
+    snapshot?.activeWeaponSet ?? (build.activeWeaponSet === 2 ? 2 : 1);
   const activeClass = useMemo(() => getActiveClass(tree, spec), [tree, spec]);
   const activeAsc = useMemo(
     () => getActiveAscendancy(tree, spec, activeClass),
@@ -1023,15 +1025,35 @@ export function PassiveTreeCanvas({
           ctx.stroke();
           ctx.setLineDash([]);
         } else if (isAllocatedEdge) {
-          let edgeColor = '#eab308'; // mode 0 Gold
           if (modeA === 1 || modeB === 1) {
-            edgeColor = '#ef4444'; // mode 1 Red
+            if (activeWeaponSet === 1) {
+              ctx.strokeStyle = '#ef4444';
+              ctx.lineWidth = Math.max(10, 3 / camera.zoom);
+              ctx.stroke();
+            } else {
+              ctx.strokeStyle = 'rgba(239, 68, 68, 0.28)';
+              ctx.lineWidth = Math.max(6, 1.8 / camera.zoom);
+              ctx.setLineDash([Math.max(10, 4 / camera.zoom), Math.max(8, 3 / camera.zoom)]);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
           } else if (modeA === 2 || modeB === 2) {
-            edgeColor = '#22c55e'; // mode 2 Green
+            if (activeWeaponSet === 2) {
+              ctx.strokeStyle = '#22c55e';
+              ctx.lineWidth = Math.max(10, 3 / camera.zoom);
+              ctx.stroke();
+            } else {
+              ctx.strokeStyle = 'rgba(34, 197, 94, 0.28)';
+              ctx.lineWidth = Math.max(6, 1.8 / camera.zoom);
+              ctx.setLineDash([Math.max(10, 4 / camera.zoom), Math.max(8, 3 / camera.zoom)]);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+          } else {
+            ctx.strokeStyle = '#eab308';
+            ctx.lineWidth = Math.max(10, 3 / camera.zoom);
+            ctx.stroke();
           }
-          ctx.strokeStyle = edgeColor;
-          ctx.lineWidth = Math.max(10, 3 / camera.zoom);
-          ctx.stroke();
         } else {
           ctx.strokeStyle = '#334155';
           ctx.lineWidth = Math.max(5, 1.4 / camera.zoom);
@@ -1165,16 +1187,30 @@ export function PassiveTreeCanvas({
         strokeWidth = Math.max(5, 2.2 / camera.zoom);
       } else if (isAllocated) {
         if (mode === 1) {
-          fillStyle = '#7f1d1d';
-          strokeStyle = '#ef4444';
+          if (activeWeaponSet === 1) {
+            fillStyle = '#7f1d1d';
+            strokeStyle = '#ef4444';
+            strokeWidth = Math.max(4.5, 2 / camera.zoom);
+          } else {
+            fillStyle = 'rgba(127, 29, 29, 0.32)';
+            strokeStyle = 'rgba(239, 68, 68, 0.42)';
+            strokeWidth = Math.max(3, 1.3 / camera.zoom);
+          }
         } else if (mode === 2) {
-          fillStyle = '#14532d';
-          strokeStyle = '#22c55e';
+          if (activeWeaponSet === 2) {
+            fillStyle = '#14532d';
+            strokeStyle = '#22c55e';
+            strokeWidth = Math.max(4.5, 2 / camera.zoom);
+          } else {
+            fillStyle = 'rgba(20, 83, 45, 0.32)';
+            strokeStyle = 'rgba(34, 197, 94, 0.42)';
+            strokeWidth = Math.max(3, 1.3 / camera.zoom);
+          }
         } else {
           fillStyle = '#713f12';
           strokeStyle = '#eab308';
+          strokeWidth = Math.max(4.5, 2 / camera.zoom);
         }
-        strokeWidth = Math.max(4.5, 2 / camera.zoom);
       } else if (isPathPreview) {
         const effectivePreviewMode = getEffectiveAllocMode(node, allocMode);
         if (effectivePreviewMode === 1) {
@@ -1288,6 +1324,7 @@ export function PassiveTreeCanvas({
     highlightedRadiusColorByNodeId,
     hoveredNodeId,
     allocMode,
+    activeWeaponSet,
     defaultAttribute,
     powerHeatmapEnabled,
     powerReportMetric,

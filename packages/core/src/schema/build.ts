@@ -91,6 +91,9 @@ export const GemSchema = z.object({
 });
 export type Gem = z.infer<typeof GemSchema>;
 
+export const SkillWeaponSetSchema = z.union([z.literal('auto'), z.literal(1), z.literal(2)]);
+export type SkillWeaponSet = z.infer<typeof SkillWeaponSetSchema>;
+
 export const SkillGroupSchema = z.object({
   label: z.string().optional(),
   enabled: z.boolean().default(true),
@@ -98,6 +101,7 @@ export const SkillGroupSchema = z.object({
   mainActiveSkill: z.number().int().optional(),
   includeInFullDPS: z.boolean().optional(),
   groupCount: z.number().int().min(1).optional(),
+  weaponSet: SkillWeaponSetSchema.optional(),
   gems: z.array(GemSchema).default([]),
   unknown: UnknownXmlSchema.optional(),
 });

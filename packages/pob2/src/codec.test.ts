@@ -456,6 +456,42 @@ describe('PoB 2 Share-Code & XML Codec (@poe2/pob2)', () => {
       expect(reparsed.config['frenzyCharges']).toBe(5);
     });
 
+    it('round-trips per-skill weaponSet bindings via set1/set2 attributes', () => {
+      const xml = `<PathOfBuilding2>
+  <Build level="50" className="Witch"/>
+  <Tree activeSpec="1"><Spec treeVersion="0_5" classId="1" nodes="1"/></Tree>
+  <Items activeItemSet="1"><ItemSet id="1"/></Items>
+  <Skills activeSkillSet="1">
+    <SkillSet id="1">
+      <Skill enabled="true" label="Set 1 Group" set1="true" set2="false"><Gem gemId="Arc" level="10" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true" label="Set 2 Group" set1="false" set2="true"><Gem gemId="Spark" level="10" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true" label="Auto Group" set1="true" set2="true"><Gem gemId="Orb of Storms" level="10" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true" label="Legacy Group"><Gem gemId="Ball Lightning" level="10" quality="0" enabled="true"/></Skill>
+    </SkillSet>
+  </Skills>
+  <Config/>
+</PathOfBuilding2>`;
+
+      const parsed = parsePob2Xml(xml);
+      const groups = parsed.skillSets[0]!.groups;
+      expect(groups[0]!.weaponSet).toBe(1);
+      expect(groups[1]!.weaponSet).toBe(2);
+      expect(groups[2]!.weaponSet).toBe('auto');
+      expect(groups[3]!.weaponSet).toBeUndefined();
+
+      const outXml = serializePob2Xml(parsed);
+      expect(outXml).toContain('set1="true" set2="false"');
+      expect(outXml).toContain('set1="false" set2="true"');
+      expect(outXml).toContain('set1="true" set2="true"');
+      const reparsed = parsePob2Xml(outXml);
+      expect(reparsed.skillSets[0]!.groups.map((g) => g.weaponSet)).toEqual([
+        1,
+        2,
+        'auto',
+        undefined,
+      ]);
+    });
+
     it('rejects XML with DOCTYPE or ENTITY declarations to prevent XXE attacks', () => {
       const xxeXml = `<?xml version="1.0"?>
 <!DOCTYPE lolz [

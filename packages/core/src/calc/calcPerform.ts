@@ -7,6 +7,7 @@ import {
   ModFlag,
   round,
   SkillType,
+  MinionSummary,
   type CalcSnapshot,
   type FullDpsSkillEntry,
   type GameData,
@@ -25,7 +26,7 @@ import {
   prepareBaseEnv,
   type CalcEnv,
 } from './calcSetup';
-import { calculateDefence } from './calcDefence';
+import { calculateDefence, type DefenceResult } from './calcDefence';
 import {
   applyGlobalEffectsAndBuffs,
   buildActiveSkillForGroup,
@@ -35,16 +36,17 @@ import {
 import { calculateOffence } from './calcOffence';
 import { calculateMinionGroups } from './calcMinion';
 
-/**
- * Runs the PoB 2 `CalcPerform` -> `CalcDefence` -> `CalcActiveSkill` -> `CalcOffence`
- * pipeline on an initialized `CalcEnv` and returns a complete `CalcSnapshot`.
- *
- * // Ported from src/Modules/CalcPerform.lua#L480-L650 @ bb52d6b
- */
-export function performCalc(
-  env: CalcEnv,
-  options?: { skipFullDps?: boolean },
-): CalcSnapshot {
+interface PreparedOffenceContext {
+  env: CalcEnv;
+  defence: DefenceResult;
+  activeBuffs: string[];
+  activeCurses: string[];
+  minionSummaries: MinionSummary[];
+  rage: number;
+  maxRage: number;
+}
+
+function prepareEnvForOffence(env: CalcEnv): PreparedOffenceContext {
   const {
     skills,
     itemsPack,
@@ -55,11 +57,6 @@ export function performCalc(
     activeSkillGroups,
     config,
     enemyLevel,
-    baseStr,
-    baseDex,
-    baseInt,
-    activeWeaponSet,
-    unsupportedMods,
   } = env;
 
   // Calculate Str, Dex, Int twice so PerStat / PercentStat dependencies resolve
@@ -251,6 +248,44 @@ export function performCalc(
     }
   }
 
+  const minionSummaries = calculateMinionGroups(env, defence, minionAuraMods);
+  return {
+    env,
+    defence,
+    activeBuffs,
+    activeCurses,
+    minionSummaries,
+    rage,
+    maxRage,
+  };
+}
+
+/**
+ * Runs the PoB 2 `CalcPerform` -> `CalcDefence` -> `CalcActiveSkill` -> `CalcOffence`
+ * pipeline on an initialized `CalcEnv` and returns a complete `CalcSnapshot`.
+ *
+ * // Ported from src/Modules/CalcPerform.lua#L480-L650 @ bb52d6b
+ */
+export function performCalc(
+  env: CalcEnv,
+  options?: { skipFullDps?: boolean },
+): CalcSnapshot {
+  const {
+    skills,
+    modDB,
+    enemyDB,
+    playerOutput,
+    activeSkillGroups,
+    baseStr,
+    baseDex,
+    baseInt,
+    activeWeaponSet,
+    unsupportedMods,
+  } = env;
+
+  const primaryCtx = prepareEnvForOffence(env);
+  const { defence, activeBuffs, activeCurses, minionSummaries, rage, maxRage } = primaryCtx;
+
   // Resolve active skill + supports + SkillModList
   const activeSkill = resolveActiveSkill(env);
 
@@ -261,11 +296,9 @@ export function performCalc(
     activeSkill,
   });
 
-  // Run Minion pipeline (Data/Minions.lua + monsterLifeTable/DamageTable + auras + enemyDB curses)
-  const minionSummaries = calculateMinionGroups(env, defence, minionAuraMods);
   const minionSummary = minionSummaries[0];
 
-  // Multi-skill Full DPS aggregator (`includeInFullDPS` + `groupCount`, DoT deduplication)
+  // Multi-skill Full DPS aggregator (`includeInFullDPS` + `groupCount` + per-skill `weaponSet`, DoT deduplication)
   let fullDps = offence.combinedDps;
   let fullDpsSkills: FullDpsSkillEntry[] | undefined;
   const hasFullDpsGroups =
@@ -279,11 +312,30 @@ export function performCalc(
     let maxBleedDps = 0;
     let sumPoisonDps = 0;
     const mainGroupIdx = Math.max(0, (env.build.mainSocketGroup ?? 1) - 1);
+    let altCtx: { weaponSet: 1 | 2; ctx: PreparedOffenceContext } | null = null;
+
+    const getContextForWeaponSet = (targetSet: 1 | 2): PreparedOffenceContext => {
+      if (targetSet === env.activeWeaponSet) {
+        return primaryCtx;
+      }
+      if (!altCtx || altCtx.weaponSet !== targetSet) {
+        const altEnv = prepareBaseEnv(env.build, env.tree, env.skills, env.itemsPack, {
+          weaponSetOverride: targetSet,
+        });
+        altCtx = { weaponSet: targetSet, ctx: prepareEnvForOffence(altEnv) };
+      }
+      return altCtx.ctx;
+    };
 
     for (let gIdx = 0; gIdx < activeSkillGroups.length; gIdx++) {
       const group = activeSkillGroups[gIdx]!;
       if (group.enabled === false || group.includeInFullDPS !== true) continue;
       const count = Math.max(1, group.groupCount ?? 1);
+      const grpWeaponSet: 1 | 2 =
+        group.weaponSet === 1 || group.weaponSet === 2
+          ? group.weaponSet
+          : env.activeWeaponSet;
+      const targetCtx = getContextForWeaponSet(grpWeaponSet);
 
       const firstMinionGem = group.gems.find((gem) => {
         if (gem.enabled === false) return false;
@@ -296,7 +348,7 @@ export function performCalc(
 
       if (firstMinionGem) {
         const { effectDef } = resolveGemAndEffect(firstMinionGem, skills);
-        const matchingMinion = minionSummaries.find(
+        const matchingMinion = targetCtx.minionSummaries.find(
           (m) => m.skillName === effectDef?.name,
         );
         if (matchingMinion) {
@@ -307,6 +359,7 @@ export function performCalc(
             skillName: matchingMinion.skillName,
             skillId: effectDef?.id ?? matchingMinion.skillName,
             count,
+            weaponSet: grpWeaponSet,
             hitDps,
             igniteDps: 0,
             bleedDps: 0,
@@ -318,18 +371,17 @@ export function performCalc(
         continue;
       }
 
-      const builtGroup =
-        gIdx === mainGroupIdx
-          ? activeSkill
-          : buildActiveSkillForGroup(env, group);
-      const grpOffence =
-        gIdx === mainGroupIdx
-          ? offence
-          : calculateOffence({
-              env,
-              defence,
-              activeSkill: builtGroup,
-            });
+      const useMainCached = gIdx === mainGroupIdx && grpWeaponSet === env.activeWeaponSet;
+      const builtGroup = useMainCached
+        ? activeSkill
+        : buildActiveSkillForGroup(targetCtx.env, group);
+      const grpOffence = useMainCached
+        ? offence
+        : calculateOffence({
+            env: targetCtx.env,
+            defence: targetCtx.defence,
+            activeSkill: builtGroup,
+          });
       const grpSkillName = builtGroup.activeSkillName;
       const grpSkillId = builtGroup.activeSkillId;
 
@@ -346,6 +398,7 @@ export function performCalc(
         skillName: grpSkillName,
         skillId: grpSkillId,
         count,
+        weaponSet: grpWeaponSet,
         hitDps,
         igniteDps,
         bleedDps,

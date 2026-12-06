@@ -213,6 +213,37 @@ export function PlannerApp({ platform }: PlannerAppProps) {
       if (mod && !e.shiftKey && key === 'z') {
         e.preventDefault();
         useBuildStore.temporal.getState().undo();
+        return;
+      }
+
+      if (!mod && !e.altKey) {
+        if (key === '0') {
+          e.preventDefault();
+          useUiStore.getState().setAllocMode(0);
+          return;
+        }
+        if (key === '1') {
+          e.preventDefault();
+          useUiStore.getState().setAllocMode(1);
+          useBuildStore.getState().setActiveWeaponSet(1);
+          return;
+        }
+        if (key === '2') {
+          e.preventDefault();
+          useUiStore.getState().setAllocMode(2);
+          useBuildStore.getState().setActiveWeaponSet(2);
+          return;
+        }
+        if (key === 'x') {
+          e.preventDefault();
+          const curSet = useBuildStore.getState().build.activeWeaponSet;
+          const nextSet: 1 | 2 = curSet === 2 ? 1 : 2;
+          useBuildStore.getState().setActiveWeaponSet(nextSet);
+          const curMode = useUiStore.getState().allocMode;
+          if (curMode === 1 || curMode === 2) {
+            useUiStore.getState().setAllocMode(nextSet);
+          }
+        }
       }
     };
 
