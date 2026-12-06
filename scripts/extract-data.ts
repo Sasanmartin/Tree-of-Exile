@@ -10,6 +10,7 @@ import {
   SkillType,
   type GemDef,
   type GrantedEffectDef,
+  type ModTag,
   type SkillLevelData,
   type SkillStatSet,
   type SkillsPack,
@@ -1205,6 +1206,8 @@ const SKILL_LUA_FILES = [
   'sup_dex.lua',
   'sup_int.lua',
   'sup_str.lua',
+  'minion.lua',
+  'other.lua',
 ];
 
 const EXTRA_SKILL_TYPES: Record<string, number> = {
@@ -1324,6 +1327,21 @@ class SkillLuaParser {
   }
 
   private parseString(): string {
+    if (this.src[this.pos] === '[' && /^\[=*\[/.test(this.src.slice(this.pos))) {
+      const m = /^\[(=*)\[/.exec(this.src.slice(this.pos))!;
+      const eq = m[1]!;
+      this.pos += m[0].length;
+      const close = `]${eq}]`;
+      const endIdx = this.src.indexOf(close, this.pos);
+      if (endIdx < 0) {
+        const rest = this.src.slice(this.pos);
+        this.pos = this.src.length;
+        return rest;
+      }
+      const out = this.src.slice(this.pos, endIdx);
+      this.pos = endIdx + close.length;
+      return out;
+    }
     const quote = this.src[this.pos]!;
     this.pos++;
     let out = '';
@@ -1346,7 +1364,9 @@ class SkillLuaParser {
   }
 
   private parseNumber(): number {
-    const m = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(this.src.slice(this.pos));
+    const m = /^-?(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(
+      this.src.slice(this.pos),
+    );
     if (!m) throw new Error(`Expected number at ${this.pos}`);
     this.pos += m[0].length;
     return Number(m[0]);
@@ -1385,7 +1405,6 @@ class SkillLuaParser {
         this.pos += w.length;
         if (w === 'function' || w === 'if' || w === 'for' || w === 'while' || w === 'repeat' || w === 'do') {
           if (w === 'if' || w === 'for' || w === 'while') {
-            // Look ahead: Lua 'do' or 'then' closes its header, only one 'end' pairs with if/for/while!
             depth++;
           } else if (w !== 'do') {
             depth++;
@@ -1419,17 +1438,40 @@ class SkillLuaParser {
   }
 
   private parseExpr(): unknown {
-    const val = this.parsePrimaryExpr();
-    this.skipWs();
-    if (this.src[this.pos] === '|') {
-      let acc = typeof val === 'number' ? val : 0;
-      while (this.src[this.pos] === '|') {
+    let val = this.parsePrimaryExpr();
+    while (this.pos < this.src.length) {
+      this.skipWs();
+      const ch = this.src[this.pos];
+      if (ch === '|') {
+        let acc = typeof val === 'number' ? val : 0;
+        while (this.src[this.pos] === '|') {
+          this.pos++;
+          const rhs = this.parsePrimaryExpr();
+          acc = or64(acc, typeof rhs === 'number' ? rhs : 0);
+          this.skipWs();
+        }
+        val = acc;
+        continue;
+      }
+      if ((ch === '+' || ch === '-' || ch === '*' || ch === '/') && this.src[this.pos + 1] !== '-') {
+        const op = ch;
         this.pos++;
         const rhs = this.parsePrimaryExpr();
-        acc = or64(acc, typeof rhs === 'number' ? rhs : 0);
-        this.skipWs();
+        if (typeof val === 'number' && typeof rhs === 'number') {
+          if (op === '+') val = val + rhs;
+          else if (op === '-') val = val - rhs;
+          else if (op === '*') val = val * rhs;
+          else if (op === '/' && rhs !== 0) val = val / rhs;
+        }
+        continue;
       }
-      return acc;
+      if (this.src.slice(this.pos, this.pos + 2) === '..') {
+        this.pos += 2;
+        const rhs = this.parsePrimaryExpr();
+        val = `${String(val ?? '')}${String(rhs ?? '')}`;
+        continue;
+      }
+      break;
     }
     return val;
   }
@@ -1438,8 +1480,28 @@ class SkillLuaParser {
     const ch = this.peek();
     if (ch === '{') return this.parseTable();
     if (ch === '"' || ch === "'") return this.parseString();
-    if (ch !== undefined && (ch === '-' || (ch >= '0' && ch <= '9'))) {
+    if (ch === '[' && /^\[=*\[/.test(this.src.slice(this.pos))) return this.parseString();
+    if (ch === '(') {
+      this.pos++;
+      const inner = this.parseExpr();
+      if (this.peek() === ')') this.pos++;
+      return inner;
+    }
+    if (
+      ch !== undefined &&
+      ((ch >= '0' && ch <= '9') ||
+        (ch === '.' && this.src[this.pos + 1] !== undefined && this.src[this.pos + 1]! >= '0' && this.src[this.pos + 1]! <= '9'))
+    ) {
       return this.parseNumber();
+    }
+    if (ch === '-') {
+      const slice = this.src.slice(this.pos);
+      if (/^-(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?|\.\d+)/.test(slice)) {
+        return this.parseNumber();
+      }
+      this.pos++;
+      const rhs = this.parsePrimaryExpr();
+      return typeof rhs === 'number' ? -rhs : null;
     }
     const ident = this.parseIdentPath();
     if (ident === 'function') {
@@ -1477,7 +1539,7 @@ class SkillLuaParser {
           args,
         };
       }
-      if (ident === 'bit.bor') {
+      if (ident === 'bit.bor' || ident === 'bor') {
         return args.reduce<number>((acc, item) => or64(acc, typeof item === 'number' ? item : 0), 0);
       }
       return null;
@@ -1533,6 +1595,61 @@ class SkillLuaParser {
   }
 }
 
+const SKILL_DATA_TO_MOD_NAME: Record<string, string> = {
+  PhysicalMin: 'PhysicalMin',
+  PhysicalMax: 'PhysicalMax',
+  FireMin: 'FireMin',
+  FireMax: 'FireMax',
+  ColdMin: 'ColdMin',
+  ColdMax: 'ColdMax',
+  LightningMin: 'LightningMin',
+  LightningMax: 'LightningMax',
+  ChaosMin: 'ChaosMin',
+  ChaosMax: 'ChaosMax',
+  PhysicalDot: 'PhysicalDot',
+  FireDot: 'FireDot',
+  ColdDot: 'ColdDot',
+  LightningDot: 'LightningDot',
+  ChaosDot: 'ChaosDot',
+  duration: 'Duration',
+  critChance: 'CritChance',
+  cooldown: 'Cooldown',
+  radius: 'AreaOfEffect',
+  chains: 'BeamChainCountMax',
+  projectiles: 'ProjectileCount',
+};
+
+function convertLuaModTags(rawArgs: unknown[]): ModTag[] | undefined {
+  const tags: ModTag[] = [];
+  for (const arg of rawArgs) {
+    if (!isLuaObj(arg)) continue;
+    const m = arg._map;
+    if (typeof m['type'] !== 'string') continue;
+    const tag: Record<string, unknown> = { type: m['type'] };
+    for (const k of [
+      'var',
+      'stat',
+      'div',
+      'limit',
+      'limitVar',
+      'neg',
+      'effectType',
+      'skillType',
+      'keywordFlags',
+      'actor',
+      'percent',
+      'base',
+      'modFlags',
+    ]) {
+      if (m[k] !== undefined && m[k] !== null) {
+        tag[k] = m[k];
+      }
+    }
+    tags.push(tag as ModTag);
+  }
+  return tags.length > 0 ? tags : undefined;
+}
+
 function convertLuaStatMap(rawStatMap: unknown): Record<string, StatMapEntry[]> | undefined {
   if (!isLuaObj(rawStatMap)) return undefined;
   const out: Record<string, StatMapEntry[]> = {};
@@ -1541,45 +1658,81 @@ function convertLuaStatMap(rawStatMap: unknown): Record<string, StatMapEntry[]> 
     const mods: StatMapEntry['mods'] = [];
     let div: number | undefined;
     let mult: number | undefined;
+    let entryValue: unknown;
     for (const item of rawList._array) {
       if (typeof item === 'object' && item !== null && '_luaCall' in item) {
         const call = item as { _luaCall: string; args: unknown[] };
         if (call._luaCall === 'mod') {
-          const [mName, mType, mVal, mFlags, mKwFlags] = call.args;
+          const [mName, mType, mVal, mFlags, mKwFlags, ...restArgs] = call.args;
           if (typeof mName === 'string' && typeof mType === 'string') {
+            const tags = convertLuaModTags(restArgs);
             mods.push({
               name: mName,
               type: mType as 'BASE' | 'INC' | 'MORE' | 'FLAG' | 'OVERRIDE',
-              value: mVal ?? null,
+              value: isLuaObj(mVal) ? null : (mVal ?? null),
               ...(typeof mFlags === 'number' && mFlags !== 0 ? { flags: mFlags } : {}),
               ...(typeof mKwFlags === 'number' && mKwFlags !== 0 ? { keywordFlags: mKwFlags } : {}),
+              ...(tags ? { tags } : {}),
             });
           }
         } else if (call._luaCall === 'flag') {
-          const [fName] = call.args;
+          const [fName, ...restArgs] = call.args;
           if (typeof fName === 'string') {
+            const tags = convertLuaModTags(restArgs);
             mods.push({
               name: fName,
               type: 'FLAG',
               value: true,
+              ...(tags ? { tags } : {}),
             });
+          }
+        } else if (call._luaCall === 'skill') {
+          const [sName, sVal, ...restArgs] = call.args;
+          if (typeof sName === 'string') {
+            const mappedName = SKILL_DATA_TO_MOD_NAME[sName];
+            if (mappedName) {
+              const tags = convertLuaModTags(restArgs);
+              mods.push({
+                name: mappedName,
+                type: 'BASE',
+                value: isLuaObj(sVal) ? null : (sVal ?? null),
+                ...(tags ? { tags } : {}),
+              });
+            }
           }
         }
       }
     }
     if (typeof rawList._map['div'] === 'number') div = rawList._map['div'];
     if (typeof rawList._map['mult'] === 'number') mult = rawList._map['mult'];
+    if (rawList._map['value'] !== undefined && !isLuaObj(rawList._map['value'])) {
+      entryValue = rawList._map['value'];
+    }
     if (mods.length > 0) {
       out[statName] = [
         {
           mods,
           ...(div !== undefined ? { div } : {}),
           ...(mult !== undefined ? { mult } : {}),
+          ...(entryValue !== undefined ? { value: entryValue } : {}),
         },
       ];
     }
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function extractGlobalSkillStatMap(pob2Root: string): Record<string, StatMapEntry[]> {
+  const ssmPath = path.join(pob2Root, 'src', 'Data', 'SkillStatMap.lua');
+  if (!fs.existsSync(ssmPath)) return {};
+  const txt = fs.readFileSync(ssmPath, 'utf-8');
+  const fnReturnIdx = txt.indexOf('return function');
+  const tableReturnIdx = txt.indexOf('return {', fnReturnIdx >= 0 ? fnReturnIdx + 6 : 0);
+  if (tableReturnIdx < 0) return {};
+  const braceStart = txt.indexOf('{', tableReturnIdx);
+  const parser = new SkillLuaParser(txt.slice(braceStart));
+  const rawTable = parser.parseTable();
+  return convertLuaStatMap(rawTable) ?? {};
 }
 
 function convertLuaConstStats(raw: unknown): Array<[string, number]> {
@@ -1627,10 +1780,16 @@ function convertLuaLevels(raw: unknown): Record<string, SkillLevelData> {
       ...(typeof m['critChance'] === 'number' ? { critChance: m['critChance'] } : {}),
       ...(Object.keys(costObj).length > 0 ? { cost: costObj } : {}),
       ...(typeof m['manaMultiplier'] === 'number' ? { manaMultiplier: m['manaMultiplier'] } : {}),
+      ...(typeof m['costMultiplier'] === 'number' ? { costMultiplier: m['costMultiplier'] } : {}),
+      ...(typeof m['cooldown'] === 'number' ? { cooldown: m['cooldown'] } : {}),
+      ...(typeof m['reloadTime'] === 'number' ? { reloadTime: m['reloadTime'] } : {}),
       ...(typeof m['baseMultiplier'] === 'number' ? { baseMultiplier: m['baseMultiplier'] } : {}),
       ...(typeof m['attackSpeedMultiplier'] === 'number' ? { attackSpeedMultiplier: m['attackSpeedMultiplier'] } : {}),
       ...(typeof m['attackTime'] === 'number' ? { attackTime: m['attackTime'] } : {}),
       ...(typeof m['spiritReservationFlat'] === 'number' ? { spiritReservationFlat: m['spiritReservationFlat'] } : {}),
+      ...(typeof m['spiritReservationPercent'] === 'number'
+        ? { spiritReservationPercent: m['spiritReservationPercent'] }
+        : {}),
       ...(interp && interp.length > 0 ? { statInterpolation: interp } : {}),
       ...(typeof m['actorLevel'] === 'number' ? { actorLevel: m['actorLevel'] } : {}),
       values,
@@ -1642,23 +1801,37 @@ function convertLuaLevels(raw: unknown): Record<string, SkillLevelData> {
 function mergeUpstreamSkillsAndGems(
   pob2Root: string,
   gemsDumpPath: string,
-  skillIds: string[],
+  seedSkillIds: string[],
   skills: Record<string, GrantedEffectDef>,
   gems: Record<string, GemDef>,
-): void {
+): Record<string, StatMapEntry[]> {
   const skillsDir = path.join(pob2Root, 'src', 'Data', 'Skills');
-  const wanted = new Set(skillIds);
+  const rawGems = JSON.parse(
+    fs.readFileSync(gemsDumpPath, 'utf-8'),
+  ) as Record<
+    string,
+    GemDef & { gameId?: string; additionalGrantedEffectIds?: string[] }
+  >;
 
+  const wanted = new Set<string>(seedSkillIds);
+  for (const g of Object.values(rawGems)) {
+    if (!g) continue;
+    if (g.grantedEffectId) wanted.add(g.grantedEffectId);
+    for (const extraId of g.additionalGrantedEffectIds ?? []) {
+      wanted.add(extraId);
+    }
+  }
+
+  const skillDeclRe = /^skills\["([^"]+)"\]\s*=\s*\{/gm;
   for (const file of SKILL_LUA_FILES) {
     const fullPath = path.join(skillsDir, file);
     if (!fs.existsSync(fullPath)) continue;
     const txt = fs.readFileSync(fullPath, 'utf-8');
-    for (const id of skillIds) {
-      if (skills[id]) continue;
-      const marker = `skills["${id}"] = {`;
-      const idx = txt.indexOf(marker);
-      if (idx < 0) continue;
-      const braceStart = txt.indexOf('{', idx);
+    let match: RegExpExecArray | null;
+    while ((match = skillDeclRe.exec(txt)) !== null) {
+      const id = match[1]!;
+      if (!wanted.has(id) || skills[id]) continue;
+      const braceStart = match.index + match[0].length - 1;
       const parser = new SkillLuaParser(txt.slice(braceStart));
       const tbl = parser.parseTable()._map;
 
@@ -1745,10 +1918,9 @@ function mergeUpstreamSkillsAndGems(
     }
   }
 
-  const rawGems = JSON.parse(fs.readFileSync(gemsDumpPath, 'utf-8')) as Record<string, GemDef & { gameId?: string }>;
   for (const [gameId, g] of Object.entries(rawGems)) {
     if (!g || !wanted.has(g.grantedEffectId)) continue;
-    const variantKey = g.variantId || g.id || g.grantedEffectId;
+    const variantKey = g.variantId || g.id || g.grantedEffectId || gameId;
     if (gems[variantKey]) continue;
     const def: GemDef = {
       id: variantKey,
@@ -1756,6 +1928,9 @@ function mergeUpstreamSkillsAndGems(
       gameId,
       variantId: variantKey,
       grantedEffectId: g.grantedEffectId,
+      ...(g.additionalGrantedEffectIds && g.additionalGrantedEffectIds.length > 0
+        ? { additionalGrantedEffectIds: g.additionalGrantedEffectIds }
+        : {}),
       tags: g.tags ?? {},
       reqStr: g.reqStr ?? 0,
       reqDex: g.reqDex ?? 0,
@@ -1768,6 +1943,8 @@ function mergeUpstreamSkillsAndGems(
       gems[g.grantedEffectId] = { ...def, id: g.grantedEffectId };
     }
   }
+
+  return extractGlobalSkillStatMap(pob2Root);
 }
 
 // ============================================================================
@@ -2022,9 +2199,16 @@ export function buildSkillsPack(pob2RepoPath?: string): SkillsPack {
     '/home/sasanmartin/.gemini/antigravity/brain/3b795627-b858-4850-8c9c-aa44b2ed665d/scratch/PathOfBuilding-PoE2';
   const gemsDumpPath =
     '/home/sasanmartin/.gemini/antigravity/brain/3b795627-b858-4850-8c9c-aa44b2ed665d/scratch/pob2-raw-dumps/gems.json';
+  let extractedStatMap: Record<string, StatMapEntry[]> = {};
   const resolvedPobRoot = pob2RepoPath ?? (fs.existsSync(defaultPob2Root) ? defaultPob2Root : undefined);
   if (resolvedPobRoot && fs.existsSync(gemsDumpPath)) {
-    mergeUpstreamSkillsAndGems(resolvedPobRoot, gemsDumpPath, extraSkillIds, skills, gems);
+    extractedStatMap = mergeUpstreamSkillsAndGems(
+      resolvedPobRoot,
+      gemsDumpPath,
+      extraSkillIds,
+      skills,
+      gems,
+    );
   }
 
   return {
@@ -2037,7 +2221,10 @@ export function buildSkillsPack(pob2RepoPath?: string): SkillsPack {
     defaultHighPrecision: DEFAULT_HIGH_PRECISION,
     gems,
     skills,
-    skillStatMap: SKILL_STAT_MAP,
+    skillStatMap: {
+      ...extractedStatMap,
+      ...SKILL_STAT_MAP,
+    },
   };
 }
 
@@ -2050,10 +2237,11 @@ function main(): void {
   const outDir = path.join(rootDir, 'apps', 'desktop', 'public', 'packs', PACK_VERSION);
   fs.mkdirSync(outDir, { recursive: true });
   const outPath = path.join(outDir, 'skills.json');
-  fs.writeFileSync(outPath, JSON.stringify(pack, null, 2) + '\n', 'utf-8');
+  fs.writeFileSync(outPath, JSON.stringify(pack), 'utf-8');
 
+  const sizeKb = (fs.statSync(outPath).size / 1024).toFixed(1);
   console.log(
-    `Extracted PoB 2 (${PACK_VERSION} @ ${POB2_COMMIT.slice(0, 7)}) skills pack -> ${outPath} (${Object.keys(pack.skills).length} skill entries, ${Object.keys(pack.gems).length} gem entries)`,
+    `Extracted PoB 2 (${PACK_VERSION} @ ${POB2_COMMIT.slice(0, 7)}) skills pack -> ${outPath} (${Object.keys(pack.skills).length} skill entries, ${Object.keys(pack.gems).length} gem entries, ${Object.keys(pack.skillStatMap).length} statMap entries, ${sizeKb} KB)`,
   );
 }
 

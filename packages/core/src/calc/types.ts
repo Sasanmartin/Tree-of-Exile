@@ -693,6 +693,10 @@ export interface SkillLevelData {
   critChance?: number;
   cost?: Record<string, number>;
   manaMultiplier?: number;
+  costMultiplier?: number;
+  cooldown?: number;
+  reloadTime?: number;
+  spiritReservationPercent?: number;
   damageEffectiveness?: number;
   baseMultiplier?: number;
   attackSpeedMultiplier?: number;

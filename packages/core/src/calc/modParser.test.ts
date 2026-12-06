@@ -510,4 +510,39 @@ describe('Integration with extracted data packs (0_5)', () => {
       ]),
     );
   });
+
+  it('parses v0.3 PoE 2 tree modifiers and reaches >= 70% tree stat-line coverage', () => {
+    const cases: Array<[string, string, string, number]> = [
+      ['Gain Deflection Rating equal to 4% of Evasion Rating', 'DeflectionRatingFromEvasion', 'BASE', 4],
+      ['10% increased Area of Effect for Attacks', 'AreaOfEffect', 'INC', 10],
+      ['30% increased Flammability Magnitude', 'EnemyFlammabilityMagnitude', 'INC', 30],
+      ['15% increased Armour, Evasion and Energy Shield from Equipped Shield', 'Defences', 'INC', 15],
+      ['Gain additional Stun Threshold equal to 8% of maximum Energy Shield', 'StunThresholdFromES', 'BASE', 8],
+      ['Gain 1 Rage on Melee Hit', 'RageOnMeleeHit', 'BASE', 1],
+      ['25% increased Critical Damage Bonus for Attack Damage', 'CritMultiplier', 'INC', 25],
+      ['5% reduced Movement Speed Penalty from using Skills while moving', 'MovementSpeedPenaltyWhileUsingSkills', 'INC', -5],
+    ];
+    for (const [line, modName, modType, val] of cases) {
+      const parsed = parseModLine(line, 'Tree:Test');
+      expect(parsed.supported, `Expected supported: "${line}"`).toBe(true);
+      expect(parsed.mods[0]).toMatchObject({ name: modName, type: modType, value: val });
+    }
+
+    const treePath = path.join(rootDir, 'apps/desktop/public/packs/0_5/tree.json');
+    const tree = JSON.parse(fs.readFileSync(treePath, 'utf-8')) as {
+      nodes: Record<string, { stats?: string[] }>;
+    };
+    let total = 0;
+    let supported = 0;
+    for (const node of Object.values(tree.nodes)) {
+      for (const raw of node.stats ?? []) {
+        for (const subLine of raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)) {
+          total++;
+          if (parseModLine(subLine, 'Tree').supported) supported++;
+        }
+      }
+    }
+    expect(total).toBeGreaterThan(5000);
+    expect(supported / total).toBeGreaterThanOrEqual(0.7);
+  });
 });
