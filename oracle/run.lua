@@ -435,7 +435,7 @@ local function evaluateBuildXml(xmlContent, meta)
 		critEffect = num(output.CritEffect, 1),
 		critMultiplier = num(output.CritMultiplier, 1),
 		hitChance = num(output.HitChance, 100),
-		accuracy = num(output.Accuracy, 0),
+		accuracy = num((output.MainHand and output.MainHand.Accuracy) or output.Accuracy, 0),
 		manaCost = num(output.ManaCost, 0),
 		numberOfChains = num(output.ChainMax or output.BeamChainCountMax, 0),
 		totalDps = totalDps,

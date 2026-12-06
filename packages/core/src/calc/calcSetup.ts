@@ -369,6 +369,8 @@ export function prepareBaseEnv(
 
   const lifePerLevel = skills.characterConstants?.['life_per_level'] ?? 12;
   const manaPerLevel = skills.characterConstants?.['mana_per_level'] ?? 4;
+  const baseEvasion = skills.characterConstants?.['base_evasion_rating'] ?? 7;
+  const accuracyPerLevel = skills.characterConstants?.['accuracy_rating_per_level'] ?? 6;
   const baseCritBonus =
     skills.characterConstants?.['base_critical_hit_damage_bonus'] ?? 100;
 
@@ -390,6 +392,12 @@ export function prepareBaseEnv(
     type: 'Multiplier',
     var: 'Level',
     base: 30,
+  });
+  modDB.newMod('Evasion', 'BASE', baseEvasion, 'Base');
+  modDB.newMod('Accuracy', 'BASE', accuracyPerLevel, 'Base', {
+    type: 'Multiplier',
+    var: 'Level',
+    base: -accuracyPerLevel,
   });
   modDB.newMod('Spirit', 'BASE', disableCampaignQuests ? 0 : 100, 'Base');
   if (!disableCampaignQuests) {
@@ -474,6 +482,19 @@ export function prepareBaseEnv(
     typeof cfgMap['enemyLevel'] === 'number'
       ? cfgMap['enemyLevel']
       : 82;
+  const clampedEnemyLevel = Math.max(1, Math.min(100, Math.round(enemyLevel)));
+  const enemyArmour =
+    typeof cfgMap['enemyArmour'] === 'number'
+      ? cfgMap['enemyArmour']
+      : itemsPack?.monsterArmourTable?.length
+        ? Math.round(
+            (itemsPack.monsterArmourTable[clampedEnemyLevel - 1] ?? 0) *
+              ((itemsPack.miscConstants.PinnacleArmourMean ?? 150) / 100),
+          )
+        : 0;
+  if (enemyArmour > 0) {
+    enemyDB.newMod('Armour', 'BASE', enemyArmour, 'Config');
+  }
 
   const skillSetIndex = Math.min(
     Math.max(0, build.activeSkillSet ?? 0),

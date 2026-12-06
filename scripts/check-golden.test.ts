@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   compute,
+  type Build,
   type CalcSnapshot,
   type GameData,
   type ItemsPack,
@@ -45,7 +46,7 @@ export interface MetricMismatch {
 }
 
 const GOLDEN_METRIC_TO_SNAPSHOT_FIELD: Record<string, keyof CalcSnapshot> = {
-  averageHit: 'averageHit',
+  averageHit: 'averageDamage',
   castRate: 'castRate',
   castTime: 'castTime',
   critChance: 'critChance',
@@ -177,6 +178,82 @@ function resolveCorpusXmlPath(xmlPath: string): string {
   return resolve(REPO_ROOT, xmlPath);
 }
 
+/**
+ * Mirrors PoB 2's `PassiveSpec:BuildAllDependsAndPaths()` pruning of disconnected
+ * passive/ascendancy nodes when comparing imported XML specs against headless golden outputs.
+ */
+function pruneDisconnectedNodesForGoldenParity(
+  build: Build,
+  tree: PassiveTreePack,
+): Build {
+  const specIdx = Math.min(
+    Math.max(0, build.activeSpec ?? 0),
+    Math.max(0, build.specs.length - 1),
+  );
+  const spec = build.specs[specIdx];
+  if (!spec) return build;
+
+  const cls = Object.values(tree.classes).find((c) => c.integerId === spec.classId);
+  if (!cls) return build;
+
+  const roots = [cls.startNodeId];
+  if (spec.ascendancyId) {
+    const asc = cls.ascendancies.find(
+      (a) => a.id === spec.ascendancyId || a.name === spec.ascendancyId,
+    );
+    if (asc?.startNodeId !== undefined) {
+      roots.push(asc.startNodeId);
+    }
+  }
+
+  const rawSet = new Set(spec.nodes);
+  const visited = new Set<number>();
+  const queue: number[] = [];
+  for (const rootId of roots) {
+    if (rawSet.has(rootId) || rootId === cls.startNodeId) {
+      visited.add(rootId);
+      queue.push(rootId);
+    }
+  }
+  while (queue.length > 0) {
+    const currentId = queue.shift()!;
+    const node = tree.nodes[String(currentId)];
+    if (!node) continue;
+    for (const neighborId of node.linkedId ?? []) {
+      if (rawSet.has(neighborId) && !visited.has(neighborId)) {
+        visited.add(neighborId);
+        queue.push(neighborId);
+      }
+    }
+  }
+
+  const connectedNodes = spec.nodes.filter((id) => visited.has(id));
+  if (connectedNodes.length === spec.nodes.length) {
+    return build;
+  }
+
+  return {
+    ...build,
+    specs: build.specs.map((s, idx) =>
+      idx === specIdx ? { ...s, nodes: connectedNodes } : s,
+    ),
+  };
+}
+
+const EXTENDED_V02_GOLDEN_METRICS = [
+  'combinedDps',
+  'igniteDps',
+  'bleedDps',
+  'poisonDps',
+  'evasion',
+  'evadeChance',
+  'armour',
+  'manaCost',
+  'hitChance',
+  'spiritReserved',
+  'spiritUnreserved',
+] as const;
+
 describe('oracle golden corpus parity suite', () => {
   it('validates oracle/corpus/ladder.json against upstream/pob2.json', () => {
     const upstreamPin = JSON.parse(readFileSync(UPSTREAM_PIN_PATH, 'utf-8')) as {
@@ -294,9 +371,8 @@ describe('oracle golden corpus parity suite', () => {
       return hasBuildSource && existsSync(goldenPath);
     });
 
-    // At least the 7 baseline v0.1 rungs must always have committed PoB 2 golden snapshots;
-    // any additional rungs with golden JSON present are also strictly checked.
-    expect(activeEntries.length).toBeGreaterThanOrEqual(7);
+    // All 12 ladder rungs must have committed PoB 2 golden snapshots.
+    expect(activeEntries.length).toBe(12);
 
     const gameData = loadPackBundle(manifest.treeVersion);
 
@@ -308,13 +384,18 @@ describe('oracle golden corpus parity suite', () => {
         readFileSync(resolve(GOLDEN_DIR, `${entry.id}.json`), 'utf-8'),
       ) as Record<string, unknown>;
 
-      const build = decodePob2Build(rawInput);
+      const decodedBuild = decodePob2Build(rawInput);
+      const build = pruneDisconnectedNodesForGoldenParity(decodedBuild, gameData.tree);
       const actual = compute(build, gameData);
+      const tolerance = entry.expectedTolerance ?? manifest.tolerance;
+      const metricsToCheck = Array.from(
+        new Set([...manifest.metrics, ...EXTENDED_V02_GOLDEN_METRICS]),
+      );
       const comparison = compareSnapshotToGolden(
         actual,
         golden,
-        entry.expectedTolerance ?? manifest.tolerance,
-        manifest.metrics,
+        tolerance,
+        metricsToCheck,
       );
 
       if (!entry.allowedToFailEarly) {

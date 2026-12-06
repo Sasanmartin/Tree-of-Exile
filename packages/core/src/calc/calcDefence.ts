@@ -500,10 +500,17 @@ export function calculateDefence(params: {
   const clampedEnemyLevel = Math.max(1, Math.min(100, Math.round(enemyLevel)));
   const enemyAccuracy =
     itemsPack?.monsterAccuracyTable[clampedEnemyLevel - 1] ?? 140;
-  const enemyEvasion =
+  const pinnacleEvasionMean =
+    itemsPack?.miscConstants.PinnacleEvasionMean ?? 124.9090909090909;
+  const baseMonsterEvasion =
     itemsPack?.monsterEvasionTable[clampedEnemyLevel - 1] ?? 160;
-  const defaultMonsterDmg =
-    (itemsPack?.monsterDamageTable[clampedEnemyLevel - 1] ?? 100) * 1.5;
+  const enemyEvasion =
+    typeof config['enemyEvasion'] === 'number'
+      ? config['enemyEvasion']
+      : Math.round(baseMonsterEvasion * (pinnacleEvasionMean / 100));
+  const defaultMonsterDmg = Math.round(
+    (itemsPack?.monsterDamageTable[clampedEnemyLevel - 1] ?? 100) * 1.5 * (8 / 4.4),
+  );
   const enemyPhysHitDamage =
     typeof config['enemyPhysicalHitDamage'] === 'number' && config['enemyPhysicalHitDamage'] > 0
       ? config['enemyPhysicalHitDamage']
@@ -624,8 +631,9 @@ export function calculateDefence(params: {
   const mCold = computeDamageTakenMult('Cold');
   const mLight = computeDamageTakenMult('Lightning');
   const mChaos = computeDamageTakenMult('Chaos');
-  // PoB 2 TotalEHP incoming damage weights (Phys=1, Fire=1, Cold=1, Light=1, Chaos=0.4) and 5%/+30% monster crit (1.015x)
-  const monsterCritMult = 1.015;
+  // PoB 2 TotalEHP incoming damage weights (Phys=1, Fire=1, Cold=1, Light=1, Chaos=0.4)
+  // and 5% monster crit chance weighted by hit chance (1 - evadeChance / 100) with +30% crit bonus
+  const monsterCritMult = 1 + 0.05 * (1 - evadeChance / 100) * 0.30;
   const weightedHitMult =
     ((mPhys + mFire + mCold + mLight + 0.4 * mChaos) / 4.4) * monsterCritMult;
   const hitThroughChance = Math.max(

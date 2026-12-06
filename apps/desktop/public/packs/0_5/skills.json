@@ -1,7 +1,7 @@
 {
   "version": "0_5",
   "pob2Commit": "bb52d6b368307457eb9c54bb13f1829993d390b1",
-  "extractedAt": "2026-12-05T14:20:23.895Z",
+  "extractedAt": "2026-12-06T02:07:21.608Z",
   "gameConstants": {
     "AccuracyPerDexBase": 5,
     "EvasionPerDexBase": 0,
@@ -15,6 +15,7 @@
     "BaseChillDuration": 2,
     "BaseFreezeDuration": 4,
     "BaseIgniteDuration": 4,
+    "IgniteChanceMultiplier": 20,
     "BasePoisonDuration": 2,
     "BaseBleedDuration": 5,
     "SkillDamageBaseEffectiveness": 1
@@ -22,6 +23,8 @@
   "characterConstants": {
     "base_maximum_all_resistances": 75,
     "base_critical_hit_damage_bonus": 100,
+    "base_evasion_rating": 7,
+    "accuracy_rating_per_level": 6,
     "life_per_level": 12,
     "mana_per_level": 4,
     "inherent_mana_regen_percent": 4,
@@ -45998,6 +46001,7 @@
       "levels": {
         "1": {
           "levelRequirement": 0,
+          "manaMultiplier": 20,
           "values": []
         }
       },
@@ -46250,6 +46254,7 @@
       "levels": {
         "1": {
           "levelRequirement": 0,
+          "manaMultiplier": 20,
           "values": []
         }
       },
@@ -46306,6 +46311,7 @@
       "levels": {
         "1": {
           "levelRequirement": 0,
+          "manaMultiplier": 20,
           "values": []
         }
       },
@@ -46346,6 +46352,7 @@
       "levels": {
         "1": {
           "levelRequirement": 0,
+          "manaMultiplier": 20,
           "values": []
         }
       },
@@ -46400,6 +46407,7 @@
       "levels": {
         "1": {
           "levelRequirement": 0,
+          "manaMultiplier": 20,
           "values": []
         }
       },
@@ -47434,6 +47442,17 @@
                 "skillType": 6
               }
             ]
+          }
+        ]
+      }
+    ],
+    "base_skill_show_average_damage_instead_of_dps": [
+      {
+        "mods": [
+          {
+            "name": "ShowAverage",
+            "type": "FLAG",
+            "value": true
           }
         ]
       }

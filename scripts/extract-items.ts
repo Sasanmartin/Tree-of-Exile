@@ -359,6 +359,37 @@ function extractCharacterConstant(miscSrc: string, key: string, fallback: number
   return m ? Number(m[1]) : fallback;
 }
 
+function extractMonsterConstant(miscSrc: string, key: string, fallback: number): number {
+  const start = miscSrc.indexOf('data.monsterConstants');
+  const slice = start >= 0 ? miscSrc.slice(start) : miscSrc;
+  const re = new RegExp(`\\["${key}"\\]\\s*=\\s*(-?\\d+(?:\\.\\d+)?)`);
+  const m = re.exec(slice);
+  return m ? Number(m[1]) : fallback;
+}
+
+function extractBossMeans(bossesSrc: string): {
+  pinnacleArmourMean: number;
+  pinnacleEvasionMean: number;
+} {
+  let count = 0;
+  let armourTotal = 0;
+  let evasionTotal = 0;
+  const blockRe =
+    /bosses\["[^"]+"\]\s*=\s*\{[^}]*?armourMult\s*=\s*(-?\d+(?:\.\d+)?)[^}]*?evasionMult\s*=\s*(-?\d+(?:\.\d+)?)[^}]*?\}/g;
+  for (const m of bossesSrc.matchAll(blockRe)) {
+    count++;
+    armourTotal += Number(m[1]);
+    evasionTotal += Number(m[2]);
+  }
+  if (count === 0) {
+    return { pinnacleArmourMean: 150, pinnacleEvasionMean: 124.9090909090909 };
+  }
+  return {
+    pinnacleArmourMean: 100 + armourTotal / count,
+    pinnacleEvasionMean: 100 + evasionTotal / count,
+  };
+}
+
 function extractRunes(runesSrc: string): Record<string, RuneDef> {
   const parser = new LuaParser(runesSrc);
   const root = parser.parseReturnTable();
@@ -564,10 +595,18 @@ function main() {
   const affixes = extractAffixes(modItemDumpPath);
 
   const miscSrc = fs.readFileSync(path.join(pob2SrcDir, 'Data', 'Misc.lua'), 'utf8');
+  const bossesPath = path.join(pob2SrcDir, 'Data', 'Bosses.lua');
+  const bossMeans = fs.existsSync(bossesPath)
+    ? extractBossMeans(fs.readFileSync(bossesPath, 'utf8'))
+    : { pinnacleArmourMean: 150, pinnacleEvasionMean: 124.9090909090909 };
   const monsterAccuracyTable = extractNumberArrayFromMisc(miscSrc, 'monsterAccuracyTable');
   const monsterDamageTable = extractNumberArrayFromMisc(miscSrc, 'monsterDamageTable');
   const monsterArmourTable = extractNumberArrayFromMisc(miscSrc, 'monsterArmourTable');
   const monsterEvasionTable = extractNumberArrayFromMisc(miscSrc, 'monsterEvasionTable');
+  const monsterAilmentThresholdTable = extractNumberArrayFromMisc(
+    miscSrc,
+    'monsterAilmentThresholdTable',
+  );
 
   const esRechargePerMin = extractCharacterConstant(
     miscSrc,
@@ -575,6 +614,11 @@ function main() {
     1980,
   );
   const maxPdr = extractCharacterConstant(miscSrc, 'maximum_physical_damage_reduction_%', 90);
+  const enemyMaxPdr = extractMonsterConstant(
+    miscSrc,
+    'maximum_physical_damage_reduction_%',
+    75,
+  );
 
   const pack: ItemsPack = {
     version: PACK_VERSION,
@@ -587,6 +631,7 @@ function main() {
     monsterDamageTable,
     monsterArmourTable,
     monsterEvasionTable,
+    monsterAilmentThresholdTable,
     miscConstants: {
       AccuracyPerDexBase: 6,
       ArmourRatio: 10,
@@ -599,6 +644,9 @@ function main() {
       EnergyShieldRechargeBase: Number((esRechargePerMin / 60 / 100).toFixed(4)),
       EnergyShieldRechargeDelay: 4,
       DamageReductionCap: maxPdr,
+      EnemyPhysicalDamageReductionCap: enemyMaxPdr,
+      PinnacleArmourMean: bossMeans.pinnacleArmourMean,
+      PinnacleEvasionMean: bossMeans.pinnacleEvasionMean,
     },
   };
 

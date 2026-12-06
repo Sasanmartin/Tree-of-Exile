@@ -367,7 +367,13 @@ function resolveDamageScope(rawScope: string): DamageScopeFlags | null {
     return { modNames: ['Damage'], flags: ModFlag.Attack, keywordFlags: 0 };
   }
   if (s === 'attack hit' || s === 'attack hits') {
-    return { modNames: ['Damage'], flags: ModFlag.Attack | ModFlag.Hit, keywordFlags: 0 };
+    return { modNames: ['Damage'], flags: or64(ModFlag.Attack, ModFlag.Hit), keywordFlags: 0 };
+  }
+  if (s === 'attack area' || s === 'area attack') {
+    return { modNames: ['Damage'], flags: or64(ModFlag.Attack, ModFlag.Area), keywordFlags: 0 };
+  }
+  if (s === 'spell area' || s === 'area spell') {
+    return { modNames: ['Damage'], flags: or64(ModFlag.Spell, ModFlag.Area), keywordFlags: 0 };
   }
   if (s === 'melee') {
     return { modNames: ['Damage'], flags: ModFlag.Melee, keywordFlags: 0 };

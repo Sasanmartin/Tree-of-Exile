@@ -36,6 +36,7 @@ const GAME_CONSTANTS: Record<string, number> = {
   BaseChillDuration: 2,
   BaseFreezeDuration: 4,
   BaseIgniteDuration: 4,
+  IgniteChanceMultiplier: 20,
   BasePoisonDuration: 2,
   BaseBleedDuration: 5,
   SkillDamageBaseEffectiveness: 1,
@@ -44,6 +45,8 @@ const GAME_CONSTANTS: Record<string, number> = {
 const CHARACTER_CONSTANTS: Record<string, number> = {
   base_maximum_all_resistances: 75,
   base_critical_hit_damage_bonus: 100,
+  base_evasion_rating: 7,
+  accuracy_rating_per_level: 6,
   life_per_level: 12,
   mana_per_level: 4,
   inherent_mana_regen_percent: 4,
@@ -451,6 +454,9 @@ const SKILL_STAT_MAP: Record<string, StatMapEntry[]> = {
         },
       ],
     },
+  ],
+  base_skill_show_average_damage_instead_of_dps: [
+    { mods: [{ name: 'ShowAverage', type: 'FLAG', value: true }] },
   ],
 };
 
@@ -1620,6 +1626,7 @@ function convertLuaLevels(raw: unknown): Record<string, SkillLevelData> {
       levelRequirement: typeof m['levelRequirement'] === 'number' ? m['levelRequirement'] : 0,
       ...(typeof m['critChance'] === 'number' ? { critChance: m['critChance'] } : {}),
       ...(Object.keys(costObj).length > 0 ? { cost: costObj } : {}),
+      ...(typeof m['manaMultiplier'] === 'number' ? { manaMultiplier: m['manaMultiplier'] } : {}),
       ...(typeof m['baseMultiplier'] === 'number' ? { baseMultiplier: m['baseMultiplier'] } : {}),
       ...(typeof m['attackSpeedMultiplier'] === 'number' ? { attackSpeedMultiplier: m['attackSpeedMultiplier'] } : {}),
       ...(typeof m['attackTime'] === 'number' ? { attackTime: m['attackTime'] } : {}),

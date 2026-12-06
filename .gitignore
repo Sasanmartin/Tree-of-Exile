@@ -19,3 +19,4 @@ apps/desktop/src-tauri/target/
 apps/desktop/msix-stage/
 apps/desktop/*.msix
 poe2-build-planner@*
+*:Zone.Identifier

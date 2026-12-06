@@ -692,6 +692,7 @@ export interface SkillLevelData {
   levelRequirement: number;
   critChance?: number;
   cost?: Record<string, number>;
+  manaMultiplier?: number;
   damageEffectiveness?: number;
   baseMultiplier?: number;
   attackSpeedMultiplier?: number;
@@ -892,6 +893,7 @@ export interface ItemsPack {
   monsterDamageTable: number[];
   monsterArmourTable: number[];
   monsterEvasionTable: number[];
+  monsterAilmentThresholdTable?: number[];
   miscConstants: {
     AccuracyPerDexBase: number;
     ArmourRatio: number;
@@ -904,6 +906,9 @@ export interface ItemsPack {
     EnergyShieldRechargeBase: number;
     EnergyShieldRechargeDelay: number;
     DamageReductionCap: number;
+    EnemyPhysicalDamageReductionCap?: number;
+    PinnacleArmourMean?: number;
+    PinnacleEvasionMean?: number;
   };
 }
 
