@@ -669,5 +669,35 @@ Implicits: 0
         expect(reDecoded).toEqual(firstDecode);
       }
     });
+
+    it('preserves includeInFullDPS and groupCount attributes on SkillGroup round-trip', () => {
+      const xmlWithFullDps = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="80" className="Witch" ascendClassName="None" mainSocketGroup="1"/>
+	<Tree activeSpec="1">
+		<Spec title="Default" treeVersion="0_5" classId="5" ascendClassId="0" secondaryAscendClassId="0" nodes="54447" masteryEffects="">
+			<WeaponSet1 nodes=""/>
+			<WeaponSet2 nodes=""/>
+			<Sockets/>
+			<Overrides><AttributeOverride strNodes="" dexNodes="" intNodes=""/></Overrides>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1"><ItemSet id="1" title="Default"/></Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Default">
+			<Skill label="Arsonists" enabled="true" includeInFullDPS="true" groupCount="4">
+				<Gem gemId="SummonSkeletalArsonists" skillId="SummonSkeletalArsonistsPlayer" level="20" quality="0" enabled="true"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1"><ConfigSet id="1" title="Default"/></Config>
+</PathOfBuilding2>`;
+      const decoded = parsePob2Xml(xmlWithFullDps);
+      expect(decoded.skillSets[0]!.groups[0]!.includeInFullDPS).toBe(true);
+      expect(decoded.skillSets[0]!.groups[0]!.groupCount).toBe(4);
+      const reDecoded = decodePob2Build(encodePob2Build(decoded));
+      expect(reDecoded.skillSets[0]!.groups[0]!.includeInFullDPS).toBe(true);
+      expect(reDecoded.skillSets[0]!.groups[0]!.groupCount).toBe(4);
+    });
   });
 });

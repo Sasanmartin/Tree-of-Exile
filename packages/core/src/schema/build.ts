@@ -96,6 +96,8 @@ export const SkillGroupSchema = z.object({
   enabled: z.boolean().default(true),
   slot: z.string().optional(),
   mainActiveSkill: z.number().int().optional(),
+  includeInFullDPS: z.boolean().optional(),
+  groupCount: z.number().int().min(1).optional(),
   gems: z.array(GemSchema).default([]),
   unknown: UnknownXmlSchema.optional(),
 });

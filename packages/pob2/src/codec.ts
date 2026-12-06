@@ -671,7 +671,7 @@ function parseGemElement(gemNode: OrderedXmlNode): Gem {
 function parseSkillGroupElement(skillNode: OrderedXmlNode): SkillGroup {
   const attrs = getNodeAttrs(skillNode);
   const children = getNodeChildren(skillNode, 'Skill');
-  const consumedAttrs = ['label', 'enabled', 'slot', 'mainActiveSkill'];
+  const consumedAttrs = ['label', 'enabled', 'slot', 'mainActiveSkill', 'includeInFullDPS', 'groupCount'];
 
   let enabled = true;
   if (attrs.enabled !== undefined) {
@@ -685,6 +685,19 @@ function parseSkillGroupElement(skillNode: OrderedXmlNode): SkillGroup {
     const parsed = Number.parseInt(attrs.mainActiveSkill, 10);
     if (Number.isFinite(parsed)) {
       mainActiveSkill = parsed;
+    }
+  }
+
+  let includeInFullDPS: boolean | undefined;
+  if (attrs.includeInFullDPS !== undefined) {
+    includeInFullDPS = attrs.includeInFullDPS === 'true';
+  }
+
+  let groupCount: number | undefined;
+  if (attrs.groupCount !== undefined) {
+    const parsedCount = Number.parseInt(attrs.groupCount, 10);
+    if (Number.isFinite(parsedCount) && parsedCount >= 1) {
+      groupCount = parsedCount;
     }
   }
 
@@ -710,6 +723,8 @@ function parseSkillGroupElement(skillNode: OrderedXmlNode): SkillGroup {
     enabled,
     ...(attrs.slot !== undefined ? { slot: attrs.slot } : {}),
     ...(mainActiveSkill !== undefined ? { mainActiveSkill } : {}),
+    ...(includeInFullDPS !== undefined ? { includeInFullDPS } : {}),
+    ...(groupCount !== undefined ? { groupCount } : {}),
     gems,
     ...(unknown ? { unknown } : {}),
   };
@@ -1512,6 +1527,8 @@ function serializeSkillGroupElement(group: SkillGroup): OrderedXmlNode {
     ...(group.label !== undefined ? { label: group.label } : {}),
     ...(group.slot !== undefined ? { slot: group.slot } : {}),
     ...(group.mainActiveSkill !== undefined ? { mainActiveSkill: String(group.mainActiveSkill) } : {}),
+    ...(group.includeInFullDPS !== undefined ? { includeInFullDPS: String(group.includeInFullDPS) } : {}),
+    ...(group.groupCount !== undefined ? { groupCount: String(group.groupCount) } : {}),
   };
 
   if (group.unknown?.attrs) {

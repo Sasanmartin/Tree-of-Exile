@@ -10,3 +10,4 @@ export * from './calc/calcActiveSkill';
 export * from './calc/calcPerform';
 export * from './calc/calcDefence';
 export * from './calc/calcOffence';
+export * from './calc/calcMinion';

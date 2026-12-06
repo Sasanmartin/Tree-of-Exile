@@ -607,11 +607,17 @@ function main() {
     miscSrc,
     'monsterAilmentThresholdTable',
   );
+  const monsterLifeTable = extractNumberArrayFromMisc(miscSrc, 'monsterLifeTable');
 
   const esRechargePerMin = extractCharacterConstant(
     miscSrc,
     'energy_shield_recharge_rate_per_minute_%',
     1980,
+  );
+  const manaRegenPerMin = extractCharacterConstant(
+    miscSrc,
+    'character_inherent_mana_regeneration_rate_per_minute_%',
+    240,
   );
   const maxPdr = extractCharacterConstant(miscSrc, 'maximum_physical_damage_reduction_%', 90);
   const enemyMaxPdr = extractMonsterConstant(
@@ -632,6 +638,7 @@ function main() {
     monsterArmourTable,
     monsterEvasionTable,
     monsterAilmentThresholdTable,
+    monsterLifeTable,
     miscConstants: {
       AccuracyPerDexBase: 6,
       ArmourRatio: 10,
@@ -647,6 +654,8 @@ function main() {
       EnemyPhysicalDamageReductionCap: enemyMaxPdr,
       PinnacleArmourMean: bossMeans.pinnacleArmourMean,
       PinnacleEvasionMean: bossMeans.pinnacleEvasionMean,
+      ManaRegenBase: Number((manaRegenPerMin / 60 / 100).toFixed(4)),
+      LeechRateBase: 0.02,
     },
   };
 

@@ -419,6 +419,31 @@ export function prepareBaseEnv(
   modDB.newMod('PowerChargesMax', 'BASE', 3, 'Base');
   modDB.newMod('FrenzyChargesMax', 'BASE', 3, 'Base');
   modDB.newMod('EnduranceChargesMax', 'BASE', 3, 'Base');
+  modDB.newMod('MaximumRage', 'BASE', 30, 'Base');
+  modDB.newMod('EnemyCurseLimit', 'BASE', 1, 'Base');
+  modDB.newMod('EnemyMarkLimit', 'BASE', 1, 'Base');
+  modDB.newMod('MaxLifeLeechRate', 'BASE', 20, 'Base');
+  modDB.newMod('MaxManaLeechRate', 'BASE', 20, 'Base');
+  modDB.newMod('MaxEnergyShieldLeechRate', 'BASE', 10, 'Base');
+  modDB.newMod('MaxLifeLeechInstance', 'BASE', 10, 'Base');
+  modDB.newMod('MaxManaLeechInstance', 'BASE', 10, 'Base');
+  modDB.newMod('MaxEnergyShieldLeechInstance', 'BASE', 10, 'Base');
+  const manaRegenBase = itemsPack?.miscConstants.ManaRegenBase ?? 0.04;
+  modDB.newMod(
+    'ManaRegen',
+    'BASE',
+    manaRegenBase,
+    'Base',
+    0,
+    0,
+    { type: 'PerStat', stat: 'Mana', div: 1 },
+    { type: 'Condition', var: 'NoInherentManaRegen', neg: true },
+  );
+  modDB.newMod('AilmentThreshold', 'BASE', 50, 'Base', 0, 0, {
+    type: 'PercentStat',
+    stat: 'Life',
+    percent: 1,
+  });
   modDB.newMod('ProjectileCount', 'BASE', 1, 'Base');
 
   // Default conditions
@@ -476,6 +501,22 @@ export function prepareBaseEnv(
     if (resVal !== 0) {
       enemyDB.newMod(`${elem}Resist`, 'BASE', resVal, 'Config');
     }
+    const expToggle = cfgMap[`enemy${elem}Exposure`];
+    const expValKey = cfgMap[`enemy${elem}ExposureValue`];
+    const expVal =
+      typeof expValKey === 'number'
+        ? expValKey
+        : typeof expToggle === 'number'
+          ? expToggle
+          : expToggle === true
+            ? 20
+            : 0;
+    if (expVal > 0) {
+      enemyDB.newMod(`${elem}Exposure`, 'BASE', expVal, 'Config');
+    }
+  }
+  if (cfgMap['enemyHexproof']) {
+    enemyDB.newMod('Hexproof', 'FLAG', true, 'Config');
   }
 
   const enemyLevel =
@@ -659,6 +700,23 @@ export function prepareBaseEnv(
     }
   } else {
     modDB.conditions['OffHandIsEmpty'] = true;
+  }
+
+  if (player.weaponData1 && player.weaponData2) {
+    modDB.conditions['DualWielding'] = true;
+    if (player.weaponData1.type === 'Claw' && player.weaponData2.type === 'Claw') {
+      modDB.conditions['DualWieldingClaws'] = true;
+    }
+    if (player.weaponData1.type === 'Dagger' && player.weaponData2.type === 'Dagger') {
+      modDB.conditions['DualWieldingDaggers'] = true;
+    }
+    if (
+      player.weaponData1.isOneHanded &&
+      player.weaponData2.isOneHanded &&
+      player.weaponData1.type !== player.weaponData2.type
+    ) {
+      modDB.conditions['WieldingDifferentWeaponTypes'] = true;
+    }
   }
 
   return env;

@@ -1035,6 +1035,13 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
       ),
     ];
   }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) deflection rating$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('DeflectionRating', 'INC', val, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^([+-]?\d+(?:\.\d+)?) to deflection rating$/i.exec(coreText))) {
+    return [makeMod('DeflectionRating', 'BASE', Number(m[1]), source, 0, 0, tags, originalLine)];
+  }
   if ((m = /^gain deflection rating equal to (\d+(?:\.\d+)?)% of evasion rating$/i.exec(coreText))) {
     return [makeMod('DeflectionRatingFromEvasion', 'BASE', Number(m[1]), source, 0, 0, tags, originalLine)];
   }
@@ -1192,6 +1199,17 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
     const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
     const stat = m[3]!.toLowerCase() === 'life' ? 'LifeLeechAmount' : 'ManaLeechAmount';
     return [makeMod(stat, 'INC', val, source, 0, 0, tags, originalLine)];
+  }
+  if (
+    (m = /^(?:leeche?s?\s+)?(\d+(?:\.\d+)?)% of (?:(physical|fire|cold|lightning|chaos|elemental)\s+)?(attack\s+)?damage\s+(?:leeched\s+)?as (life|mana|energy shield)$/i.exec(coreText))
+  ) {
+    const val = Number(m[1]);
+    const dmgWord = m[2] ? ELEMENT_MAP[m[2].toLowerCase()] ?? '' : '';
+    const flags = m[3] ? ModFlag.Attack : 0;
+    const resRaw = m[4]!.toLowerCase();
+    const resName = resRaw === 'life' ? 'Life' : resRaw === 'mana' ? 'Mana' : 'EnergyShield';
+    const modName = dmgWord ? `${dmgWord}Damage${resName}Leech` : `Damage${resName}Leech`;
+    return [makeMod(modName, 'BASE', val, source, flags, 0, tags, originalLine)];
   }
   if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) speed of recoup effects$/i.exec(coreText))) {
     const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
@@ -1844,6 +1862,12 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
     }
     const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
     return [makeMod('MarkEffect', 'INC', val, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^you can apply (\d+|an?) additional curses?$/i.exec(coreText)) ||
+      (m = /^enemies can have (\d+) additional curses?$/i.exec(coreText))) {
+    const rawCount = m[1]!.toLowerCase();
+    const val = rawCount === 'a' || rawCount === 'an' ? 1 : Number(rawCount);
+    return [makeMod('EnemyCurseLimit', 'BASE', val, source, 0, 0, tags, originalLine)];
   }
   if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) effect of(?: your)? curses$/i.exec(coreText)) ||
       (m = /^(\d+(?:\.\d+)?)% (increased|reduced) curse effect$/i.exec(coreText))) {

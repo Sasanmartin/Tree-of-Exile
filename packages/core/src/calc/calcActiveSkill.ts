@@ -16,7 +16,7 @@ import {
   type SkillsPack,
   type StatMapEntry,
 } from './types';
-import { cloneMod, ModList, setSource } from './modStore';
+import { calcMod, cloneMod, ModList, setSource } from './modStore';
 import type { CalcEnv } from './calcSetup';
 
 // Ported from src/Modules/CalcTools.lua#L81-L105 @ bb52d6b
@@ -409,6 +409,24 @@ export const FALLBACK_STAT_MAP: Record<string, StatMapEntry[]> = {
       ],
     },
   ],
+  base_number_of_crossbow_bolts: [
+    { mods: [{ name: 'CrossbowBoltCount', type: 'BASE', value: null }] },
+  ],
+  'reload_speed_+%': [
+    { mods: [{ name: 'ReloadSpeed', type: 'INC', value: null }] },
+  ],
+  'crossbow_reload_speed_+%': [
+    { mods: [{ name: 'ReloadSpeed', type: 'INC', value: null }] },
+  ],
+  'active_skill_reload_speed_+%_final': [
+    { mods: [{ name: 'ReloadSpeed', type: 'MORE', value: null }] },
+  ],
+  'chance_to_not_consume_crossbow_bolt_%': [
+    { mods: [{ name: 'ChanceToNotConsumeAmmo', type: 'BASE', value: null }] },
+  ],
+  'chance_to_instantly_reload_crossbow_%': [
+    { mods: [{ name: 'InstantReloadChance', type: 'BASE', value: null }] },
+  ],
 };
 
 export function getWeaponModFlags(weaponType: string | undefined): number {
@@ -461,9 +479,18 @@ export function applySkillStatsToModList(
   skills: SkillsPack,
   modList: ModList,
   sourceLabel: string,
+  options?: { skipGlobalEffects?: boolean; onlyGlobalEffects?: boolean },
 ): void {
+  const skipGlobal = Boolean(options?.skipGlobalEffects);
+  const onlyGlobal = Boolean(options?.onlyGlobalEffects);
+
+  const hasGlobalEffectTag = (modTags: Array<{ type?: string }> | undefined): boolean =>
+    Boolean(modTags?.some((t) => t.type === 'GlobalEffect'));
+
   if (grantedEffect.baseMods) {
     for (const baseMod of grantedEffect.baseMods) {
+      const isGlobal = hasGlobalEffectTag(baseMod.tags);
+      if ((skipGlobal && isGlobal) || (onlyGlobal && !isGlobal)) continue;
       const cloned = cloneMod(baseMod);
       setSource(cloned, sourceLabel);
       modList.addMod(cloned);
@@ -493,6 +520,8 @@ export function applySkillStatsToModList(
           : (statValue * (entry.mult ?? 1)) / (entry.div ?? 1);
 
       for (const modDef of entry.mods) {
+        const isGlobal = hasGlobalEffectTag(modDef.tags);
+        if ((skipGlobal && isGlobal) || (onlyGlobal && !isGlobal)) continue;
         const finalVal =
           modDef.value !== undefined && modDef.value !== null
             ? modDef.value
@@ -512,16 +541,93 @@ export function applySkillStatsToModList(
   }
 }
 
+export interface GlobalEffectsResult {
+  activeBuffs: string[];
+  activeCurses: string[];
+  minionAuraMods: Mod[];
+}
+
+function scaleGlobalMod(mod: Mod, mult: number, source: string, stripGlobalTag = true): Mod {
+  const scaled = cloneMod(mod);
+  scaled.source = source;
+  if (stripGlobalTag && scaled.tags.length > 0) {
+    scaled.tags = scaled.tags.filter((t) => t.type !== 'GlobalEffect');
+  }
+  if (typeof scaled.value === 'number' && mult !== 1) {
+    const raw = scaled.value;
+    const isInt = Math.floor(raw) === raw;
+    scaled.value = isInt ? Math.trunc(round(raw * mult, 2)) : round(raw * mult, 4);
+  }
+  return scaled;
+}
+
+function getCompatibleGroupSupports(
+  group: SkillGroup,
+  skills: SkillsPack,
+  skillTypes: Record<number, boolean>,
+): Array<{ gem: Gem; gemDef?: GemDef; effectDef: GrantedEffectDef }> {
+  const candidates: Array<{ gem: Gem; gemDef?: GemDef; effectDef: GrantedEffectDef }> = [];
+  for (const gem of group.gems) {
+    if (gem.enabled === false) continue;
+    const { gemDef, effectDef } = resolveGemAndEffect(gem, skills);
+    const isSupport = Boolean(
+      effectDef?.support || gemDef?.tags?.['support'] || gemDef?.tags?.['Support'],
+    );
+    if (isSupport && effectDef) {
+      candidates.push({ gem, gemDef, effectDef });
+    }
+  }
+  const expandedTypes: Record<number, boolean> = { ...skillTypes };
+  let added = true;
+  while (added) {
+    added = false;
+    for (const sup of candidates) {
+      if (canGrantedEffectSupportActiveSkill(sup.effectDef, expandedTypes) && sup.effectDef.addSkillTypes) {
+        for (const st of sup.effectDef.addSkillTypes) {
+          if (!expandedTypes[st]) {
+            expandedTypes[st] = true;
+            added = true;
+          }
+        }
+      }
+    }
+  }
+  return candidates.filter((sup) => canGrantedEffectSupportActiveSkill(sup.effectDef, expandedTypes));
+}
+
+function isCurseDebuffStatName(name: string): boolean {
+  return (
+    name === 'FireResist' ||
+    name === 'ColdResist' ||
+    name === 'LightningResist' ||
+    name === 'ChaosResist' ||
+    name === 'ElementalResist' ||
+    name === 'Armour' ||
+    name === 'Damage' ||
+    name === 'ActionSpeed' ||
+    name === 'SelfCritMultiplier' ||
+    name === 'CritMultiplier'
+  );
+}
+
 /**
- * Applies persistent Spirit reservation buffs (e.g. Archmage) to `env.modDB`
- * when enabled in skill groups or config and Spirit allows.
+ * Applies persistent Spirit buffs (Archmage, Heralds, Auras), Curses/Marks (enforcing
+ * `EnemyCurseLimit` & `EnemyMarkLimit`), and skill Debuffs across all enabled skill groups.
+ *
+ * // Ported from src/Modules/CalcPerform.lua#L2136-L3160 @ bb52d6b
  */
-export function applySpiritBuffs(
+export function applyGlobalEffectsAndBuffs(
   env: CalcEnv,
   spiritUnreserved: number,
   mana: number,
-): void {
-  const { activeSkillGroups, config, skills, modDB } = env;
+): GlobalEffectsResult {
+  const { activeSkillGroups, config, skills, modDB, enemyDB } = env;
+  const activeBuffs: string[] = [];
+  const activeCurses: string[] = [];
+  const minionAuraMods: Mod[] = [];
+  const canReserveSpirit = spiritUnreserved >= 0 || Boolean(config['ignoreSpiritLimit']);
+
+  // 1. Archmage Spirit buff (explicit mana-cost & gain-as-lightning formula)
   let archmageGem: Gem | undefined;
   for (const group of activeSkillGroups) {
     if (group.enabled === false) continue;
@@ -539,10 +645,7 @@ export function applySpiritBuffs(
     if (archmageGem) break;
   }
 
-  if (
-    (archmageGem || config['enableArchmage']) &&
-    (spiritUnreserved >= 0 || config['ignoreSpiritLimit'])
-  ) {
+  if ((archmageGem || config['enableArchmage']) && canReserveSpirit) {
     const amDef = skills.skills['ArchmagePlayer'];
     const amLvl = archmageGem?.level ?? 20;
     const amQual = archmageGem?.quality ?? 0;
@@ -569,7 +672,245 @@ export function applySpiritBuffs(
         ModFlag.Spell,
       );
     }
+    modDB.conditions['AffectedByArchmage'] = true;
+    activeBuffs.push('Archmage');
   }
+
+  // 2. Scan all enabled active gems across skill groups for Buff/Aura/Curse/Debuff global effects
+  const bestBuffs = new Map<
+    string,
+    { effectType: 'Buff' | 'Aura'; mult: number; mods: Mod[]; source: string }
+  >();
+  interface PendingCurse {
+    name: string;
+    isMark: boolean;
+    ignoreCurseLimit: boolean;
+    mods: Mod[];
+    source: string;
+  }
+  const pendingHexes: PendingCurse[] = [];
+  const pendingMarks: PendingCurse[] = [];
+
+  for (const group of activeSkillGroups) {
+    if (group.enabled === false) continue;
+    for (const gem of group.gems) {
+      if (gem.enabled === false) continue;
+      const { gemDef, effectDef } = resolveGemAndEffect(gem, skills);
+      if (!effectDef) continue;
+      const isSupport = Boolean(
+        effectDef.support || gemDef?.tags?.['support'] || gemDef?.tags?.['Support'],
+      );
+      if (isSupport || effectDef.id === 'ArchmagePlayer') continue;
+
+      const skillTypes: Record<number, boolean> = {};
+      if (effectDef.skillTypes) {
+        for (const [k, v] of Object.entries(effectDef.skillTypes)) {
+          if (v) skillTypes[Number(k)] = true;
+        }
+      }
+
+      const hasReservation =
+        Boolean(skillTypes[SkillType.HasReservation]) &&
+        !skillTypes[SkillType.ReservationBecomesCost];
+      if (hasReservation && !canReserveSpirit) continue;
+
+      const acceptedSupports = getCompatibleGroupSupports(group, skills, skillTypes);
+      const gemModList = new ModList(modDB, env.player);
+      for (const sup of acceptedSupports) {
+        const supName = sup.gemDef?.name || sup.effectDef.name || sup.effectDef.id;
+        const supLvl = Math.max(1, Math.min(40, sup.gem.level ?? 1));
+        const supQual = Math.max(0, sup.gem.quality ?? 0);
+        const supSs = sup.effectDef.statSets?.[0];
+        const supStats = buildSkillInstanceStats(supLvl, supQual, sup.effectDef, supSs, skills);
+        applySkillStatsToModList(supStats, sup.effectDef, supSs, skills, gemModList, `Support: ${supName}`);
+      }
+
+      const addedLvl = gemModList.sum('BASE', { skillTypes }, 'GemLevel', 'AllGemLevel');
+      const effLvl = Math.max(1, Math.min(40, Math.round((gem.level ?? 1) + addedLvl)));
+      const effQual = Math.max(0, (gem.quality ?? 0) + gemModList.sum('BASE', null, 'GemQuality'));
+      const sourceLabel = `Skill: ${effectDef.name || gemDef?.name || effectDef.id}`;
+      const statSets = effectDef.statSets && effectDef.statSets.length > 0 ? effectDef.statSets : [undefined];
+
+      const isCurseSkill = Boolean(
+        skillTypes[SkillType.AppliesCurse] ||
+          skillTypes[SkillType.Mark] ||
+          effectDef.statSets?.[0]?.baseFlags?.['curse'],
+      );
+      const isMarkSkill = Boolean(skillTypes[SkillType.Mark]);
+      const isAuraSkill = Boolean(skillTypes[SkillType.Aura]);
+
+      const collectedBuffMods: Mod[] = [];
+      const collectedAuraMods: Mod[] = [];
+      const collectedDebuffMods: Mod[] = [];
+      const collectedCurseMods: Mod[] = [];
+
+      for (const ss of statSets) {
+        const tmpList = new ModList(modDB, env.player);
+        const stats = buildSkillInstanceStats(effLvl, effQual, effectDef, ss, skills);
+        applySkillStatsToModList(stats, effectDef, ss, skills, tmpList, sourceLabel);
+        for (const mod of tmpList.mods) {
+          const globalTag = mod.tags.find((t) => t.type === 'GlobalEffect');
+          if (globalTag) {
+            const effType = globalTag.effectType;
+            if (effType === 'Buff') collectedBuffMods.push(mod);
+            else if (effType === 'Aura') collectedAuraMods.push(mod);
+            else if (effType === 'Debuff' || effType === 'AuraDebuff') collectedDebuffMods.push(mod);
+            else if (effType === 'Curse' || effType === 'CurseBuff') collectedCurseMods.push(mod);
+          } else if (isCurseSkill && isCurseDebuffStatName(mod.name)) {
+            collectedCurseMods.push(mod);
+          }
+        }
+      }
+
+      const skillCfg: ModCfg = { skillName: effectDef.name, skillId: effectDef.id, skillTypes };
+      const skillMag = calcMod(gemModList, skillCfg, 'Magnitude');
+      const effectName = effectDef.name || gemDef?.name || effectDef.id;
+
+      if (collectedBuffMods.length > 0) {
+        const inc =
+          gemModList.sum('INC', skillCfg, 'BuffEffect', 'BuffEffectOnSelf', 'BuffEffectOnPlayer') +
+          modDB.sum('INC', skillCfg, 'BuffEffectOnSelf');
+        const more =
+          gemModList.more(skillCfg, 'BuffEffect', 'BuffEffectOnSelf') *
+          modDB.more(skillCfg, 'BuffEffectOnSelf') *
+          skillMag;
+        const mult = Math.max(0, (1 + inc / 100) * more);
+        const prev = bestBuffs.get(`Buff:${effectName}`);
+        if (!prev || mult >= prev.mult) {
+          bestBuffs.set(`Buff:${effectName}`, {
+            effectType: 'Buff',
+            mult,
+            mods: collectedBuffMods,
+            source: sourceLabel,
+          });
+        }
+      }
+
+      if (collectedAuraMods.length > 0) {
+        const inc =
+          gemModList.sum('INC', skillCfg, 'AuraEffect', 'BuffEffect', 'BuffEffectOnSelf', 'AuraEffectOnSelf') +
+          modDB.sum('INC', skillCfg, 'AuraEffectOnSelf', 'BuffEffectOnSelf');
+        const more =
+          gemModList.more(skillCfg, 'AuraEffect', 'BuffEffect', 'BuffEffectOnSelf', 'AuraEffectOnSelf') *
+          modDB.more(skillCfg, 'AuraEffectOnSelf', 'BuffEffectOnSelf') *
+          skillMag;
+        const mult = Math.max(0, (1 + inc / 100) * more);
+        const prev = bestBuffs.get(`Aura:${effectName}`);
+        if (!prev || mult >= prev.mult) {
+          bestBuffs.set(`Aura:${effectName}`, {
+            effectType: 'Aura',
+            mult,
+            mods: collectedAuraMods,
+            source: sourceLabel,
+          });
+        }
+      }
+
+      if (collectedDebuffMods.length > 0) {
+        const inc = gemModList.sum('INC', skillCfg, 'DebuffEffect', 'AuraEffect', 'BuffEffect');
+        const more = gemModList.more(skillCfg, 'DebuffEffect', 'AuraEffect', 'BuffEffect') * skillMag;
+        const mult = Math.max(0, (1 + inc / 100) * more);
+        for (const m of collectedDebuffMods) {
+          enemyDB.addMod(scaleGlobalMod(m, mult, sourceLabel));
+        }
+        enemyDB.conditions[`AffectedBy${effectName.replace(/\s+/g, '')}`] = true;
+      }
+
+      if (collectedCurseMods.length > 0) {
+        const isHexproofBlocked =
+          !isMarkSkill &&
+          enemyDB.flag(null, 'Hexproof') &&
+          !modDB.flag(null, 'CursesIgnoreHexproof');
+        if (!isHexproofBlocked) {
+          const curseInc =
+            gemModList.sum('INC', skillCfg, 'CurseEffect') +
+            (isAuraSkill ? gemModList.sum('INC', skillCfg, 'AuraEffect') : 0) +
+            enemyDB.sum('INC', null, 'CurseEffectOnSelf');
+          const curseMore =
+            gemModList.more(skillCfg, 'CurseEffect') *
+            skillMag *
+            (isMarkSkill ? 1 : enemyDB.more(null, 'CurseEffectOnSelf'));
+          const mult = Math.max(0, (1 + curseInc / 100) * curseMore);
+          const scaledMods = collectedCurseMods.map((m) => scaleGlobalMod(m, mult, sourceLabel));
+          const ignoreCurseLimit =
+            modDB.flag(skillCfg, 'CursesIgnoreCurseLimit') ||
+            gemModList.flag(skillCfg, 'CursesIgnoreCurseLimit');
+          const entry: PendingCurse = {
+            name: effectName,
+            isMark: isMarkSkill,
+            ignoreCurseLimit: !isMarkSkill && ignoreCurseLimit,
+            mods: scaledMods,
+            source: sourceLabel,
+          };
+          if (isMarkSkill) {
+            pendingMarks.push(entry);
+          } else {
+            pendingHexes.push(entry);
+          }
+        }
+      }
+    }
+  }
+
+  for (const [, buff] of bestBuffs.entries()) {
+    const cleanName = buff.source.replace(/^Skill:\s*/, '');
+    modDB.conditions[`AffectedBy${cleanName.replace(/\s+/g, '')}`] = true;
+    if (buff.effectType === 'Aura') {
+      modDB.conditions['AffectedByAura'] = true;
+    }
+    if (!activeBuffs.includes(cleanName)) {
+      activeBuffs.push(cleanName);
+    }
+    for (const m of buff.mods) {
+      const scaled = scaleGlobalMod(m, buff.mult, buff.source);
+      modDB.addMod(scaled);
+      if (buff.effectType === 'Aura') {
+        minionAuraMods.push(scaled);
+      }
+    }
+  }
+
+  // Enforce EnemyCurseLimit & EnemyMarkLimit separately (CalcPerform.lua#L3025-L3115)
+  const curseLimit = Math.max(0, Math.floor(modDB.sum('BASE', null, 'EnemyCurseLimit')) || 1);
+  const markLimit = Math.max(0, Math.floor(modDB.sum('BASE', null, 'EnemyMarkLimit')) || 1);
+
+  const applyCurseList = (list: PendingCurse[], limit: number) => {
+    const activeByName = new Map<string, PendingCurse>();
+    let limitedCount = 0;
+    for (const c of list) {
+      if (activeByName.has(c.name)) continue;
+      if (c.ignoreCurseLimit) {
+        activeByName.set(c.name, c);
+      } else if (limitedCount < limit) {
+        activeByName.set(c.name, c);
+        limitedCount++;
+      }
+    }
+    for (const c of activeByName.values()) {
+      for (const m of c.mods) {
+        enemyDB.addMod(m);
+      }
+      enemyDB.conditions['Cursed'] = true;
+      enemyDB.conditions[`AffectedBy${c.name.replace(/\s+/g, '')}`] = true;
+      activeCurses.push(c.name);
+    }
+  };
+
+  applyCurseList(pendingHexes, curseLimit);
+  applyCurseList(pendingMarks, markLimit);
+
+  return { activeBuffs, activeCurses, minionAuraMods };
+}
+
+/**
+ * Backwards-compatible wrapper applying persistent Spirit reservation buffs and global effects.
+ */
+export function applySpiritBuffs(
+  env: CalcEnv,
+  spiritUnreserved: number,
+  mana: number,
+): GlobalEffectsResult {
+  return applyGlobalEffectsAndBuffs(env, spiritUnreserved, mana);
 }
 
 export interface ActiveSkillResult {
@@ -597,16 +938,14 @@ export interface ActiveSkillResult {
  *
  * // Ported from src/Modules/CalcActiveSkill.lua#L550-L850 @ bb52d6b
  */
-export function resolveActiveSkill(env: CalcEnv): ActiveSkillResult {
-  const { build, activeSkillGroups: groups, skills, modDB, player } = env;
+export function buildActiveSkillForGroup(
+  env: CalcEnv,
+  group: SkillGroup | undefined,
+  activeIndexOverride?: number,
+): ActiveSkillResult {
+  const { skills, modDB, player } = env;
 
-  const mainGroupIndex = Math.max(0, (build.mainSocketGroup ?? 1) - 1);
-  let mainGroup: SkillGroup | undefined = groups[mainGroupIndex];
-  if (!mainGroup || mainGroup.enabled === false) {
-    mainGroup = groups.find((g) => g.enabled !== false && g.gems.length > 0) ?? mainGroup;
-  }
-
-  // Find active gem and support gems in mainGroup
+  // Find active gem and support gems in the provided SkillGroup
   let activeGemInstance: Gem | undefined;
   let activeGemDef: GemDef | undefined;
   let activeEffectDef: GrantedEffectDef | undefined;
@@ -616,14 +955,14 @@ export function resolveActiveSkill(env: CalcEnv): ActiveSkillResult {
     effectDef: GrantedEffectDef;
   }> = [];
 
-  if (mainGroup && mainGroup.enabled !== false) {
+  if (group && group.enabled !== false) {
     const activeCandidates: Array<{
       gem: Gem;
       gemDef?: GemDef;
       effectDef?: GrantedEffectDef;
     }> = [];
 
-    for (const gem of mainGroup.gems) {
+    for (const gem of group.gems) {
       if (gem.enabled === false) continue;
       const { gemDef, effectDef } = resolveGemAndEffect(gem, skills);
       const isSupport = Boolean(
@@ -636,7 +975,7 @@ export function resolveActiveSkill(env: CalcEnv): ActiveSkillResult {
       }
     }
 
-    const wantedActiveIdx = Math.max(0, (mainGroup.mainActiveSkill ?? 1) - 1);
+    const wantedActiveIdx = Math.max(0, (activeIndexOverride ?? group.mainActiveSkill ?? 1) - 1);
     const chosenActive = activeCandidates[wantedActiveIdx] ?? activeCandidates[0];
     if (chosenActive) {
       activeGemInstance = chosenActive.gem;
@@ -695,9 +1034,25 @@ export function resolveActiveSkill(env: CalcEnv): ActiveSkillResult {
     activeGemDef = skills.gems['Arc'];
   }
 
+  // Crossbow Ammo -> Bolt attack skill transition (mirrors CalcOffence.lua#L380-L406)
+  let parentAmmoEffectDef: GrantedEffectDef | undefined;
+  if (
+    activeEffectDef.skillTypes?.[SkillType.CrossbowAmmoSkill] &&
+    activeGemDef?.additionalGrantedEffectIds?.length
+  ) {
+    const boltEffectId = activeGemDef.additionalGrantedEffectIds[0]!;
+    const boltEffectDef = skills.skills[boltEffectId];
+    if (boltEffectDef) {
+      parentAmmoEffectDef = activeEffectDef;
+      activeEffectDef = boltEffectDef;
+    }
+  }
+
   const activeSkillId = activeEffectDef.id;
   const activeSkillName = activeEffectDef.name || activeGemDef?.name || 'Arc';
-  const activeStatSet: SkillStatSet | undefined = activeEffectDef.statSets?.[0];
+  const statSets = activeEffectDef.statSets ?? [];
+  const activeStatSet: SkillStatSet | undefined =
+    statSets.find((ss) => !ss.stats?.includes('base_deal_no_damage')) ?? statSets[0];
   const baseFlags = activeStatSet?.baseFlags ?? {
     spell: true,
     projectile: true,
@@ -708,6 +1063,11 @@ export function resolveActiveSkill(env: CalcEnv): ActiveSkillResult {
   const skillTypes: Record<number, boolean> = {};
   if (activeEffectDef.skillTypes) {
     for (const [k, v] of Object.entries(activeEffectDef.skillTypes)) {
+      if (v) skillTypes[Number(k)] = true;
+    }
+  }
+  if (parentAmmoEffectDef?.skillTypes) {
+    for (const [k, v] of Object.entries(parentAmmoEffectDef.skillTypes)) {
       if (v) skillTypes[Number(k)] = true;
     }
   }
@@ -909,15 +1269,62 @@ export function resolveActiveSkill(env: CalcEnv): ActiveSkillResult {
     skills,
     skillModList,
     `Skill: ${activeSkillName}`,
+    { skipGlobalEffects: true },
   );
+
+  // Merge Crossbow Ammo parent skill modifiers (only ammo/reload stats, never DealNoDamage)
+  let ammoManaCost: Record<string, number> | undefined;
+  if (parentAmmoEffectDef) {
+    const ammoStatSet = parentAmmoEffectDef.statSets?.[0];
+    const ammoStats = buildSkillInstanceStats(
+      effectiveGemLevel,
+      effectiveGemQuality,
+      parentAmmoEffectDef,
+      ammoStatSet,
+      skills,
+    );
+    const ammoTempList = new ModList(modDB, player);
+    applySkillStatsToModList(
+      ammoStats,
+      parentAmmoEffectDef,
+      ammoStatSet,
+      skills,
+      ammoTempList,
+      `Skill: ${parentAmmoEffectDef.name}`,
+      { skipGlobalEffects: true },
+    );
+    const ALLOWED_AMMO_MODS = new Set([
+      'CrossbowBoltCount',
+      'ReloadSpeed',
+      'CrossbowReloadSpeed',
+      'ChanceToNotConsumeAmmo',
+      'InstantReloadChance',
+    ]);
+    for (const m of ammoTempList.mods) {
+      if (ALLOWED_AMMO_MODS.has(m.name)) {
+        skillModList.addMod(cloneMod(m));
+      }
+    }
+    const ammoLevelData =
+      resolveLevelData(parentAmmoEffectDef.levels, effectiveGemLevel) ??
+      resolveLevelData(ammoStatSet?.levels, effectiveGemLevel);
+    if (ammoLevelData?.cost) {
+      ammoManaCost = ammoLevelData.cost;
+    }
+  }
 
   const effectLevelData = resolveLevelData(activeEffectDef.levels, effectiveGemLevel);
   const statSetLevelData = resolveLevelData(activeStatSet?.levels, effectiveGemLevel);
+  const mergedCost =
+    (effectLevelData?.cost?.['Mana'] ?? statSetLevelData?.cost?.['Mana'] ?? 0) > 0
+      ? effectLevelData?.cost ?? statSetLevelData?.cost
+      : ammoManaCost ?? effectLevelData?.cost ?? statSetLevelData?.cost;
   const activeLevelData =
     effectLevelData || statSetLevelData
       ? {
           ...(statSetLevelData ?? { levelRequirement: 0, values: [] }),
           ...(effectLevelData ?? {}),
+          ...(mergedCost ? { cost: mergedCost } : {}),
         }
       : undefined;
 
@@ -939,4 +1346,20 @@ export function resolveActiveSkill(env: CalcEnv): ActiveSkillResult {
     effectiveGemQuality,
     activeLevelData,
   };
+}
+
+/**
+ * Resolves the main active skill, compatible support gems, skill flags/keywords,
+ * effective gem level/quality, and builds the active `skillModList`.
+ *
+ * // Ported from src/Modules/CalcActiveSkill.lua#L550-L850 @ bb52d6b
+ */
+export function resolveActiveSkill(env: CalcEnv): ActiveSkillResult {
+  const { build, activeSkillGroups: groups } = env;
+  const mainGroupIndex = Math.max(0, (build.mainSocketGroup ?? 1) - 1);
+  let mainGroup: SkillGroup | undefined = groups[mainGroupIndex];
+  if (!mainGroup || mainGroup.enabled === false) {
+    mainGroup = groups.find((g) => g.enabled !== false && g.gems.length > 0) ?? mainGroup;
+  }
+  return buildActiveSkillForGroup(env, mainGroup);
 }

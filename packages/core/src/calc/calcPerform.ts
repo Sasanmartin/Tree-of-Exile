@@ -4,8 +4,11 @@ import type { Build } from '../schema/build';
 import type { PassiveTreePack } from '../schema/tree';
 import {
   floor,
+  ModFlag,
   round,
+  SkillType,
   type CalcSnapshot,
+  type FullDpsSkillEntry,
   type GameData,
   type ItemsPack,
   type NodeDeltaCandidate,
@@ -14,7 +17,7 @@ import {
   type SkillsPack,
   type StatBreakdown,
 } from './types';
-import { buildStatBreakdown, calcVal } from './modStore';
+import { buildStatBreakdown, calcMod, calcVal } from './modStore';
 import {
   applyPassiveNodeToEnv,
   cloneCalcEnv,
@@ -23,8 +26,14 @@ import {
   type CalcEnv,
 } from './calcSetup';
 import { calculateDefence } from './calcDefence';
-import { applySpiritBuffs, resolveActiveSkill } from './calcActiveSkill';
+import {
+  applyGlobalEffectsAndBuffs,
+  buildActiveSkillForGroup,
+  resolveActiveSkill,
+  resolveGemAndEffect,
+} from './calcActiveSkill';
 import { calculateOffence } from './calcOffence';
+import { calculateMinionGroups } from './calcMinion';
 
 /**
  * Runs the PoB 2 `CalcPerform` -> `CalcDefence` -> `CalcActiveSkill` -> `CalcOffence`
@@ -32,7 +41,10 @@ import { calculateOffence } from './calcOffence';
  *
  * // Ported from src/Modules/CalcPerform.lua#L480-L650 @ bb52d6b
  */
-export function performCalc(env: CalcEnv): CalcSnapshot {
+export function performCalc(
+  env: CalcEnv,
+  options?: { skipFullDps?: boolean },
+): CalcSnapshot {
   const {
     skills,
     itemsPack,
@@ -134,11 +146,50 @@ export function performCalc(env: CalcEnv): CalcSnapshot {
       floor(15 * surgeEffect),
       surgeSource,
     );
-    modDB.newMod('ManaRegen', 'INC', floor(20 * surgeEffect), surgeSource);
+    const surgeRegenStat = modDB.flag(null, 'ArcaneSurgeLifeRegen')
+      ? 'LifeRegen'
+      : 'ManaRegen';
+    const surgeManaBase = modDB.max(null, 'ArcaneSurgeManaRegen') ?? 20;
+    modDB.newMod(surgeRegenStat, 'MORE', floor(surgeManaBase * surgeEffect), surgeSource);
   }
 
-  // Run CalcDefence (pools incl. Eldritch Battery & CI, Armour, Evasion, ES, Resistances, Block, Spirit, EHP)
-  const defence = calculateDefence({
+  // Evaluate Rage stacks & MORE Attack/Spell Damage (CalcPerform.lua#L784-L804)
+  const maxRage = Math.max(0, Math.floor(calcVal(modDB, 'MaximumRage')));
+  const minRage = Math.min(Math.max(0, Math.floor(modDB.sum('BASE', null, 'MinimumRage'))), maxRage);
+  const rawRageCfg =
+    typeof config['rage'] === 'number'
+      ? config['rage']
+      : typeof config['Multiplier:RageStack'] === 'number'
+        ? config['Multiplier:RageStack']
+        : typeof modDB.multipliers['RageStack'] === 'number'
+          ? modDB.multipliers['RageStack']
+          : config['useMaxRage'] === true || modDB.conditions['HaveMaximumRage']
+            ? maxRage
+            : 0;
+  const rage = Math.max(minRage, Math.min(maxRage, Math.floor(rawRageCfg)));
+  playerOutput['Rage'] = rage;
+  playerOutput['MaximumRage'] = maxRage;
+  modDB.multipliers['Rage'] = rage;
+  if (rage > 0) {
+    const rageOverride = modDB.override(null, 'RageEffect');
+    const rageEffect =
+      typeof rageOverride === 'number'
+        ? rageOverride
+        : Math.floor(rage * calcMod(modDB, null, 'RageEffect'));
+    playerOutput['RageEffect'] = rageEffect;
+    modDB.multipliers['RageEffect'] = rageEffect;
+    if (modDB.flag(null, 'Condition:RageSpellDamage')) {
+      modDB.newMod('Damage', 'MORE', rageEffect, 'Rage', ModFlag.Spell);
+    } else {
+      modDB.newMod('Damage', 'MORE', rageEffect, 'Rage', ModFlag.Attack);
+    }
+    if (maxRage > 0 && rage >= maxRage) {
+      modDB.conditions['HaveMaximumRage'] = true;
+    }
+  }
+
+  // Run CalcDefence (pass 1: Spirit budget, pools, Deflection, Regen, Recoup, MoveSpeed, Thresholds)
+  let defence = calculateDefence({
     modDB,
     enemyDB,
     playerOutput,
@@ -150,18 +201,163 @@ export function performCalc(env: CalcEnv): CalcSnapshot {
     config,
   });
 
-  // Apply persistent Spirit reservation buffs (e.g. Archmage) if enabled and Spirit allows
-  applySpiritBuffs(env, defence.spiritUnreserved, defence.mana);
+  // Apply Global Effects (Archmage, Heralds, Auras, Buffs, Debuffs, Curses/Marks)
+  const { activeBuffs, activeCurses, minionAuraMods } = applyGlobalEffectsAndBuffs(
+    env,
+    defence.spiritUnreserved,
+    defence.mana,
+  );
+
+  // Re-run CalcDefence only when active buffs/auras exist so defensive buffs update Life/ES/Resists/Regen
+  if (activeBuffs.length > 0) {
+    defence = calculateDefence({
+      modDB,
+      enemyDB,
+      playerOutput,
+      equippedBySlot,
+      activeSkillGroups,
+      skills,
+      itemsPack,
+      enemyLevel,
+      config,
+    });
+  }
+
+  // Resolve Exposure magnitudes onto enemy resistances (CalcPerform.lua#L3478-L3509)
+  for (const elem of ['Fire', 'Cold', 'Lightning'] as const) {
+    const extraExp = modDB.sum('BASE', null, 'ExtraExposure', `Extra${elem}Exposure`);
+    const globalExpInc = modDB.sum('INC', null, `${elem}ExposureEffect`, 'ExposureEffect');
+    const enemyExpMore = enemyDB.more(null, 'ExposureEffectOnSelf');
+    let bestMagnitude = 0;
+    let bestSource = 'Exposure';
+    for (const entry of enemyDB.tabulate('BASE', null, `${elem}Exposure`)) {
+      const val = Number(entry.value) || 0;
+      const mag = Math.floor((val + extraExp) * (1 + globalExpInc / 100) * enemyExpMore);
+      if (mag > bestMagnitude) {
+        bestMagnitude = mag;
+        bestSource = entry.mod.source ?? 'Exposure';
+      }
+    }
+    if (bestMagnitude > 0) {
+      const minOverride = modDB.override(null, 'ExposureMin');
+      if (typeof minOverride === 'number') {
+        bestMagnitude = Math.max(bestMagnitude, minOverride);
+      }
+      enemyDB.conditions[`Has${elem}Exposure`] = true;
+      enemyDB.conditions['HasExposure'] = true;
+      enemyDB.newMod(`${elem}Resist`, 'BASE', -bestMagnitude, bestSource);
+    }
+  }
 
   // Resolve active skill + supports + SkillModList
   const activeSkill = resolveActiveSkill(env);
 
-  // Run CalcOffence (hit/crit/speed/DPS/conversion/breakdowns)
+  // Run CalcOffence (hit/crit/speed/DualWield/CrossbowReload/Leech/Ailments)
   const offence = calculateOffence({
     env,
     defence,
     activeSkill,
   });
+
+  // Run Minion pipeline (Data/Minions.lua + monsterLifeTable/DamageTable + auras + enemyDB curses)
+  const minionSummaries = calculateMinionGroups(env, defence, minionAuraMods);
+  const minionSummary = minionSummaries[0];
+
+  // Multi-skill Full DPS aggregator (`includeInFullDPS` + `groupCount`, DoT deduplication)
+  let fullDps = offence.combinedDps;
+  let fullDpsSkills: FullDpsSkillEntry[] | undefined;
+  const hasFullDpsGroups =
+    !options?.skipFullDps &&
+    activeSkillGroups.some((g) => g.enabled !== false && g.includeInFullDPS === true);
+
+  if (hasFullDpsGroups) {
+    const entries: FullDpsSkillEntry[] = [];
+    let sumHitDps = 0;
+    let maxIgniteDps = 0;
+    let maxBleedDps = 0;
+    let sumPoisonDps = 0;
+    const mainGroupIdx = Math.max(0, (env.build.mainSocketGroup ?? 1) - 1);
+
+    for (let gIdx = 0; gIdx < activeSkillGroups.length; gIdx++) {
+      const group = activeSkillGroups[gIdx]!;
+      if (group.enabled === false || group.includeInFullDPS !== true) continue;
+      const count = Math.max(1, group.groupCount ?? 1);
+
+      const firstMinionGem = group.gems.find((gem) => {
+        if (gem.enabled === false) return false;
+        const { effectDef } = resolveGemAndEffect(gem, skills);
+        return Boolean(
+          effectDef?.skillTypes?.[SkillType.Minion] ||
+            (effectDef?.minionList?.length ?? 0) > 0,
+        );
+      });
+
+      if (firstMinionGem) {
+        const { effectDef } = resolveGemAndEffect(firstMinionGem, skills);
+        const matchingMinion = minionSummaries.find(
+          (m) => m.skillName === effectDef?.name,
+        );
+        if (matchingMinion) {
+          const hitDps = round(matchingMinion.totalDps * count, 4);
+          sumHitDps += hitDps;
+          entries.push({
+            groupIndex: gIdx + 1,
+            skillName: matchingMinion.skillName,
+            skillId: effectDef?.id ?? matchingMinion.skillName,
+            count,
+            hitDps,
+            igniteDps: 0,
+            bleedDps: 0,
+            poisonDps: 0,
+            totalDps: hitDps,
+            isMinion: true,
+          });
+        }
+        continue;
+      }
+
+      const builtGroup =
+        gIdx === mainGroupIdx
+          ? activeSkill
+          : buildActiveSkillForGroup(env, group);
+      const grpOffence =
+        gIdx === mainGroupIdx
+          ? offence
+          : calculateOffence({
+              env,
+              defence,
+              activeSkill: builtGroup,
+            });
+      const grpSkillName = builtGroup.activeSkillName;
+      const grpSkillId = builtGroup.activeSkillId;
+
+      const hitDps = round(grpOffence.totalDps * count, 4);
+      const igniteDps = grpOffence.igniteDps;
+      const bleedDps = grpOffence.bleedDps;
+      const poisonDps = round(grpOffence.poisonDps * count, 4);
+      sumHitDps += hitDps;
+      maxIgniteDps = Math.max(maxIgniteDps, igniteDps);
+      maxBleedDps = Math.max(maxBleedDps, bleedDps);
+      sumPoisonDps += poisonDps;
+      entries.push({
+        groupIndex: gIdx + 1,
+        skillName: grpSkillName,
+        skillId: grpSkillId,
+        count,
+        hitDps,
+        igniteDps,
+        bleedDps,
+        poisonDps,
+        totalDps: round(hitDps + igniteDps + bleedDps + poisonDps, 4),
+        isMinion: false,
+      });
+    }
+
+    if (entries.length > 0) {
+      fullDps = round(sumHitDps + maxIgniteDps + maxBleedDps + sumPoisonDps, 4);
+      fullDpsSkills = entries;
+    }
+  }
 
   const breakdowns: Record<string, StatBreakdown> = {
     ...offence.breakdowns,
@@ -247,7 +443,41 @@ export function performCalc(env: CalcEnv): CalcSnapshot {
     accuracy: defence.accuracy,
     effectiveHealthPool: defence.effectiveHealthPool,
     maxHitTaken: defence.maxHitTaken,
-    ...(offence.minionSummary ? { minionSummary: offence.minionSummary } : {}),
+    deflectionRating: defence.deflectionRating,
+    deflectChance: defence.deflectChance,
+    deflectEffect: defence.deflectEffect,
+    lifeRegen: defence.lifeRegen,
+    manaRegen: defence.manaRegen,
+    energyShieldRegen: defence.energyShieldRegen,
+    lifeLeechRate: offence.lifeLeechRate,
+    manaLeechRate: offence.manaLeechRate,
+    energyShieldLeechRate: offence.energyShieldLeechRate,
+    maxLifeLeechRate: defence.maxLifeLeechRate,
+    maxManaLeechRate: defence.maxManaLeechRate,
+    maxEnergyShieldLeechRate: defence.maxEnergyShieldLeechRate,
+    lifeRecoup: defence.lifeRecoup,
+    manaRecoup: defence.manaRecoup,
+    energyShieldRecoup: defence.energyShieldRecoup,
+    movementSpeed: defence.movementSpeed,
+    stunThreshold: defence.stunThreshold,
+    ailmentThreshold: defence.ailmentThreshold,
+    rage,
+    maxRage,
+    activeBuffs,
+    activeCurses,
+    dualWielding: offence.dualWielding,
+    ...(offence.mainHandDps !== undefined ? { mainHandDps: offence.mainHandDps } : {}),
+    ...(offence.offHandDps !== undefined ? { offHandDps: offence.offHandDps } : {}),
+    ...(offence.crossbowReloadTime !== undefined
+      ? { crossbowReloadTime: offence.crossbowReloadTime }
+      : {}),
+    ...(offence.crossbowBoltCount !== undefined
+      ? { crossbowBoltCount: offence.crossbowBoltCount }
+      : {}),
+    fullDps,
+    ...(fullDpsSkills ? { fullDpsSkills } : {}),
+    ...(minionSummary ? { minionSummary } : {}),
+    ...(minionSummaries.length > 0 ? { minionSummaries } : {}),
     activeSkillName: activeSkill.activeSkillName,
     activeSkillId: activeSkill.activeSkillId,
     supportedGems: activeSkill.supportedGemNames,
@@ -290,6 +520,7 @@ export function evaluateNodeDeltasFromEnv(
   baseEnv: CalcEnv,
   baseline: CalcSnapshot,
   candidates: NodeDeltaCandidate[],
+  options?: { includeFullDps?: boolean },
 ): NodeDeltaReport {
   const results: NodeDeltaResult[] = candidates.map((candidate) => {
     const nodeIds =
@@ -318,7 +549,7 @@ export function evaluateNodeDeltasFromEnv(
       );
     }
 
-    const snapshot = performCalc(env);
+    const snapshot = performCalc(env, { skipFullDps: !options?.includeFullDps });
     return {
       nodeId: candidate.nodeId,
       action: candidate.action,

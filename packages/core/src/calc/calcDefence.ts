@@ -61,6 +61,24 @@ export interface DefenceResult {
     lightning: number;
     chaos: number;
   };
+  deflectionRating: number;
+  deflectChance: number;
+  deflectEffect: number;
+  lifeRegen: number;
+  manaRegen: number;
+  energyShieldRegen: number;
+  maxLifeLeechRate: number;
+  maxManaLeechRate: number;
+  maxEnergyShieldLeechRate: number;
+  lifeRecoveryRateMod: number;
+  manaRecoveryRateMod: number;
+  energyShieldRecoveryRateMod: number;
+  lifeRecoup: number;
+  manaRecoup: number;
+  energyShieldRecoup: number;
+  movementSpeed: number;
+  stunThreshold: number;
+  ailmentThreshold: number;
   breakdowns: Record<string, StatBreakdown>;
 }
 
@@ -559,6 +577,169 @@ export function calculateDefence(params: {
   const accuracy = Math.max(0, round(calcVal(modDB, 'Accuracy')));
   playerOutput['Accuracy'] = accuracy;
 
+  // 4b. Deflection (CalcDefence.lua#L1565-L1578)
+  const deflectionCap = itemsPack?.miscConstants.DeflectionChanceCap ?? 95;
+  const baseDeflectionEffect = itemsPack?.miscConstants.DeflectEffect ?? 40;
+  const evaAsDeflection =
+    modDB.sum('BASE', null, 'EvasionGainAsDeflection', 'DeflectionRatingFromEvasion');
+  const armourAsDeflection = modDB.sum('BASE', null, 'ArmourGainAsDeflection');
+  const deflectionFlat = modDB.sum('BASE', null, 'DeflectionRating');
+  const deflectionMod = calcMod(modDB, null, 'DeflectionRating');
+  const deflectionRating = Math.max(
+    0,
+    round(
+      deflectionFlat +
+        ((evasion * evaAsDeflection) / 100 + (armour * armourAsDeflection) / 100) * deflectionMod,
+    ),
+  );
+  let deflectChance = calcDeflectChance(deflectionRating, enemyAccuracy, deflectionCap);
+  if (modDB.flag(null, 'DeflectIsLucky') && deflectChance > 0) {
+    const notDeflect = 1 - deflectChance / 100;
+    deflectChance = round((1 - notDeflect * notDeflect) * 100, 2);
+  }
+  const deflectEffect = Math.min(
+    100,
+    Math.max(0, baseDeflectionEffect + modDB.sum('BASE', null, 'DeflectEffect')),
+  );
+  playerOutput['DeflectionRating'] = deflectionRating;
+  playerOutput['DeflectChance'] = deflectChance;
+  playerOutput['DeflectEffect'] = deflectEffect;
+
+  // 4c. Recovery Rates, Leech Caps, Regeneration, Recoup, Movement Speed & Thresholds
+  const lifeRecoveryRateMod = modDB.flag(null, 'CannotRecoverLifeOutsideLeech')
+    ? 1
+    : calcMod(modDB, null, 'LifeRecoveryRate');
+  const manaRecoveryRateMod = calcMod(modDB, null, 'ManaRecoveryRate');
+  const energyShieldRecoveryRateMod = calcMod(modDB, null, 'EnergyShieldRecoveryRate');
+
+  const maxLifeLeechRate = round((life * calcVal(modDB, 'MaxLifeLeechRate')) / 100, 1);
+  const maxManaLeechRate = round((mana * calcVal(modDB, 'MaxManaLeechRate')) / 100, 1);
+  const maxEnergyShieldLeechRate = round(
+    (energyShield * calcVal(modDB, 'MaxEnergyShieldLeechRate')) / 100,
+    1,
+  );
+
+  // Regeneration (CalcDefence.lua#L1711-L1790, Mana -> Life -> EnergyShield order for Zealot's Oath)
+  const recoveryModByRes = {
+    Mana: manaRecoveryRateMod,
+    Life: lifeRecoveryRateMod,
+    EnergyShield: energyShieldRecoveryRateMod,
+  } as const;
+  const poolByRes = {
+    Mana: mana,
+    Life: life,
+    EnergyShield: energyShield,
+  } as const;
+  const regenResult: Record<'Mana' | 'Life' | 'EnergyShield', number> = {
+    Mana: 0,
+    Life: 0,
+    EnergyShield: 0,
+  };
+  let overflowEsFromZealotsOath = 0;
+
+  for (const res of ['Mana', 'Life', 'EnergyShield'] as const) {
+    const pool = poolByRes[res];
+    const recMod = recoveryModByRes[res];
+    const noRegen =
+      modDB.flag(null, `No${res}Regen`) ||
+      modDB.flag(null, `CannotGain${res}`) ||
+      (res === 'Life' && modDB.flag(null, 'CannotRecoverLifeOutsideLeech'));
+    let rawRegen = 0;
+    if (!noRegen) {
+      const baseRegen =
+        modDB.sum('BASE', null, `${res}Regen`) +
+        (pool * modDB.sum('BASE', null, `${res}RegenPercent`)) / 100;
+      const inc = modDB.sum('INC', null, `${res}Regen`, `${res}RecoveryRate`);
+      const more = modDB.more(null, `${res}Regen`, `${res}RecoveryRate`);
+      rawRegen = round(baseRegen * (1 + inc / 100) * more, 1);
+    }
+    const baseDegen =
+      modDB.sum('BASE', null, `${res}Degen`) +
+      (pool * modDB.sum('BASE', null, `${res}DegenPercent`)) / 100;
+    const degenRate = baseDegen > 0 ? round(baseDegen * calcMod(modDB, null, `${res}Degen`), 1) : 0;
+    const recoveryRate = round(modDB.sum('BASE', null, `${res}Recovery`) * recMod, 1);
+    const overflowRecovery =
+      round(modDB.sum('BASE', null, `Overflow${res}Recovery`), 1) +
+      (res === 'EnergyShield' ? overflowEsFromZealotsOath : 0);
+    let netRegen = round(
+      (modDB.flag(null, `UnaffectedBy${res}Regen`) ? 0 : rawRegen) -
+        degenRate +
+        recoveryRate +
+        overflowRecovery,
+      1,
+    );
+    if (res === 'Life' && modDB.flag(null, 'ZealotsOath') && netRegen > 0) {
+      overflowEsFromZealotsOath += round(netRegen - recoveryRate, 1);
+      netRegen = 0;
+    }
+    regenResult[res] = netRegen;
+    playerOutput[`${res}Regen`] = netRegen;
+  }
+
+  // Recoup (CalcDefence.lua#L1852-L1876)
+  const lifeRecoup = round(modDB.sum('BASE', null, 'LifeRecoup') * lifeRecoveryRateMod, 1);
+  const manaRecoup = round(modDB.sum('BASE', null, 'ManaRecoup') * manaRecoveryRateMod, 1);
+  const esRecoupBase =
+    modDB.sum('BASE', null, 'EnergyShieldRecoup') +
+    (modDB.flag(null, 'AddLifeRecoupToEnergyShieldRecoup')
+      ? modDB.sum('BASE', null, 'LifeRecoup')
+      : 0);
+  const energyShieldRecoup = round(esRecoupBase * energyShieldRecoveryRateMod, 1);
+
+  // Movement Speed (CalcDefence.lua#L1925-L1938)
+  const actionSpeedMod = Math.max(0, calcMod(modDB, null, 'ActionSpeed'));
+  const moveOverride = modDB.override(null, 'MovementSpeed');
+  let movementSpeedMod =
+    typeof moveOverride === 'number'
+      ? moveOverride
+      : round((1 + modDB.sum('BASE', null, 'MovementSpeed')) * calcMod(modDB, null, 'MovementSpeed'), 3);
+  if (modDB.flag(null, 'MovementSpeedCannotBeBelowBase')) {
+    movementSpeedMod = Math.max(movementSpeedMod, 1);
+  }
+  const effectiveMovementSpeedMod = round(movementSpeedMod * actionSpeedMod, 3);
+  const movementSpeed = round((effectiveMovementSpeedMod - 1) * 100, 1);
+  playerOutput['MovementSpeed'] = movementSpeed;
+
+  // Stun Threshold & Elemental Ailment Threshold (CalcDefence.lua#L1999, #L2744-L2775)
+  let stunThresholdBase = 0;
+  if (modDB.flag(null, 'StunThresholdBasedOnEnergyShieldInsteadOfLife')) {
+    const pct = modDB.sum('BASE', null, 'StunThresholdEnergyShieldPercent') || 100;
+    stunThresholdBase = (energyShield * pct) / 100;
+  } else if (modDB.flag(null, 'StunThresholdBasedOnManaInsteadOfLife')) {
+    const pct = modDB.sum('BASE', null, 'StunThresholdManaPercent') || 100;
+    stunThresholdBase = (mana * pct) / 100;
+  } else if (chaosInoculation) {
+    stunThresholdBase = modDB.sum('BASE', null, 'Life');
+  } else {
+    stunThresholdBase = life;
+  }
+  const esToStunPct = modDB.sum('BASE', null, 'ESToStunThresholdPercent', 'StunThresholdFromES');
+  if (esToStunPct > 0) {
+    stunThresholdBase += (energyShield * esToStunPct) / 100;
+  }
+  const stunThreshold = Math.max(
+    0,
+    round(
+      (stunThresholdBase + modDB.sum('BASE', null, 'StunThreshold')) *
+        (1 + modDB.sum('INC', null, 'StunThreshold') / 100) *
+        modDB.more(null, 'StunThreshold'),
+    ),
+  );
+  playerOutput['StunThreshold'] = stunThreshold;
+
+  const uncappedChaosInc = modDB.flag(null, 'AilmentThresholdIncreasedByUncappedChaosRes')
+    ? resists['Chaos']!.val + resists['Chaos']!.overCap
+    : 0;
+  const esToAilmentPct = modDB.sum('BASE', null, 'AilmentThresholdFromES');
+  const ailmentBase =
+    modDB.sum('BASE', null, 'AilmentThreshold', 'ElementalAilmentThreshold') +
+    (energyShield * esToAilmentPct) / 100;
+  const ailmentInc =
+    modDB.sum('INC', null, 'AilmentThreshold', 'ElementalAilmentThreshold') + uncappedChaosInc;
+  const ailmentMore = modDB.more(null, 'AilmentThreshold', 'ElementalAilmentThreshold');
+  const ailmentThreshold = Math.max(0, round(ailmentBase * (1 + ailmentInc / 100) * ailmentMore));
+  playerOutput['AilmentThreshold'] = ailmentThreshold;
+
   // 5. Max Hit Taken & Effective Health Pool (CalcDefence.lua#L588-L699)
   const momPct = Math.min(
     100,
@@ -714,13 +895,19 @@ export function calculateDefence(params: {
     0.05,
     (1 - evadeChance / 100) * (1 - blockChance / 100),
   );
+  const effectiveDeflectMulti =
+    deflectChance > 0
+      ? deflectChance < 100
+        ? 1 - (deflectChance * deflectEffect) / 10000
+        : 1 - deflectEffect / 100
+      : 1;
   const ehpPool =
     life +
     momManaPool +
     (chaosInoculation ? energyShield : energyShield * 0.5);
   const effectiveHealthPool =
     weightedHitMult > 0
-      ? round(ehpPool / (weightedHitMult * hitThroughChance), 4)
+      ? round(ehpPool / (weightedHitMult * hitThroughChance * effectiveDeflectMulti), 4)
       : 999999;
 
   // 6. Breakdowns
@@ -807,6 +994,24 @@ export function calculateDefence(params: {
     ],
   };
 
+  const deflectBreakdown: StatBreakdown = {
+    stat: 'DeflectChance',
+    label: 'Deflect Chance',
+    finalValue: deflectChance,
+    base: deflectionRating,
+    inc: modDB.sum('INC', null, 'DeflectionRating'),
+    more: modDB.more(null, 'DeflectionRating'),
+    formulaLines: [
+      `Deflection Rating: ${deflectionRating}`,
+      `Deflect Chance: ${deflectChance}% (${deflectEffect}% damage prevented on deflect)`,
+    ],
+    rows: [
+      { value: deflectionRating, modType: 'BASE', source: 'Defence', name: 'Deflection Rating', flags: 0, keywordFlags: 0 },
+      { value: deflectChance, modType: 'BASE', source: 'Avoidance', name: 'Deflect Chance (%)', flags: 0, keywordFlags: 0 },
+      { value: deflectEffect, modType: 'BASE', source: 'Mitigation', name: 'Deflect Effect (%)', flags: 0, keywordFlags: 0 },
+    ],
+  };
+
   return {
     life,
     mana,
@@ -840,11 +1045,39 @@ export function calculateDefence(params: {
     enemyAccuracy,
     effectiveHealthPool,
     maxHitTaken,
+    deflectionRating,
+    deflectChance,
+    deflectEffect,
+    lifeRegen: regenResult.Life,
+    manaRegen: regenResult.Mana,
+    energyShieldRegen: regenResult.EnergyShield,
+    maxLifeLeechRate,
+    maxManaLeechRate,
+    maxEnergyShieldLeechRate,
+    lifeRecoveryRateMod,
+    manaRecoveryRateMod,
+    energyShieldRecoveryRateMod,
+    lifeRecoup,
+    manaRecoup,
+    energyShieldRecoup,
+    movementSpeed,
+    stunThreshold,
+    ailmentThreshold,
     breakdowns: {
       EnergyShield: esBreakdown,
       Armour: armourBreakdown,
       Evasion: evasionBreakdown,
       Spirit: spiritBreakdown,
+      DeflectChance: deflectBreakdown,
+      LifeRegen: buildStatBreakdown(modDB, 'Life Regeneration', ['LifeRegen'], null, {
+        finalOverride: regenResult.Life,
+      }),
+      ManaRegen: buildStatBreakdown(modDB, 'Mana Regeneration', ['ManaRegen'], null, {
+        finalOverride: regenResult.Mana,
+      }),
+      MovementSpeed: buildStatBreakdown(modDB, 'Movement Speed', ['MovementSpeed'], null, {
+        finalOverride: movementSpeed,
+      }),
       FireResist: makeResistBd('Fire'),
       ColdResist: makeResistBd('Cold'),
       LightningResist: makeResistBd('Lightning'),

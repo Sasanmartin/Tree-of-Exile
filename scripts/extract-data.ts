@@ -10,6 +10,8 @@ import {
   SkillType,
   type GemDef,
   type GrantedEffectDef,
+  type MinionDef,
+  type Mod,
   type ModTag,
   type SkillLevelData,
   type SkillStatSet,
@@ -1424,7 +1426,7 @@ class SkillLuaParser {
     if (ident === 'nil') return null;
     if (ident.startsWith('SkillType.')) {
       const name = ident.slice('SkillType.'.length);
-      return EXTRA_SKILL_TYPES[name] ?? (SkillType as Record<string, number>)[name] ?? ident;
+      return (SkillType as Record<string, number>)[name] ?? EXTRA_SKILL_TYPES[name] ?? ident;
     }
     if (ident.startsWith('ModFlag.')) {
       const name = ident.slice('ModFlag.'.length);
@@ -1798,12 +1800,112 @@ function convertLuaLevels(raw: unknown): Record<string, SkillLevelData> {
   return out;
 }
 
+function extractMinionsFromLua(pob2Root: string): Record<string, MinionDef> {
+  const minionsPath = path.join(pob2Root, 'src', 'Data', 'Minions.lua');
+  if (!fs.existsSync(minionsPath)) return {};
+  const txt = fs.readFileSync(minionsPath, 'utf-8');
+  const out: Record<string, MinionDef> = {};
+  const declRe = /^minions\["([^"]+)"\]\s*=\s*\{/gm;
+  let match: RegExpExecArray | null;
+  while ((match = declRe.exec(txt)) !== null) {
+    const id = match[1]!;
+    const braceStart = match.index + match[0].length - 1;
+    const parser = new SkillLuaParser(txt.slice(braceStart));
+    const tbl = parser.parseTable()._map;
+
+    const skillList = isLuaObj(tbl['skillList'])
+      ? tbl['skillList']._array.filter((x): x is string => typeof x === 'string')
+      : [];
+
+    const modList: Mod[] = [];
+    if (isLuaObj(tbl['modList'])) {
+      for (const entry of tbl['modList']._array) {
+        if (typeof entry === 'object' && entry !== null && '_luaCall' in entry) {
+          const call = entry as { _luaCall: string; args: unknown[] };
+          if (call._luaCall === 'mod') {
+            const [mName, mType, mVal, mFlags, mKwFlags, ...restArgs] = call.args;
+            if (typeof mName === 'string' && typeof mType === 'string') {
+              const tags = convertLuaModTags(restArgs) ?? [];
+              modList.push({
+                name: mName,
+                type: mType as Mod['type'],
+                value: isLuaObj(mVal) ? 0 : (mVal as Mod['value']) ?? 0,
+                source: `Minion:${id}`,
+                flags: typeof mFlags === 'number' ? mFlags : 0,
+                keywordFlags: typeof mKwFlags === 'number' ? mKwFlags : 0,
+                tags,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    out[id] = {
+      id,
+      name: typeof tbl['name'] === 'string' ? tbl['name'] : id,
+      life: typeof tbl['life'] === 'number' ? tbl['life'] : 1,
+      damage: typeof tbl['damage'] === 'number' ? tbl['damage'] : 1,
+      damageSpread: typeof tbl['damageSpread'] === 'number' ? tbl['damageSpread'] : 0.2,
+      attackTime: typeof tbl['attackTime'] === 'number' ? tbl['attackTime'] : 1,
+      ...(typeof tbl['attackRange'] === 'number' ? { attackRange: tbl['attackRange'] } : {}),
+      ...(typeof tbl['accuracy'] === 'number' ? { accuracy: tbl['accuracy'] } : {}),
+      critChance: typeof tbl['critChance'] === 'number' ? tbl['critChance'] : 5,
+      ...(typeof tbl['energyShield'] === 'number' ? { energyShield: tbl['energyShield'] } : {}),
+      ...(typeof tbl['armour'] === 'number' ? { armour: tbl['armour'] } : {}),
+      ...(typeof tbl['evasion'] === 'number' ? { evasion: tbl['evasion'] } : {}),
+      fireResist: typeof tbl['fireResist'] === 'number' ? tbl['fireResist'] : 0,
+      coldResist: typeof tbl['coldResist'] === 'number' ? tbl['coldResist'] : 0,
+      lightningResist: typeof tbl['lightningResist'] === 'number' ? tbl['lightningResist'] : 0,
+      chaosResist: typeof tbl['chaosResist'] === 'number' ? tbl['chaosResist'] : 0,
+      ...(typeof tbl['weaponType1'] === 'string' ? { weaponType1: tbl['weaponType1'] } : {}),
+      ...(typeof tbl['limit'] === 'string' ? { limit: tbl['limit'] } : {}),
+      ...(typeof tbl['spectreReservation'] === 'number'
+        ? { spectreReservation: tbl['spectreReservation'] }
+        : {}),
+      skillList,
+      ...(modList.length > 0 ? { modList } : {}),
+    };
+  }
+  return out;
+}
+
+function extractAdditionalGemEffectIdsFromLua(pob2Root: string): Record<string, string[]> {
+  const gemsPath = path.join(pob2Root, 'src', 'Data', 'Gems.lua');
+  if (!fs.existsSync(gemsPath)) return {};
+  const txt = fs.readFileSync(gemsPath, 'utf-8');
+  const out: Record<string, string[]> = {};
+  const entryRe = /\["([^"]+)"\]\s*=\s*\{/g;
+  let m: RegExpExecArray | null;
+  while ((m = entryRe.exec(txt)) !== null) {
+    const gameId = m[1]!;
+    if (!gameId.startsWith('Metadata/')) continue;
+    const blockEnd = txt.indexOf('\n\t},', m.index);
+    const block = txt.slice(m.index, blockEnd > m.index ? blockEnd + 4 : m.index + 1200);
+    const geMatch = /grantedEffectId\s*=\s*"([^"]+)"/.exec(block);
+    const variantMatch = /variantId\s*=\s*"([^"]+)"/.exec(block);
+    const extras: string[] = [];
+    const extraRe = /additionalGrantedEffectId\d+\s*=\s*"([^"]+)"/g;
+    let em: RegExpExecArray | null;
+    while ((em = extraRe.exec(block)) !== null) {
+      if (em[1]) extras.push(em[1]);
+    }
+    if (extras.length > 0) {
+      out[gameId] = extras;
+      if (geMatch?.[1]) out[geMatch[1]] = extras;
+      if (variantMatch?.[1]) out[variantMatch[1]] = extras;
+    }
+  }
+  return out;
+}
+
 function mergeUpstreamSkillsAndGems(
   pob2Root: string,
   gemsDumpPath: string,
   seedSkillIds: string[],
   skills: Record<string, GrantedEffectDef>,
   gems: Record<string, GemDef>,
+  minions: Record<string, MinionDef>,
 ): Record<string, StatMapEntry[]> {
   const skillsDir = path.join(pob2Root, 'src', 'Data', 'Skills');
   const rawGems = JSON.parse(
@@ -1813,12 +1915,30 @@ function mergeUpstreamSkillsAndGems(
     GemDef & { gameId?: string; additionalGrantedEffectIds?: string[] }
   >;
 
+  const luaAdditionalEffects = extractAdditionalGemEffectIdsFromLua(pob2Root);
+
   const wanted = new Set<string>(seedSkillIds);
-  for (const g of Object.values(rawGems)) {
+  for (const m of Object.values(minions)) {
+    for (const sId of m.skillList) {
+      if (sId) wanted.add(sId);
+    }
+  }
+  for (const [gameId, g] of Object.entries(rawGems)) {
     if (!g) continue;
     if (g.grantedEffectId) wanted.add(g.grantedEffectId);
-    for (const extraId of g.additionalGrantedEffectIds ?? []) {
-      wanted.add(extraId);
+    const extras =
+      (g.additionalGrantedEffectIds && g.additionalGrantedEffectIds.length > 0
+        ? g.additionalGrantedEffectIds
+        : undefined) ??
+      luaAdditionalEffects[gameId] ??
+      luaAdditionalEffects[g.variantId ?? ''] ??
+      luaAdditionalEffects[g.grantedEffectId ?? ''] ??
+      [];
+    if (extras.length > 0) {
+      g.additionalGrantedEffectIds = extras;
+      for (const extraId of extras) {
+        wanted.add(extraId);
+      }
     }
   }
 
@@ -2200,7 +2320,11 @@ export function buildSkillsPack(pob2RepoPath?: string): SkillsPack {
   const gemsDumpPath =
     '/home/sasanmartin/.gemini/antigravity/brain/3b795627-b858-4850-8c9c-aa44b2ed665d/scratch/pob2-raw-dumps/gems.json';
   let extractedStatMap: Record<string, StatMapEntry[]> = {};
+  let minions: Record<string, MinionDef> = {};
   const resolvedPobRoot = pob2RepoPath ?? (fs.existsSync(defaultPob2Root) ? defaultPob2Root : undefined);
+  if (resolvedPobRoot) {
+    minions = extractMinionsFromLua(resolvedPobRoot);
+  }
   if (resolvedPobRoot && fs.existsSync(gemsDumpPath)) {
     extractedStatMap = mergeUpstreamSkillsAndGems(
       resolvedPobRoot,
@@ -2208,6 +2332,7 @@ export function buildSkillsPack(pob2RepoPath?: string): SkillsPack {
       extraSkillIds,
       skills,
       gems,
+      minions,
     );
   }
 
@@ -2225,6 +2350,7 @@ export function buildSkillsPack(pob2RepoPath?: string): SkillsPack {
       ...extractedStatMap,
       ...SKILL_STAT_MAP,
     },
+    ...(Object.keys(minions).length > 0 ? { minions } : {}),
   };
 }
 

@@ -710,6 +710,8 @@ export function parseItem(
       attackSpeedInc,
       critChance,
       range: w.Range,
+      ...(w.ReloadTimeBase !== undefined ? { reloadTime: w.ReloadTimeBase } : {}),
+      isOneHanded: !(base.tags?.['twohand'] || base.tags?.['two_hand_weapon']),
       physicalMin: dmgMin['Physical']!,
       physicalMax: dmgMax['Physical']!,
       fireMin: dmgMin['Fire']!,
@@ -802,7 +804,7 @@ export function parseItem(
       remainingMods.push({
         name: 'MovementSpeed',
         type: 'BASE',
-        value: -Math.round(base.armour.MovementPenalty * 100),
+        value: -base.armour.MovementPenalty,
         source: itemSource,
         flags: 0,
         keywordFlags: 0,

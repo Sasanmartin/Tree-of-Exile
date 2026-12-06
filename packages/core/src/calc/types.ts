@@ -775,6 +775,30 @@ export interface StatMapEntry {
   value?: any;
 }
 
+export interface MinionDef {
+  id: string;
+  name: string;
+  life: number;
+  damage: number;
+  damageSpread: number;
+  attackTime: number;
+  attackRange?: number;
+  accuracy?: number;
+  critChance: number;
+  energyShield?: number;
+  armour?: number;
+  evasion?: number;
+  fireResist: number;
+  coldResist: number;
+  lightningResist: number;
+  chaosResist: number;
+  weaponType1?: string;
+  limit?: string;
+  spectreReservation?: number;
+  skillList: string[];
+  modList?: Mod[];
+}
+
 export interface SkillsPack {
   version: string;
   pob2Commit: string;
@@ -786,6 +810,7 @@ export interface SkillsPack {
   gems: Record<string, GemDef>;
   skills: Record<string, GrantedEffectDef>;
   skillStatMap: Record<string, StatMapEntry[]>;
+  minions?: Record<string, MinionDef>;
 }
 
 export interface UnsupportedModLine {
@@ -898,6 +923,7 @@ export interface ItemsPack {
   monsterArmourTable: number[];
   monsterEvasionTable: number[];
   monsterAilmentThresholdTable?: number[];
+  monsterLifeTable?: number[];
   miscConstants: {
     AccuracyPerDexBase: number;
     ArmourRatio: number;
@@ -913,6 +939,8 @@ export interface ItemsPack {
     EnemyPhysicalDamageReductionCap?: number;
     PinnacleArmourMean?: number;
     PinnacleEvasionMean?: number;
+    ManaRegenBase?: number;
+    LeechRateBase?: number;
   };
 }
 
@@ -937,6 +965,8 @@ export interface WeaponData {
   attackSpeedInc: number;
   critChance: number;
   range: number;
+  reloadTime?: number;
+  isOneHanded?: boolean;
   physicalMin: number;
   physicalMax: number;
   fireMin: number;
@@ -1096,13 +1126,57 @@ export interface CalcSnapshot {
     lightning: number;
     chaos: number;
   };
+  // Phase 2 (v0.3): Deflection, Recovery, Utility, Buffs/Curses, Rage, Dual Wield, Crossbow, Full DPS & Minions
+  deflectionRating: number;
+  deflectChance: number;
+  deflectEffect: number;
+  lifeRegen: number;
+  manaRegen: number;
+  energyShieldRegen: number;
+  lifeLeechRate: number;
+  manaLeechRate: number;
+  energyShieldLeechRate: number;
+  maxLifeLeechRate: number;
+  maxManaLeechRate: number;
+  maxEnergyShieldLeechRate: number;
+  lifeRecoup: number;
+  manaRecoup: number;
+  energyShieldRecoup: number;
+  movementSpeed: number;
+  stunThreshold: number;
+  ailmentThreshold: number;
+  rage: number;
+  maxRage: number;
+  activeBuffs: string[];
+  activeCurses: string[];
+  dualWielding: boolean;
+  mainHandDps?: number;
+  offHandDps?: number;
+  crossbowReloadTime?: number;
+  crossbowBoltCount?: number;
+  fullDps: number;
+  fullDpsSkills?: FullDpsSkillEntry[];
   minionSummary?: MinionSummary;
+  minionSummaries?: MinionSummary[];
   activeSkillName: string;
   activeSkillId: string;
   supportedGems: string[];
   breakdowns: Record<string, StatBreakdown>;
   unsupportedMods: UnsupportedModLine[];
   unsupportedLineCount: number;
+}
+
+export interface FullDpsSkillEntry {
+  groupIndex: number;
+  skillName: string;
+  skillId: string;
+  count: number;
+  hitDps: number;
+  igniteDps: number;
+  bleedDps: number;
+  poisonDps: number;
+  totalDps: number;
+  isMinion: boolean;
 }
 
 export interface MinionSummary {
