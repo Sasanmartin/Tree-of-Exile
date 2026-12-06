@@ -911,6 +911,21 @@ export interface ItemAffixDef {
   tiers: ItemAffixTierDef[];
 }
 
+export interface UniqueItemDef {
+  id: string;
+  name: string;
+  baseName: string;
+  type: string;
+  subType?: string;
+  slotCategory: string;
+  league?: string;
+  source?: string;
+  variants?: string[];
+  versions?: string[];
+  hasAltVariant?: boolean;
+  raw: string;
+}
+
 export interface ItemsPack {
   version: string;
   pob2Commit: string;
@@ -918,6 +933,7 @@ export interface ItemsPack {
   itemBases: Record<string, ItemBaseDef>;
   runes: Record<string, RuneDef>;
   affixes?: ItemAffixDef[];
+  uniques?: UniqueItemDef[];
   monsterAccuracyTable: number[];
   monsterDamageTable: number[];
   monsterArmourTable: number[];
@@ -1016,6 +1032,11 @@ export interface ParsedItem {
   mirrored: boolean;
   spiritValue: number;
   charmLimit: number;
+  variants?: string[];
+  selectedVariant?: number;
+  selectedAltVariant?: number;
+  versions?: string[];
+  selectedVersion?: number;
   implicitModLines: ItemModLine[];
   enchantModLines: ItemModLine[];
   runeModLines: ItemModLine[];

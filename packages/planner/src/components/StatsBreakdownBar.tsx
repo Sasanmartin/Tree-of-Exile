@@ -61,6 +61,10 @@ const BREAKDOWN_TABS: ReadonlyArray<{
   { key: 'Armour', shortLabel: 'Armour', category: 'defence' },
   { key: 'Evasion', shortLabel: 'Evasion', category: 'defence' },
   { key: 'BlockChance', shortLabel: 'Block', category: 'defence' },
+  { key: 'DeflectChance', shortLabel: 'Deflect', category: 'defence' },
+  { key: 'LifeRegen', shortLabel: 'Life Regen', category: 'defence' },
+  { key: 'ManaRegen', shortLabel: 'Mana Regen', category: 'defence' },
+  { key: 'MovementSpeed', shortLabel: 'Move Speed', category: 'defence' },
   { key: 'FireResist', shortLabel: 'Fire Res', category: 'defence' },
   { key: 'ColdResist', shortLabel: 'Cold Res', category: 'defence' },
   { key: 'LightningResist', shortLabel: 'Light Res', category: 'defence' },
@@ -317,14 +321,56 @@ export function StatsBreakdownBar({
             type="button"
             onClick={() => handleOpenStat('TotalDPS')}
             className="inline-flex items-center gap-1.5 rounded border border-amber-500/50 bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
-            title="Click to inspect Total DPS breakdown"
+            title={
+              snapshot.dualWielding
+                ? `Dual Wield (MH ${formatNumber(snapshot.mainHandDps ?? 0, 1)} / OH ${formatNumber(snapshot.offHandDps ?? 0, 1)} DPS) — Click for breakdown`
+                : 'Click to inspect Total DPS breakdown'
+            }
           >
             <Flame className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-            <span className="text-amber-300/80">DPS:</span>
+            <span className="text-amber-300/80">
+              {snapshot.dualWielding ? 'DW DPS:' : 'DPS:'}
+            </span>
             <span className="font-mono text-amber-100">
               {formatNumber(snapshot.totalDps, 1)}
             </span>
           </button>
+
+          {snapshot.fullDpsSkills && snapshot.fullDpsSkills.length > 0 && (
+            <button
+              type="button"
+              onClick={() => handleOpenStat('TotalDPS')}
+              className="inline-flex items-center gap-1 rounded border border-emerald-500/50 bg-emerald-950/40 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-950/60"
+              title={`Multi-Skill Full DPS (${snapshot.fullDpsSkills.length} active group(s))`}
+            >
+              <span className="text-emerald-300/80">Full DPS:</span>
+              <span className="font-mono">{formatNumber(snapshot.fullDps, 1)}</span>
+            </button>
+          )}
+
+          {snapshot.crossbowReloadTime !== undefined && (
+            <span
+              className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900/90 px-2 py-1 text-[11px] text-zinc-200"
+              title="Crossbow Reload Time and Bolt Count"
+            >
+              <span className="text-zinc-400">Reload:</span>
+              <span className="font-mono font-semibold text-amber-200">
+                {snapshot.crossbowReloadTime.toFixed(2)}s • {snapshot.crossbowBoltCount ?? 1}b
+              </span>
+            </span>
+          )}
+
+          {snapshot.rage > 0 && (
+            <span
+              className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-950/30 px-2 py-1 text-[11px] text-rose-200"
+              title="Active Rage Stacks"
+            >
+              <span className="text-rose-300/80">Rage:</span>
+              <span className="font-mono font-semibold">
+                {snapshot.rage}/{snapshot.maxRage}
+              </span>
+            </span>
+          )}
 
           {snapshot.igniteDps + snapshot.bleedDps + snapshot.poisonDps > 0 && (
             <button
@@ -484,6 +530,43 @@ export function StatsBreakdownBar({
             <span className="text-emerald-300/80">EHP:</span>
             <span className="font-mono font-semibold">
               {formatNumber(snapshot.effectiveHealthPool, 0)}
+            </span>
+          </button>
+
+          {snapshot.deflectChance > 0 && (
+            <button
+              type="button"
+              onClick={() => handleOpenStat('DeflectChance')}
+              className="inline-flex items-center gap-1 rounded border border-teal-500/30 bg-teal-950/25 px-2 py-1 text-[11px] text-teal-200 transition hover:bg-teal-950/45"
+              title={`Deflection Rating: ${formatNumber(snapshot.deflectionRating, 0)} (${snapshot.deflectEffect}% prevented)`}
+            >
+              <span className="text-teal-300/80">Deflect:</span>
+              <span className="font-mono font-semibold">{snapshot.deflectChance.toFixed(1)}%</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => handleOpenStat('LifeRegen')}
+            className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900/90 px-2 py-1 text-[11px] text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-800"
+            title={`Recovery: Life ${snapshot.lifeRegen.toFixed(1)}/s · Mana ${snapshot.manaRegen.toFixed(1)}/s · ES ${snapshot.energyShieldRegen.toFixed(1)}/s`}
+          >
+            <span className="text-zinc-400">Regen:</span>
+            <span className="font-mono text-rose-300">{formatNumber(snapshot.lifeRegen, 1)}</span>
+            <span className="text-zinc-600">/</span>
+            <span className="font-mono text-blue-300">{formatNumber(snapshot.manaRegen, 1)}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleOpenStat('MovementSpeed')}
+            className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900/90 px-2 py-1 text-[11px] text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-800"
+            title="Click to inspect Movement Speed breakdown"
+          >
+            <span className="text-zinc-400">Move:</span>
+            <span className="font-mono font-semibold text-zinc-100">
+              {snapshot.movementSpeed >= 0 ? '+' : ''}
+              {formatNumber(snapshot.movementSpeed, 0)}%
             </span>
           </button>
 
@@ -702,6 +785,74 @@ export function StatsBreakdownBar({
                       </div>
                     </div>
                   )}
+
+                  {/* Phase 2 Recovery, Utility & Active Effects Grid */}
+                  <div className="grid grid-cols-1 gap-2 rounded-md border border-zinc-800 bg-zinc-950/60 p-3 text-[11px] sm:grid-cols-3">
+                    <div>
+                      <div className="text-[10px] font-semibold tracking-wider text-zinc-400 uppercase">
+                        Recovery & Leech
+                      </div>
+                      <div className="mt-1 space-y-0.5 font-mono text-zinc-200">
+                        <div>
+                          Regen: L {snapshot.lifeRegen.toFixed(1)} · M {snapshot.manaRegen.toFixed(1)} · ES{' '}
+                          {snapshot.energyShieldRegen.toFixed(1)} /s
+                        </div>
+                        <div>
+                          Leech: L {snapshot.lifeLeechRate.toFixed(1)}/{snapshot.maxLifeLeechRate.toFixed(0)} · M{' '}
+                          {snapshot.manaLeechRate.toFixed(1)}/{snapshot.maxManaLeechRate.toFixed(0)}
+                        </div>
+                        <div>
+                          Recoup: L {snapshot.lifeRecoup}% · M {snapshot.manaRecoup}% · ES{' '}
+                          {snapshot.energyShieldRecoup}%
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-semibold tracking-wider text-zinc-400 uppercase">
+                        Deflection & Utility
+                      </div>
+                      <div className="mt-1 space-y-0.5 font-mono text-zinc-200">
+                        <div>
+                          Deflect: {snapshot.deflectChance.toFixed(1)}% (Rating{' '}
+                          {formatNumber(snapshot.deflectionRating, 0)}, {snapshot.deflectEffect}%)
+                        </div>
+                        <div>
+                          Stun Thr: {formatNumber(snapshot.stunThreshold, 0)} · Ailment Thr:{' '}
+                          {formatNumber(snapshot.ailmentThreshold, 0)}
+                        </div>
+                        <div>
+                          Move Speed: {snapshot.movementSpeed >= 0 ? '+' : ''}
+                          {snapshot.movementSpeed.toFixed(1)}%
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-semibold tracking-wider text-zinc-400 uppercase">
+                        Combat Mechanics
+                      </div>
+                      <div className="mt-1 space-y-0.5 font-mono text-zinc-200">
+                        <div>
+                          Rage: {snapshot.rage}/{snapshot.maxRage}
+                          {snapshot.dualWielding
+                            ? ` · DW MH ${formatNumber(snapshot.mainHandDps ?? 0, 0)} / OH ${formatNumber(snapshot.offHandDps ?? 0, 0)}`
+                            : ''}
+                        </div>
+                        {snapshot.crossbowReloadTime !== undefined && (
+                          <div>
+                            Crossbow: {snapshot.crossbowReloadTime.toFixed(2)}s reload •{' '}
+                            {snapshot.crossbowBoltCount ?? 1} bolts
+                          </div>
+                        )}
+                        {snapshot.minionSummary && (
+                          <div>
+                            Minion ({snapshot.minionSummary.minionName}):{' '}
+                            {formatNumber(snapshot.minionSummary.totalDps, 0)} DPS ·{' '}
+                            {formatNumber(snapshot.minionSummary.life, 0)} Life
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
 
                   {/* Contributor Rows Table */}
                   <div className="overflow-hidden rounded-md border border-zinc-800">

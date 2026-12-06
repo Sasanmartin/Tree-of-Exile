@@ -423,7 +423,7 @@ export function SidebarPanel({
 
       {sidebarTab === 'skills' && skills ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <SkillsPanel skills={skills} />
+          <SkillsPanel skills={skills} snapshot={snapshot} />
         </div>
       ) : sidebarTab === 'items' ? (
         <div className="min-h-0 flex-1 overflow-y-auto">

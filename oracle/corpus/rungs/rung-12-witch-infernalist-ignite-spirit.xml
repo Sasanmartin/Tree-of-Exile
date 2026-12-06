@@ -44,7 +44,7 @@ Implicits: 0
 	</Items>
 	<Skills activeSkillSet="1">
 		<SkillSet id="1" title="Default">
-			<Skill enabled="true" label="Fireball" mainActiveSkill="1" mainActiveSkillCalcs="1" includeInFullDPS="true">
+			<Skill enabled="true" label="Fireball" mainActiveSkill="1" includeInFullDPS="true" mainActiveSkillCalcs="1">
 				<Gem gemId="Metadata/Items/Gems/SkillGemFireball" skillId="FireballPlayer" nameSpec="Fireball" level="20" quality="20" enabled="true" variantId="Fireball" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 				<Gem gemId="Metadata/Items/Gems/SupportConsideredCastingPlayer" skillId="SupportConsideredCastingPlayer" nameSpec="Considered Casting" level="1" quality="0" enabled="true" variantId="ConsideredCastingSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 			</Skill>

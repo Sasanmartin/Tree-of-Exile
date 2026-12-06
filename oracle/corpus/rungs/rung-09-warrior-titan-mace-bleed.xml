@@ -34,7 +34,7 @@ Implicits: 0
 	</Items>
 	<Skills activeSkillSet="1">
 		<SkillSet id="1" title="Default">
-			<Skill enabled="true" label="Sunder" mainActiveSkill="1" mainActiveSkillCalcs="1" includeInFullDPS="true">
+			<Skill enabled="true" label="Sunder" mainActiveSkill="1" includeInFullDPS="true" mainActiveSkillCalcs="1">
 				<Gem gemId="Metadata/Items/Gems/SkillGemSunder" skillId="SunderPlayer" nameSpec="Sunder" level="20" quality="20" enabled="true" variantId="Sunder" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 				<Gem gemId="Metadata/Items/Gems/SkillGemMeleePhysicalDamageSupport" skillId="SupportMeleePhysicalDamagePlayer" nameSpec="Heavy Swing" level="1" quality="0" enabled="true" variantId="MeleePhysicalDamageSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 				<Gem gemId="Metadata/Items/Gems/SkillGemBleedSupport" skillId="SupportBleedPlayer" nameSpec="Bleed I" level="1" quality="0" enabled="true" variantId="BleedSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>

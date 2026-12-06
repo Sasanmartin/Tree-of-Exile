@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="85" mainSocketGroup="1" name="Community 04: Infernalist Skeletal Arsonist Minion Army" targetVersion="0_1" className="Witch" ascendClassName="Infernalist" viewMode="TREE"/>
+	<Tree activeSpec="1">
+		<Spec title="Default" treeVersion="0_5" classId="1" ascendClassId="1" classInternalId="1" ascendancyInternalId="Infernalist" secondaryAscendClassId="0" nodes="54447,4739,44871,18845,22419,30346,56216,1755,55807,18407,29695,34006,9485,41965,6686,47555,43736,15408,60685,51184,39886,53697,2254,1826,42736,3242,22314,29502,56935,3041,4748" masteryEffects="">
+			<Sockets/>
+			<Overrides>
+				<AttributeOverride strNodes="" dexNodes="" intNodes=""/>
+			</Overrides>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1">
+		<Item id="1">Rarity: RARE
+Commander Sceptre
+Rattling Sceptre
+Implicits: 0
+Spirit: 180
+Minions deal 60% increased Damage
+Minions have 30% increased maximum Life
+Minions have 15% increased Attack Speed</Item>
+		<Item id="2">Rarity: RARE
+Necromancer Garb
+Silk Robe
+Quality: 20
+Implicits: 0
++100 to maximum Energy Shield
++80 to maximum Life
++50 to Spirit
++35% to Lightning Resistance</Item>
+		<ItemSet id="1" title="Default" useSecondWeaponSet="false">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Body Armour" itemId="2"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Default">
+			<Skill enabled="true" label="Skeletal Arsonists" mainActiveSkill="1" includeInFullDPS="true" groupCount="4" mainActiveSkillCalcs="1">
+				<Gem gemId="Metadata/Items/Gems/SkillGemSkeletalArsonist" skillId="SummonSkeletalArsonistsPlayer" nameSpec="Skeletal Arsonist" level="20" quality="20" enabled="true" variantId="SkeletalArsonist" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" skillId="SupportRapidAttacksPlayer" nameSpec="Rapid Attacks I" level="1" quality="0" enabled="true" variantId="RapidAttacksSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default"/>
+	</Config>
+</PathOfBuilding2>

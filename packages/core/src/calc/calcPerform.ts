@@ -157,15 +157,17 @@ export function performCalc(
   const maxRage = Math.max(0, Math.floor(calcVal(modDB, 'MaximumRage')));
   const minRage = Math.min(Math.max(0, Math.floor(modDB.sum('BASE', null, 'MinimumRage'))), maxRage);
   const rawRageCfg =
-    typeof config['rage'] === 'number'
-      ? config['rage']
-      : typeof config['Multiplier:RageStack'] === 'number'
-        ? config['Multiplier:RageStack']
-        : typeof modDB.multipliers['RageStack'] === 'number'
-          ? modDB.multipliers['RageStack']
-          : config['useMaxRage'] === true || modDB.conditions['HaveMaximumRage']
-            ? maxRage
-            : 0;
+    typeof config['multiplierRage'] === 'number'
+      ? config['multiplierRage']
+      : typeof config['rage'] === 'number'
+        ? config['rage']
+        : typeof config['Multiplier:RageStack'] === 'number'
+          ? config['Multiplier:RageStack']
+          : typeof modDB.multipliers['RageStack'] === 'number'
+            ? modDB.multipliers['RageStack']
+            : config['useMaxRage'] === true || modDB.conditions['HaveMaximumRage']
+              ? maxRage
+              : 0;
   const rage = Math.max(minRage, Math.min(maxRage, Math.floor(rawRageCfg)));
   playerOutput['Rage'] = rage;
   playerOutput['MaximumRage'] = maxRage;

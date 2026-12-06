@@ -133,6 +133,9 @@ describe('buildCompare', () => {
     });
 
     const offence = computeOffenceDeltas(current, baseline);
+    const fullDpsRow = offence.find((r) => r.key === 'fullDps')!;
+    expect(fullDpsRow.current).toBe(1200);
+
     const dpsRow = offence.find((r) => r.key === 'combinedDps')!;
     expect(dpsRow.absDelta).toBe(600);
     expect(dpsRow.pctDelta).toBeCloseTo(50, 5);

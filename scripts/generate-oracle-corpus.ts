@@ -18,6 +18,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
 const MANIFEST_PATH = resolve(REPO_ROOT, 'oracle/corpus/ladder.json');
 const RUNGS_DIR = resolve(REPO_ROOT, 'oracle/corpus/rungs');
+const COMMUNITY_DIR = resolve(REPO_ROOT, 'oracle/corpus/community');
 
 interface LadderRungEntry {
   id: string;
@@ -228,14 +229,18 @@ function makeSkillGroup(
   label: string,
   gems: Gem[],
   isMain = true,
+  extras?: { includeInFullDPS?: boolean; groupCount?: number },
 ): SkillGroup {
+  const includeInFullDPS = extras?.includeInFullDPS ?? isMain;
   return {
     label,
     enabled: true,
     mainActiveSkill: 1,
+    ...(includeInFullDPS ? { includeInFullDPS: true } : {}),
+    ...(extras?.groupCount !== undefined ? { groupCount: extras.groupCount } : {}),
     gems,
     unknown: {
-      attrs: isMain
+      attrs: includeInFullDPS
         ? { mainActiveSkillCalcs: '1', includeInFullDPS: 'true' }
         : { mainActiveSkillCalcs: '1' },
     },
@@ -882,14 +887,344 @@ function buildLadderBuilds(
   };
 }
 
+function buildCommunityBuilds(
+  gameData: GameData,
+  upstreamCommit: string,
+): Record<string, Build> {
+  const { tree, skills, items } = gameData;
+  const version = tree.treeVersion;
+  if (!skills || !items) {
+    throw new Error('skills.json and items.json are required');
+  }
+
+  const getClassMeta = (className: string, ascName: string) => {
+    const entry = Object.entries(tree.classes).find(([, cls]) => cls.name === className);
+    if (!entry) throw new Error(`Missing class "${className}" in tree`);
+    const cls = entry[1];
+    const asc = cls.ascendancies.find((a) => a.name === ascName || a.id === ascName);
+    return {
+      classId: Number(entry[0]),
+      startNodeId: cls.startNodeId,
+      ascStartNodeId: asc?.startNodeId,
+      ascId: asc?.ascendClassId ?? 1,
+      connected30: collectConnectedTreeNodes(tree, cls.startNodeId, 30),
+    };
+  };
+
+  // Community 01: Mercenary Witchhunter Crossbow Reload + Deflection + Move Speed
+  const merc = getClassMeta('Mercenary', 'Witchhunter');
+  const community1 = createClassLadderBuild({
+    name: 'Community 01: Mercenary Crossbow Reload & Deflection',
+    level: 85,
+    className: 'Mercenary',
+    classId: merc.classId,
+    treeVersion: version,
+    upstream: upstreamCommit,
+    nodes: [merc.startNodeId, ...merc.connected30],
+    ascendancyId: 'Witchhunter',
+    ascendClassId: merc.ascId,
+    groups: [
+      makeSkillGroup('Explosive Shot', [
+        makeGem(skills, 'Explosive Shot', 'ExplosiveShot', 'ExplosiveShotAmmoPlayer', 20, 20),
+        makeGem(skills, 'Rapid Attacks I', 'RapidAttacksSupport', 'SupportRapidAttacksPlayer', 1, 0),
+      ]),
+    ],
+  });
+  community1.items = {
+    '1': {
+      id: 1,
+      raw: [
+        'Rarity: RARE',
+        'Tempest Arbalest',
+        'Sturdy Crossbow',
+        'Quality: 20',
+        'Implicits: 0',
+        '110% increased Physical Damage',
+        'Adds 20 to 40 Physical Damage',
+        '18% increased Attack Speed',
+        '20% increased Reload Speed',
+        '+250 to Accuracy Rating',
+      ].join('\n'),
+    },
+    '2': {
+      id: 2,
+      raw: [
+        'Rarity: RARE',
+        'Bastion Brigandine',
+        'Full Plate',
+        'Quality: 20',
+        'Implicits: 0',
+        '+100 to maximum Life',
+        '+400 to Evasion Rating',
+        '15% of Evasion Rating granted as Deflection Rating',
+        '+35% to Fire Resistance',
+        '+35% to Cold Resistance',
+      ].join('\n'),
+    },
+    '3': {
+      id: 3,
+      raw: [
+        'Rarity: RARE',
+        'Windrunner Greaves',
+        'Rough Greaves',
+        'Implicits: 0',
+        '25% increased Movement Speed',
+        '+60 to maximum Life',
+      ].join('\n'),
+    },
+  };
+  community1.itemSets[0]!.slots = {
+    'Weapon 1': 1,
+    'Body Armour': 2,
+    Boots: 3,
+  };
+
+  // Community 02: Warrior Titan Dual Wield 1H Maces + Rage + Leech + Regen
+  const warrior = getClassMeta('Warrior', 'Titan');
+  const community2Nodes = connectNodesViaBfs(tree, [warrior.startNodeId, ...warrior.connected30], [589], null);
+  const community2 = createClassLadderBuild({
+    name: 'Community 02: Warrior Dual Wield Maces & Rage',
+    level: 85,
+    className: 'Warrior',
+    classId: warrior.classId,
+    treeVersion: version,
+    upstream: upstreamCommit,
+    nodes: community2Nodes,
+    ascendancyId: 'Titan',
+    ascendClassId: warrior.ascId,
+    groups: [
+      makeSkillGroup('Rolling Slam', [
+        makeGem(skills, 'Rolling Slam', 'RollingSlam', 'RollingSlamPlayer', 20, 20),
+        makeGem(skills, 'Heavy Swing', 'MeleePhysicalDamageSupport', 'SupportMeleePhysicalDamagePlayer', 1, 0),
+        makeGem(skills, 'Rapid Attacks I', 'RapidAttacksSupport', 'SupportRapidAttacksPlayer', 1, 0),
+      ]),
+    ],
+    config: {
+      multiplierRage: 30,
+    },
+  });
+  const mace1Raw = [
+    'Rarity: RARE',
+    'Crusher One',
+    'Slim Mace',
+    'Quality: 20',
+    'Implicits: 0',
+    '100% increased Physical Damage',
+    'Adds 18 to 36 Physical Damage',
+    '15% increased Attack Speed',
+    '+300 to Accuracy Rating',
+  ].join('\n');
+  const mace2Raw = [
+    'Rarity: RARE',
+    'Crusher Two',
+    'Slim Mace',
+    'Quality: 20',
+    'Implicits: 0',
+    '90% increased Physical Damage',
+    'Adds 15 to 30 Physical Damage',
+    '12% increased Attack Speed',
+    '+250 to Accuracy Rating',
+  ].join('\n');
+  community2.items = {
+    '1': { id: 1, raw: mace1Raw },
+    '2': { id: 2, raw: mace2Raw },
+    '3': {
+      id: 3,
+      raw: [
+        'Rarity: RARE',
+        'Juggernaut Plate',
+        'Full Plate',
+        'Quality: 20',
+        'Implicits: 0',
+        '+120 to maximum Life',
+        'Regenerate 45 Life per second',
+        'Leeches 5% of Physical Damage as Life',
+        '+40% to Lightning Resistance',
+      ].join('\n'),
+    },
+  };
+  community2.itemSets[0]!.slots = {
+    'Weapon 1': 1,
+    'Weapon 2': 2,
+    'Body Armour': 3,
+  };
+
+  // Community 03: Stormweaver Curse + Herald + Multi-Skill Full DPS + Unique Amulet
+  const sorc = getClassMeta('Sorceress', 'Stormweaver');
+  const everlastingGaze = items.uniques?.find((u) => u.name === 'The Everlasting Gaze');
+  const community3 = createClassLadderBuild({
+    name: 'Community 03: Stormweaver Curse + Herald + Full DPS + Unique',
+    level: 85,
+    className: 'Sorceress',
+    classId: sorc.classId,
+    treeVersion: version,
+    upstream: upstreamCommit,
+    nodes: [sorc.startNodeId, ...sorc.connected30],
+    ascendancyId: 'Stormweaver',
+    ascendClassId: sorc.ascId,
+    groups: [
+      makeSkillGroup(
+        'Arc',
+        [
+          makeGem(skills, 'Arc', 'Arc', 'ArcPlayer', 20, 20),
+          makeGem(skills, 'Considered Casting', 'ConsideredCastingSupport', 'SupportConsideredCastingPlayer', 1, 0),
+        ],
+        true,
+        { includeInFullDPS: true, groupCount: 1 },
+      ),
+      makeSkillGroup(
+        'Spark',
+        [
+          makeGem(skills, 'Spark', 'Spark', 'SparkPlayer', 20, 20),
+          makeGem(skills, 'Lightning Mastery', 'LightningMasterySupport', 'SupportLightningMasteryPlayer', 1, 0),
+        ],
+        true,
+        { includeInFullDPS: true, groupCount: 2 },
+      ),
+      makeSkillGroup(
+        'Conductivity',
+        [makeGem(skills, 'Conductivity', 'Conductivity', 'ConductivityPlayer', 20, 0)],
+        false,
+      ),
+      makeSkillGroup(
+        'Herald of Thunder',
+        [makeGem(skills, 'Herald of Thunder', 'HeraldOfThunder', 'HeraldOfThunderPlayer', 20, 0)],
+        false,
+      ),
+    ],
+    mainSocketGroup: 1,
+    config: {
+      buffArcaneSurge: true,
+      conditionEnemyShocked: true,
+      conditionEnemyLightningExposure: true,
+    },
+  });
+  community3.items = {
+    '1': {
+      id: 1,
+      raw: [
+        'Rarity: RARE',
+        'Tempest Wand',
+        'Attuned Wand',
+        'Implicits: 0',
+        '70% increased Spell Damage',
+        '40% increased Lightning Damage',
+        '+2 to Level of all Lightning Spell Skills',
+        '+100 to maximum Mana',
+      ].join('\n'),
+    },
+    '2': {
+      id: 2,
+      raw: everlastingGaze
+        ? `${everlastingGaze.raw}\nSelected Variant: ${everlastingGaze.variants?.length ?? 2}`
+        : [
+            'Rarity: RARE',
+            'Spirit Charm',
+            'Azure Amulet',
+            'Implicits: 0',
+            '+45 to Spirit',
+            '+60 to maximum Mana',
+            '40% increased Mana Regeneration Rate',
+          ].join('\n'),
+    },
+    '3': {
+      id: 3,
+      raw: [
+        'Rarity: RARE',
+        'Astral Mantle',
+        'Silk Robe',
+        'Quality: 20',
+        'Implicits: 0',
+        '+120 to maximum Energy Shield',
+        '+50 to Spirit',
+        '+35% to Fire Resistance',
+        '+35% to Cold Resistance',
+      ].join('\n'),
+    },
+  };
+  community3.itemSets[0]!.slots = {
+    'Weapon 1': 1,
+    Amulet: 2,
+    'Body Armour': 3,
+  };
+
+  // Community 04: Witch Infernalist Full Minion Army (Skeletal Arsonist)
+  const witch = getClassMeta('Witch', 'Infernalist');
+  const community4 = createClassLadderBuild({
+    name: 'Community 04: Infernalist Skeletal Arsonist Minion Army',
+    level: 85,
+    className: 'Witch',
+    classId: witch.classId,
+    treeVersion: version,
+    upstream: upstreamCommit,
+    nodes: [witch.startNodeId, ...witch.connected30],
+    ascendancyId: 'Infernalist',
+    ascendClassId: witch.ascId,
+    groups: [
+      makeSkillGroup(
+        'Skeletal Arsonists',
+        [
+          makeGem(skills, 'Skeletal Arsonist', 'SkeletalArsonist', 'SummonSkeletalArsonistsPlayer', 20, 20),
+          makeGem(skills, 'Rapid Attacks I', 'RapidAttacksSupport', 'SupportRapidAttacksPlayer', 1, 0),
+        ],
+        true,
+        { includeInFullDPS: true, groupCount: 4 },
+      ),
+    ],
+    mainSocketGroup: 1,
+  });
+  community4.items = {
+    '1': {
+      id: 1,
+      raw: [
+        'Rarity: RARE',
+        'Commander Sceptre',
+        'Rattling Sceptre',
+        'Implicits: 0',
+        'Spirit: 180',
+        'Minions deal 60% increased Damage',
+        'Minions have 30% increased maximum Life',
+        'Minions have 15% increased Attack Speed',
+      ].join('\n'),
+    },
+    '2': {
+      id: 2,
+      raw: [
+        'Rarity: RARE',
+        'Necromancer Garb',
+        'Silk Robe',
+        'Quality: 20',
+        'Implicits: 0',
+        '+100 to maximum Energy Shield',
+        '+80 to maximum Life',
+        '+50 to Spirit',
+        '+35% to Lightning Resistance',
+      ].join('\n'),
+    },
+  };
+  community4.itemSets[0]!.slots = {
+    'Weapon 1': 1,
+    'Body Armour': 2,
+  };
+
+  return {
+    'community-01-mercenary-crossbow-reload': community1,
+    'community-02-warrior-dual-wield-rage': community2,
+    'community-03-stormweaver-curse-herald-fulldps': community3,
+    'community-04-infernalist-minion-army': community4,
+  };
+}
+
 function main(): void {
   const manifest = JSON.parse(
     readFileSync(MANIFEST_PATH, 'utf-8'),
   ) as LadderManifest;
   const gameData = loadGameData(manifest.treeVersion);
   const buildsById = buildLadderBuilds(gameData, manifest.pob2Commit);
+  const communityById = buildCommunityBuilds(gameData, manifest.pob2Commit);
 
   mkdirSync(RUNGS_DIR, { recursive: true });
+  mkdirSync(COMMUNITY_DIR, { recursive: true });
 
   for (const entry of manifest.rungs) {
     const build = buildsById[entry.id];
@@ -919,8 +1254,46 @@ function main(): void {
     );
   }
 
+  const communityIds = Object.keys(communityById);
+  manifest.communityBuilds = communityIds.map((id) => {
+    const build = communityById[id]!;
+    const snap = compute(build, gameData);
+    const effDps = Math.max(
+      snap.totalDps,
+      snap.fullDps,
+      snap.minionSummary?.totalDps ?? 0,
+    );
+    if (!Number.isFinite(effDps) || effDps <= 0) {
+      throw new Error(`Community build "${id}" produced non-positive DPS: ${effDps}`);
+    }
+
+    const xmlBody = serializePob2Xml(build);
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n${xmlBody}`;
+    const code = encodeXmlToPob2Code(xml);
+    const relativeXmlPath = `community/${id}.xml`;
+    writeFileSync(resolve(COMMUNITY_DIR, `${id}.xml`), `${xml}\n`, 'utf-8');
+
+    console.log(
+      `Generated ${id}: DPS=${snap.totalDps.toFixed(2)}, FullDPS=${snap.fullDps.toFixed(2)}, MinionDPS=${(snap.minionSummary?.totalDps ?? 0).toFixed(2)}, Life=${snap.life}`,
+    );
+
+    return {
+      id,
+      kind: 'community',
+      name: build.name,
+      status: 'ready-for-oracle',
+      allowedToFailEarly: false,
+      xmlPath: relativeXmlPath,
+      code,
+      expectedTolerance: 0.001,
+      notes: 'Generated via scripts/generate-oracle-corpus.ts for v0.3 Phase 3 archetype coverage.',
+    };
+  });
+
   writeFileSync(MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`, 'utf-8');
-  console.log(`Updated ${MANIFEST_PATH} with ${manifest.rungs.length} rungs.`);
+  console.log(
+    `Updated ${MANIFEST_PATH} with ${manifest.rungs.length} rungs + ${manifest.communityBuilds.length} community builds.`,
+  );
 }
 
 main();

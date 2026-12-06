@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="85" mainSocketGroup="1" name="Community 03: Stormweaver Curse + Herald + Full DPS + Unique" targetVersion="0_1" className="Sorceress" ascendClassName="Stormweaver" viewMode="TREE"/>
+	<Tree activeSpec="1">
+		<Spec title="Default" treeVersion="0_5" classId="7" ascendClassId="1" classInternalId="7" ascendancyInternalId="Stormweaver" secondaryAscendClassId="0" nodes="54447,4739,44871,18845,22419,30346,56216,1755,55807,18407,29695,34006,9485,41965,6686,47555,43736,15408,60685,51184,39886,53697,2254,1826,42736,3242,22314,29502,56935,3041,4748" masteryEffects="">
+			<Sockets/>
+			<Overrides>
+				<AttributeOverride strNodes="" dexNodes="" intNodes=""/>
+			</Overrides>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1">
+		<Item id="1">Rarity: RARE
+Tempest Wand
+Attuned Wand
+Implicits: 0
+70% increased Spell Damage
+40% increased Lightning Damage
++2 to Level of all Lightning Spell Skills
++100 to maximum Mana</Item>
+		<Item id="2">Rarity: UNIQUE
+The Everlasting Gaze
+Azure Amulet
+Variant: Pre 0.2.0
+Variant: Current
+Implicits: 1
+{tags:mana}(20-30)% increased Mana Regeneration Rate
+{variant:1}{tags:mana}+50 to maximum Mana
+{variant:2}{tags:mana}+(40-60) to maximum Mana
+{tags:mana}(40-60)% increased Mana Regeneration Rate
+{variant:1}{tags:defences}Gain (20-30)% of maximum Mana as Extra maximum Energy Shield
+{variant:2}{tags:defences}Gain (4-6)% of maximum Mana as Extra maximum Energy Shield
+Selected Variant: 2</Item>
+		<Item id="3">Rarity: RARE
+Astral Mantle
+Silk Robe
+Quality: 20
+Implicits: 0
++120 to maximum Energy Shield
++50 to Spirit
++35% to Fire Resistance
++35% to Cold Resistance</Item>
+		<ItemSet id="1" title="Default" useSecondWeaponSet="false">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Amulet" itemId="2"/>
+			<Slot name="Body Armour" itemId="3"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Default">
+			<Skill enabled="true" label="Arc" mainActiveSkill="1" includeInFullDPS="true" groupCount="1" mainActiveSkillCalcs="1">
+				<Gem gemId="Metadata/Items/Gems/SkillGemArc" skillId="ArcPlayer" nameSpec="Arc" level="20" quality="20" enabled="true" variantId="Arc" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SupportConsideredCastingPlayer" skillId="SupportConsideredCastingPlayer" nameSpec="Considered Casting" level="1" quality="0" enabled="true" variantId="ConsideredCastingSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+			</Skill>
+			<Skill enabled="true" label="Spark" mainActiveSkill="1" includeInFullDPS="true" groupCount="2" mainActiveSkillCalcs="1">
+				<Gem gemId="Metadata/Items/Gems/SkillGemSpark" skillId="SparkPlayer" nameSpec="Spark" level="20" quality="20" enabled="true" variantId="Spark" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SupportLightningMasteryPlayer" skillId="SupportLightningMasteryPlayer" nameSpec="Lightning Mastery" level="1" quality="0" enabled="true" variantId="LightningMasterySupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+			</Skill>
+			<Skill enabled="true" label="Conductivity" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem gemId="Metadata/Items/Gems/SkillGemConductivity" skillId="ConductivityPlayer" nameSpec="Conductivity" level="20" quality="0" enabled="true" variantId="Conductivity" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+			</Skill>
+			<Skill enabled="true" label="Herald of Thunder" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem gemId="Metadata/Items/Gems/SkillGemHeraldOfThunder" skillId="HeraldOfThunderPlayer" nameSpec="Herald of Thunder" level="20" quality="0" enabled="true" variantId="HeraldOfThunder" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default">
+			<Input name="buffArcaneSurge" boolean="true"/>
+			<Input name="conditionEnemyShocked" boolean="true"/>
+			<Input name="conditionEnemyLightningExposure" boolean="true"/>
+		</ConfigSet>
+	</Config>
+</PathOfBuilding2>

@@ -10,6 +10,7 @@ import type {
   ItemsPack,
   RuneDef,
   RuneSlotModDef,
+  UniqueItemDef,
 } from '../packages/core/src/calc/types';
 
 const POB2_COMMIT = 'bb52d6b368307457eb9c54bb13f1829993d390b1';
@@ -44,6 +45,39 @@ const BASE_FILES = [
   'talisman.lua',
   'traptool.lua',
   'wand.lua',
+];
+
+const UNIQUE_FILES: ReadonlyArray<{ file: string; fallbackType: string; slotCategory: string }> = [
+  { file: 'amulet.lua', fallbackType: 'Amulet', slotCategory: 'Amulet' },
+  { file: 'axe.lua', fallbackType: 'One Handed Axe', slotCategory: 'Weapon' },
+  { file: 'belt.lua', fallbackType: 'Belt', slotCategory: 'Belt' },
+  { file: 'body.lua', fallbackType: 'Body Armour', slotCategory: 'Body Armour' },
+  { file: 'boots.lua', fallbackType: 'Boots', slotCategory: 'Boots' },
+  { file: 'bow.lua', fallbackType: 'Bow', slotCategory: 'Weapon' },
+  { file: 'claw.lua', fallbackType: 'Claw', slotCategory: 'Weapon' },
+  { file: 'crossbow.lua', fallbackType: 'Crossbow', slotCategory: 'Weapon' },
+  { file: 'dagger.lua', fallbackType: 'Dagger', slotCategory: 'Weapon' },
+  { file: 'fishing.lua', fallbackType: 'Fishing Rod', slotCategory: 'Weapon' },
+  { file: 'flail.lua', fallbackType: 'Flail', slotCategory: 'Weapon' },
+  { file: 'flask.lua', fallbackType: 'Flask', slotCategory: 'Flask' },
+  { file: 'focus.lua', fallbackType: 'Focus', slotCategory: 'Offhand' },
+  { file: 'gloves.lua', fallbackType: 'Gloves', slotCategory: 'Gloves' },
+  { file: 'helmet.lua', fallbackType: 'Helmet', slotCategory: 'Helmet' },
+  { file: 'incursionlimb.lua', fallbackType: 'Body Armour', slotCategory: 'Body Armour' },
+  { file: 'jewel.lua', fallbackType: 'Jewel', slotCategory: 'Jewel' },
+  { file: 'mace.lua', fallbackType: 'One Handed Mace', slotCategory: 'Weapon' },
+  { file: 'quiver.lua', fallbackType: 'Quiver', slotCategory: 'Offhand' },
+  { file: 'ring.lua', fallbackType: 'Ring', slotCategory: 'Ring' },
+  { file: 'sceptre.lua', fallbackType: 'Sceptre', slotCategory: 'Weapon' },
+  { file: 'shield.lua', fallbackType: 'Shield', slotCategory: 'Offhand' },
+  { file: 'soulcore.lua', fallbackType: 'Soul Core', slotCategory: 'Soul Core' },
+  { file: 'spear.lua', fallbackType: 'Spear', slotCategory: 'Weapon' },
+  { file: 'staff.lua', fallbackType: 'Staff', slotCategory: 'Weapon' },
+  { file: 'sword.lua', fallbackType: 'One Handed Sword', slotCategory: 'Weapon' },
+  { file: 'talisman.lua', fallbackType: 'Talisman', slotCategory: 'Weapon' },
+  { file: 'tincture.lua', fallbackType: 'Tincture', slotCategory: 'Flask' },
+  { file: 'traptool.lua', fallbackType: 'Trap', slotCategory: 'Weapon' },
+  { file: 'wand.lua', fallbackType: 'Wand', slotCategory: 'Weapon' },
 ];
 
 type LuaTable = {
@@ -564,6 +598,83 @@ function extractAffixes(modItemPath: string): ItemAffixDef[] {
   return result;
 }
 
+function extractUniques(
+  uniquesDir: string,
+  itemBases: Record<string, ItemBaseDef>,
+): UniqueItemDef[] {
+  const uniques: UniqueItemDef[] = [];
+  const seenIds = new Map<string, number>();
+
+  for (const { file, fallbackType, slotCategory } of UNIQUE_FILES) {
+    const fullPath = path.join(uniquesDir, file);
+    if (!fs.existsSync(fullPath)) continue;
+    const src = fs.readFileSync(fullPath, 'utf8');
+    const parsed = new LuaParser(src).parseReturnTable();
+
+    for (const rawEntry of parsed._array) {
+      if (typeof rawEntry !== 'string') continue;
+      const lines = rawEntry
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0);
+      if (lines.length < 2) continue;
+
+      const hasRarityLine = /^rarity:/i.test(lines[0]!);
+      const headerOffset = hasRarityLine ? 1 : 0;
+      const name = lines[headerOffset] ?? lines[0]!;
+      const baseName = lines[headerOffset + 1] ?? fallbackType;
+      const baseDef = itemBases[baseName];
+
+      let league: string | undefined;
+      let source: string | undefined;
+      let hasAltVariant = false;
+      const variants: string[] = [];
+      const versions: string[] = [];
+
+      for (const line of lines.slice(headerOffset + 2)) {
+        const lower = line.toLowerCase();
+        if (lower.startsWith('league:')) {
+          league = line.slice('league:'.length).trim();
+        } else if (lower.startsWith('source:')) {
+          source = line.slice('source:'.length).trim();
+        } else if (lower.startsWith('variant:')) {
+          const val = line.slice('variant:'.length).trim().replace(/^\{[^}]+\}\s*/, '');
+          if (val) variants.push(val);
+        } else if (lower.startsWith('version:')) {
+          const val = line.slice('version:'.length).trim();
+          if (val) versions.push(val);
+        } else if (lower.startsWith('has alt variant:')) {
+          hasAltVariant = line.slice('has alt variant:'.length).trim().toLowerCase() === 'true';
+        }
+      }
+
+      const raw = hasRarityLine ? lines.join('\n') : ['Rarity: UNIQUE', ...lines].join('\n');
+      const baseId = `${name}::${baseName}`;
+      const dupCount = seenIds.get(baseId) ?? 0;
+      seenIds.set(baseId, dupCount + 1);
+      const id = dupCount === 0 ? baseId : `${baseId}::${dupCount + 1}`;
+
+      uniques.push({
+        id,
+        name,
+        baseName,
+        type: baseDef?.type ?? fallbackType,
+        ...(baseDef?.subType ? { subType: baseDef.subType } : {}),
+        slotCategory,
+        ...(league ? { league } : {}),
+        ...(source ? { source } : {}),
+        ...(variants.length > 0 ? { variants } : {}),
+        ...(versions.length > 0 ? { versions } : {}),
+        ...(hasAltVariant ? { hasAltVariant } : {}),
+        raw,
+      });
+    }
+  }
+
+  uniques.sort((a, b) => a.name.localeCompare(b.name) || a.baseName.localeCompare(b.baseName));
+  return uniques;
+}
+
 function main() {
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
   const repoRoot = path.resolve(__dirname, '..');
@@ -593,6 +704,7 @@ function main() {
   const runesPath = path.join(pob2SrcDir, 'Data', 'ModRunes.lua');
   const runes = extractRunes(fs.readFileSync(runesPath, 'utf8'));
   const affixes = extractAffixes(modItemDumpPath);
+  const uniques = extractUniques(path.join(pob2SrcDir, 'Data', 'Uniques'), itemBases);
 
   const miscSrc = fs.readFileSync(path.join(pob2SrcDir, 'Data', 'Misc.lua'), 'utf8');
   const bossesPath = path.join(pob2SrcDir, 'Data', 'Bosses.lua');
@@ -633,6 +745,7 @@ function main() {
     itemBases,
     runes,
     ...(affixes.length > 0 ? { affixes } : {}),
+    ...(uniques.length > 0 ? { uniques } : {}),
     monsterAccuracyTable,
     monsterDamageTable,
     monsterArmourTable,
@@ -665,7 +778,7 @@ function main() {
 
   const bytes = fs.statSync(outPath).size;
   console.log(
-    `Extracted ${Object.keys(itemBases).length} item bases, ${Object.keys(runes).length} runes/soul cores, and ${affixes.length} affix groups -> ${outPath} (${(bytes / 1024).toFixed(1)} KB)`,
+    `Extracted ${Object.keys(itemBases).length} item bases, ${Object.keys(runes).length} runes/soul cores, ${affixes.length} affix groups, and ${uniques.length} uniques -> ${outPath} (${(bytes / 1024).toFixed(1)} KB)`,
   );
 }
 

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="85" mainSocketGroup="1" name="Community 02: Warrior Dual Wield Maces &amp; Rage" targetVersion="0_1" className="Warrior" ascendClassName="Titan" viewMode="TREE"/>
+	<Tree activeSpec="1">
+		<Spec title="Default" treeVersion="0_5" classId="6" ascendClassId="1" classInternalId="6" ascendancyInternalId="Titan" secondaryAscendClassId="0" nodes="47175,3936,38646,13397,46325,1913,23570,1207,33556,39581,4665,36709,41031,38323,55473,6839,61534,63393,54232,5710,6015,22928,43164,7721,16168,44659,6529,53443,58528,35426,51248,48631,22616,14654,58295,47263,18448,30141,55190,28982,41768,46399,589" masteryEffects="">
+			<Sockets/>
+			<Overrides>
+				<AttributeOverride strNodes="" dexNodes="" intNodes=""/>
+			</Overrides>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1">
+		<Item id="1">Rarity: RARE
+Crusher One
+Slim Mace
+Quality: 20
+Implicits: 0
+100% increased Physical Damage
+Adds 18 to 36 Physical Damage
+15% increased Attack Speed
++300 to Accuracy Rating</Item>
+		<Item id="2">Rarity: RARE
+Crusher Two
+Slim Mace
+Quality: 20
+Implicits: 0
+90% increased Physical Damage
+Adds 15 to 30 Physical Damage
+12% increased Attack Speed
++250 to Accuracy Rating</Item>
+		<Item id="3">Rarity: RARE
+Juggernaut Plate
+Full Plate
+Quality: 20
+Implicits: 0
++120 to maximum Life
+Regenerate 45 Life per second
+Leeches 5% of Physical Damage as Life
++40% to Lightning Resistance</Item>
+		<ItemSet id="1" title="Default" useSecondWeaponSet="false">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Weapon 2" itemId="2"/>
+			<Slot name="Body Armour" itemId="3"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Default">
+			<Skill enabled="true" label="Rolling Slam" mainActiveSkill="1" includeInFullDPS="true" mainActiveSkillCalcs="1">
+				<Gem gemId="Metadata/Items/Gems/SkillGemRollingSlam" skillId="RollingSlamPlayer" nameSpec="Rolling Slam" level="20" quality="20" enabled="true" variantId="RollingSlam" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SkillGemMeleePhysicalDamageSupport" skillId="SupportMeleePhysicalDamagePlayer" nameSpec="Heavy Swing" level="1" quality="0" enabled="true" variantId="MeleePhysicalDamageSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" skillId="SupportRapidAttacksPlayer" nameSpec="Rapid Attacks I" level="1" quality="0" enabled="true" variantId="RapidAttacksSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default">
+			<Input name="multiplierRage" number="30"/>
+		</ConfigSet>
+	</Config>
+</PathOfBuilding2>

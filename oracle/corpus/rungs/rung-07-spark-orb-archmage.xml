@@ -69,7 +69,7 @@ Implicits: 1
 	</Items>
 	<Skills activeSkillSet="1">
 		<SkillSet id="1" title="Default">
-			<Skill enabled="true" label="Spark" mainActiveSkill="1" mainActiveSkillCalcs="1" includeInFullDPS="true">
+			<Skill enabled="true" label="Spark" mainActiveSkill="1" includeInFullDPS="true" mainActiveSkillCalcs="1">
 				<Gem gemId="Metadata/Items/Gems/SkillGemSpark" skillId="SparkPlayer" nameSpec="Spark" level="20" quality="20" enabled="true" variantId="Spark" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 				<Gem gemId="Metadata/Items/Gems/SupportConsideredCastingPlayer" skillId="SupportConsideredCastingPlayer" nameSpec="Considered Casting" level="1" quality="0" enabled="true" variantId="ConsideredCastingSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 				<Gem gemId="Metadata/Items/Gems/SupportLightningMasteryPlayer" skillId="SupportLightningMasteryPlayer" nameSpec="Lightning Mastery" level="1" quality="0" enabled="true" variantId="LightningMasterySupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>

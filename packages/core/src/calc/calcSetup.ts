@@ -501,7 +501,8 @@ export function prepareBaseEnv(
     if (resVal !== 0) {
       enemyDB.newMod(`${elem}Resist`, 'BASE', resVal, 'Config');
     }
-    const expToggle = cfgMap[`enemy${elem}Exposure`];
+    const expToggle =
+      cfgMap[`conditionEnemy${elem}Exposure`] ?? cfgMap[`enemy${elem}Exposure`];
     const expValKey = cfgMap[`enemy${elem}ExposureValue`];
     const expVal =
       typeof expValKey === 'number'

@@ -58,7 +58,7 @@ Implicits: 1
 	</Items>
 	<Skills activeSkillSet="1">
 		<SkillSet id="1" title="Default">
-			<Skill enabled="true" label="Arc" mainActiveSkill="1" mainActiveSkillCalcs="1" includeInFullDPS="true">
+			<Skill enabled="true" label="Arc" mainActiveSkill="1" includeInFullDPS="true" mainActiveSkillCalcs="1">
 				<Gem gemId="Metadata/Items/Gems/SkillGemArc" skillId="ArcPlayer" nameSpec="Arc" level="20" quality="20" enabled="true" variantId="Arc" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 				<Gem gemId="Metadata/Items/Gems/SupportConsideredCastingPlayer" skillId="SupportConsideredCastingPlayer" nameSpec="Considered Casting" level="1" quality="0" enabled="true" variantId="ConsideredCastingSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 			</Skill>

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="85" mainSocketGroup="1" name="Community 01: Mercenary Crossbow Reload &amp; Deflection" targetVersion="0_1" className="Mercenary" ascendClassName="Witchhunter" viewMode="TREE"/>
+	<Tree activeSpec="1">
+		<Spec title="Default" treeVersion="0_5" classId="9" ascendClassId="2" classInternalId="9" ascendancyInternalId="Witchhunter" secondaryAscendClassId="0" nodes="50986,59779,59915,97,11311,42350,2455,7741,14254,52442,38057,61438,48588,42500,13081,34061,28510,59881,44605,56910,10247,45969,28556,54417,8092,38779,57039,14926,29328,47150,28370" masteryEffects="">
+			<Sockets/>
+			<Overrides>
+				<AttributeOverride strNodes="" dexNodes="" intNodes=""/>
+			</Overrides>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1">
+		<Item id="1">Rarity: RARE
+Tempest Arbalest
+Sturdy Crossbow
+Quality: 20
+Implicits: 0
+110% increased Physical Damage
+Adds 20 to 40 Physical Damage
+18% increased Attack Speed
+20% increased Reload Speed
++250 to Accuracy Rating</Item>
+		<Item id="2">Rarity: RARE
+Bastion Brigandine
+Full Plate
+Quality: 20
+Implicits: 0
++100 to maximum Life
++400 to Evasion Rating
+15% of Evasion Rating granted as Deflection Rating
++35% to Fire Resistance
++35% to Cold Resistance</Item>
+		<Item id="3">Rarity: RARE
+Windrunner Greaves
+Rough Greaves
+Implicits: 0
+25% increased Movement Speed
++60 to maximum Life</Item>
+		<ItemSet id="1" title="Default" useSecondWeaponSet="false">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Body Armour" itemId="2"/>
+			<Slot name="Boots" itemId="3"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Default">
+			<Skill enabled="true" label="Explosive Shot" mainActiveSkill="1" includeInFullDPS="true" mainActiveSkillCalcs="1">
+				<Gem gemId="Metadata/Items/Gems/SkillGemExplosiveShot" skillId="ExplosiveShotAmmoPlayer" nameSpec="Explosive Shot" level="20" quality="20" enabled="true" variantId="ExplosiveShot" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" skillId="SupportRapidAttacksPlayer" nameSpec="Rapid Attacks I" level="1" quality="0" enabled="true" variantId="RapidAttacksSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default"/>
+	</Config>
+</PathOfBuilding2>

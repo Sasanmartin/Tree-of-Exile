@@ -226,6 +226,17 @@ function parseLeadingNumber(text: string): number {
   return m ? Number(m[1]) : 0;
 }
 
+function parseIdSpec(spec: string): Set<number> {
+  const out = new Set<number>();
+  for (const part of spec.split(',')) {
+    const num = Number.parseInt(part.trim(), 10);
+    if (Number.isFinite(num) && num > 0) {
+      out.add(num);
+    }
+  }
+  return out;
+}
+
 /**
  * Parses a raw PoB 2 or in-game PoE 2 copied item text into a structured `ParsedItem`
  * with resolved base stats, local weapon/armour/spirit properties, socketed runes, and global `Mod[]`.
@@ -241,6 +252,63 @@ export function parseItem(
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l.length > 0 && !/^-+$/.test(l));
+
+  // Pre-scan variant/version/group metadata so mod lines can be filtered accurately regardless of line order
+  const variants: string[] = [];
+  const versions: string[] = [];
+  let explicitSelectedVariant: number | undefined;
+  let explicitSelectedAltVariant: number | undefined;
+  let explicitSelectedAltVariantTwo: number | undefined;
+  let explicitSelectedVersion: number | undefined;
+  let hasAltVariant = false;
+  const variantGroupSelections = new Map<number, number>();
+
+  for (const line of rawLines) {
+    const lower = line.toLowerCase();
+    if (lower.startsWith('variant:')) {
+      const val = line.slice('variant:'.length).trim().replace(/^\{[^}]+\}\s*/, '');
+      if (val) variants.push(val);
+    } else if (lower.startsWith('version:')) {
+      const val = line.slice('version:'.length).trim();
+      if (val) versions.push(val);
+    } else if (lower.startsWith('selected variant:')) {
+      const n = Math.floor(parseLeadingNumber(line.slice('selected variant:'.length)));
+      if (n >= 1) explicitSelectedVariant = n;
+    } else if (lower.startsWith('has alt variant:')) {
+      hasAltVariant = line.slice('has alt variant:'.length).trim().toLowerCase() === 'true';
+    } else if (lower.startsWith('selected alt variant:')) {
+      const n = Math.floor(parseLeadingNumber(line.slice('selected alt variant:'.length)));
+      if (n >= 1) explicitSelectedAltVariant = n;
+    } else if (lower.startsWith('selected alt variant two:')) {
+      const n = Math.floor(parseLeadingNumber(line.slice('selected alt variant two:'.length)));
+      if (n >= 1) explicitSelectedAltVariantTwo = n;
+    } else if (lower.startsWith('selected version:')) {
+      const n = Math.floor(parseLeadingNumber(line.slice('selected version:'.length)));
+      if (n >= 1) explicitSelectedVersion = n;
+    } else if (lower.startsWith('selected variant group:')) {
+      const m = /(\d+)\s*=\s*(\d+)/.exec(line.slice('selected variant group:'.length));
+      if (m) {
+        variantGroupSelections.set(Number(m[1]), Number(m[2]));
+      }
+    }
+  }
+
+  const selectedVariant =
+    variants.length > 0
+      ? Math.max(1, Math.min(variants.length, explicitSelectedVariant ?? variants.length))
+      : explicitSelectedVariant;
+  const selectedAltVariant =
+    hasAltVariant && variants.length > 0
+      ? Math.max(1, Math.min(variants.length, explicitSelectedAltVariant ?? variants.length))
+      : explicitSelectedAltVariant;
+  const selectedAltVariantTwo =
+    hasAltVariant && variants.length > 0 && explicitSelectedAltVariantTwo !== undefined
+      ? Math.max(1, Math.min(variants.length, explicitSelectedAltVariantTwo))
+      : undefined;
+  const selectedVersion =
+    versions.length > 0
+      ? Math.max(1, Math.min(versions.length, explicitSelectedVersion ?? versions.length))
+      : explicitSelectedVersion;
 
   let rarity: ParsedItem['rarity'] = 'RARE';
   let quality = 0;
@@ -403,11 +471,20 @@ export function parseItem(
     // Parse inline PoB flags and trailing in-game suffix tags
     const lineFlags: Omit<ItemModLine, 'raw' | 'line'> = {};
     let rangeVal: number | undefined;
+    let lineVariantIds: Set<number> | undefined;
+    let lineVersionIds: Set<number> | undefined;
+    let lineGroupIds: Set<number> | undefined;
     let working = line.replace(/\{([a-zA-Z]+):?([^}]*)\}/g, (_m, k: string, v: string) => {
       const key = k.toLowerCase();
       if (key === 'range') {
         const parsed = Number(v);
         if (Number.isFinite(parsed)) rangeVal = parsed;
+      } else if (key === 'variant') {
+        lineVariantIds = parseIdSpec(v);
+      } else if (key === 'version') {
+        lineVersionIds = parseIdSpec(v);
+      } else if (key === 'group') {
+        lineGroupIds = parseIdSpec(v);
       } else if (key === 'rune') {
         lineFlags.rune = true;
         lineFlags.enchant = true;
@@ -428,6 +505,31 @@ export function parseItem(
       }
       return '';
     });
+
+    if (lineVersionIds && selectedVersion !== undefined && !lineVersionIds.has(selectedVersion)) {
+      continue;
+    }
+
+    if (lineVariantIds && selectedVariant !== undefined) {
+      let variantMatches = false;
+      if (lineGroupIds && lineGroupIds.size > 0) {
+        for (const gid of lineGroupIds) {
+          const gSel = variantGroupSelections.get(gid) ?? selectedVariant;
+          if (lineVariantIds.has(gSel)) {
+            variantMatches = true;
+            break;
+          }
+        }
+      } else {
+        variantMatches =
+          lineVariantIds.has(selectedVariant) ||
+          (selectedAltVariant !== undefined && lineVariantIds.has(selectedAltVariant)) ||
+          (selectedAltVariantTwo !== undefined && lineVariantIds.has(selectedAltVariantTwo));
+      }
+      if (!variantMatches) {
+        continue;
+      }
+    }
 
     working = working.replace(
       /\s*\((implicit|enchant|rune|crafted|fractured|desecrated)\)\s*$/i,
@@ -846,6 +948,11 @@ export function parseItem(
     mirrored,
     spiritValue,
     charmLimit: rawCharmLimit ?? base?.charmLimit ?? 0,
+    ...(variants.length > 0 ? { variants } : {}),
+    ...(selectedVariant !== undefined ? { selectedVariant } : {}),
+    ...(selectedAltVariant !== undefined ? { selectedAltVariant } : {}),
+    ...(versions.length > 0 ? { versions } : {}),
+    ...(selectedVersion !== undefined ? { selectedVersion } : {}),
     implicitModLines,
     enchantModLines,
     runeModLines,

@@ -33,7 +33,7 @@ Implicits: 0
 	</Items>
 	<Skills activeSkillSet="1">
 		<SkillSet id="1" title="Default">
-			<Skill enabled="true" label="Ice Strike" mainActiveSkill="1" mainActiveSkillCalcs="1" includeInFullDPS="true">
+			<Skill enabled="true" label="Ice Strike" mainActiveSkill="1" includeInFullDPS="true" mainActiveSkillCalcs="1">
 				<Gem gemId="Metadata/Items/Gems/SkillGemIceStrike" skillId="IceStrikePlayer" nameSpec="Ice Strike" level="20" quality="20" enabled="true" variantId="IceStrike" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 				<Gem gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" skillId="SupportRapidAttacksPlayer" nameSpec="Rapid Attacks I" level="1" quality="0" enabled="true" variantId="RapidAttacksSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 			</Skill>

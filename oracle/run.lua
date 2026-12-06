@@ -252,6 +252,18 @@ local ORDERED_KEYS = {
 	"activeSkillLevel",
 	"activeSkillName",
 	"activeSkillId",
+	"deflectionRating",
+	"deflectChance",
+	"deflectEffect",
+	"lifeRegen",
+	"manaRegen",
+	"energyShieldRegen",
+	"movementSpeed",
+	"stunThreshold",
+	"ailmentThreshold",
+	"fullDps",
+	"minionTotalDps",
+	"minionLife",
 }
 
 local function serializeSnapshot(snapshot)
@@ -480,6 +492,18 @@ local function evaluateBuildXml(xmlContent, meta)
 		activeSkillLevel = tonumber(activeLevel) or 0,
 		activeSkillName = activeSkillName,
 		activeSkillId = activeSkillId,
+		deflectionRating = num(output.DeflectionRating, 0),
+		deflectChance = num(output.DeflectChance, 0),
+		deflectEffect = num(output.DeflectEffect, 40),
+		lifeRegen = num(output.LifeRegenRecovery, 0),
+		manaRegen = num(output.ManaRegenRecovery, 0),
+		energyShieldRegen = num(output.EnergyShieldRegenRecovery, 0),
+		movementSpeed = (num(output.EffectiveMovementSpeedMod, 1) - 1) * 100,
+		stunThreshold = num(output.StunThreshold, 0),
+		ailmentThreshold = num(output.AilmentThreshold, 0),
+		fullDps = num(output.FullDPS, 0),
+		minionTotalDps = (output.Minion and num(output.Minion.TotalDPS or output.Minion.CombinedDPS, 0)) or 0,
+		minionLife = (output.Minion and num(output.Minion.Life, 0)) or 0,
 	}
 end
 

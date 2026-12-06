@@ -22,7 +22,7 @@ const COMBAT_BUFF_TOGGLES: ReadonlyArray<ConfigToggleDef> = [
   {
     key: 'arcaneSurge',
     label: 'Arcane Surge Active',
-    description: '10% more Cast Speed and 20% increased Mana Regeneration.',
+    description: '15% increased Cast Speed and 20% more Mana Regeneration.',
   },
   {
     key: 'ArcLightningInfused',
@@ -182,6 +182,54 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ snapshot }) => {
             ))}
           </div>
         </div>
+
+        {/* Elemental Exposure Toggles */}
+        <div className="space-y-1 pt-1">
+          <span className="block text-[10px] font-medium text-zinc-400">
+            Enemy Elemental Exposure (-20% Res)
+          </span>
+          <div className="grid grid-cols-3 gap-1">
+            {(
+              [
+                {
+                  pobKey: 'conditionEnemyFireExposure',
+                  legacyKey: 'enemyFireExposure',
+                  label: 'Fire',
+                  activeCls: 'border-rose-500/60 bg-rose-500/15 text-rose-200',
+                },
+                {
+                  pobKey: 'conditionEnemyColdExposure',
+                  legacyKey: 'enemyColdExposure',
+                  label: 'Cold',
+                  activeCls: 'border-sky-500/60 bg-sky-500/15 text-sky-200',
+                },
+                {
+                  pobKey: 'conditionEnemyLightningExposure',
+                  legacyKey: 'enemyLightningExposure',
+                  label: 'Lightning',
+                  activeCls: 'border-amber-500/60 bg-amber-500/15 text-amber-200',
+                },
+              ] as const
+            ).map((exp) => {
+              const active = Boolean(cfg[exp.pobKey] ?? cfg[exp.legacyKey]);
+              return (
+                <button
+                  key={exp.pobKey}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setConfigValue(exp.pobKey, !active)}
+                  className={`rounded border px-2 py-1 text-[10px] font-medium transition ${
+                    active
+                      ? exp.activeCls
+                      : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {exp.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </section>
 
       {/* Combat Buffs & Charges */}
@@ -220,7 +268,72 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ snapshot }) => {
               </label>
             );
           })}
+
+          {/* Rage Count Control (PoB native multiplierRage, default cap 30) */}
+          <div className="flex items-center justify-between gap-2 rounded border border-zinc-800/80 bg-zinc-950/60 p-2">
+            <div>
+              <div className="text-[11px] font-medium text-zinc-200">Rage Stacks</div>
+              <div className="text-[10px] text-zinc-400">
+                1% more Attack Damage per Rage (max {snapshot?.maxRage ?? 30})
+              </div>
+            </div>
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                aria-label="Rage Stacks"
+                min={0}
+                max={snapshot?.maxRage ?? 30}
+                value={
+                  typeof cfg['multiplierRage'] === 'number'
+                    ? cfg['multiplierRage']
+                    : typeof cfg['rage'] === 'number'
+                      ? cfg['rage']
+                      : 0
+                }
+                onChange={(e) => {
+                  const maxR = snapshot?.maxRage ?? 30;
+                  const v = Math.max(0, Math.min(maxR, Math.round(Number(e.target.value) || 0)));
+                  setConfigValue('multiplierRage', v);
+                }}
+                className="w-12 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-center font-mono text-[11px] text-amber-200 focus:border-amber-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setConfigValue('multiplierRage', snapshot?.maxRage ?? 30)}
+                className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/25"
+              >
+                Max
+              </button>
+            </div>
+          </div>
         </div>
+
+        {/* Active Global Effects & Curses */}
+        {snapshot && (snapshot.activeBuffs.length > 0 || snapshot.activeCurses.length > 0) && (
+          <div className="space-y-1 border-t border-zinc-800/80 pt-2">
+            <span className="block text-[10px] font-semibold tracking-wider text-zinc-400 uppercase">
+              Active Global Effects
+            </span>
+            <div className="flex flex-wrap gap-1">
+              {snapshot.activeBuffs.map((b) => (
+                <span
+                  key={`buff-${b}`}
+                  className="rounded border border-emerald-500/40 bg-emerald-950/30 px-1.5 py-0.5 text-[10px] text-emerald-200"
+                >
+                  {b}
+                </span>
+              ))}
+              {snapshot.activeCurses.map((c) => (
+                <span
+                  key={`curse-${c}`}
+                  className="rounded border border-purple-500/40 bg-purple-950/30 px-1.5 py-0.5 text-[10px] text-purple-200"
+                >
+                  Curse: {c}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Skill & Ailment Assumptions (Phase 5) */}

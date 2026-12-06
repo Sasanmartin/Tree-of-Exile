@@ -66,6 +66,7 @@ export function computeOffenceDeltas(
   baseline: CalcSnapshot,
 ): StatDeltaRow[] {
   return [
+    buildDeltaRow('fullDps', 'Full DPS', current.fullDps, baseline.fullDps, 1),
     buildDeltaRow('combinedDps', 'Combined DPS', current.combinedDps, baseline.combinedDps, 1),
     buildDeltaRow('totalDps', 'Skill Hit / DoT DPS', current.totalDps, baseline.totalDps, 1),
     buildDeltaRow('averageHit', 'Average Hit', current.averageHit, baseline.averageHit, 1),
@@ -132,6 +133,13 @@ export function computeDefenceDeltas(
     ),
     buildDeltaRow('evadeChance', 'Evade Chance', current.evadeChance, baseline.evadeChance, 1, '%'),
     buildDeltaRow('blockChance', 'Block Chance', current.blockChance, baseline.blockChance, 1, '%'),
+    buildDeltaRow('deflectChance', 'Deflect Chance', current.deflectChance, baseline.deflectChance, 1, '%'),
+    buildDeltaRow('lifeRegen', 'Life Regen', current.lifeRegen, baseline.lifeRegen, 1, '/s'),
+    buildDeltaRow('manaRegen', 'Mana Regen', current.manaRegen, baseline.manaRegen, 1, '/s'),
+    buildDeltaRow('lifeLeechRate', 'Life Leech Rate', current.lifeLeechRate, baseline.lifeLeechRate, 1, '/s'),
+    buildDeltaRow('movementSpeed', 'Movement Speed', current.movementSpeed, baseline.movementSpeed, 1, '%'),
+    buildDeltaRow('stunThreshold', 'Stun Threshold', current.stunThreshold, baseline.stunThreshold, 0),
+    buildDeltaRow('ailmentThreshold', 'Ailment Threshold', current.ailmentThreshold, baseline.ailmentThreshold, 0),
     buildDeltaRow('fireResist', 'Fire Resistance', current.fireResist, baseline.fireResist, 0, '%'),
     buildDeltaRow('coldResist', 'Cold Resistance', current.coldResist, baseline.coldResist, 0, '%'),
     buildDeltaRow(

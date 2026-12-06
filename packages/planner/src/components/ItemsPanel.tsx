@@ -11,6 +11,7 @@ import {
   type ItemBaseDef,
   type ItemsPack,
   type ParsedItem,
+  type UniqueItemDef,
 } from '@poe2/core';
 import {
   AlertTriangle,
@@ -18,6 +19,7 @@ import {
   Edit3,
   Package,
   Plus,
+  Search,
   Shield,
   Sparkles,
   Swords,
@@ -64,32 +66,88 @@ function summarizeItemStats(parsed: ParsedItem): string[] {
   return badges;
 }
 
-function getSlotBaseFilter(slotName: string): (base: ItemBaseDef) => boolean {
+function isItemTypeAllowedInSlot(
+  slotName: string,
+  itemType: string,
+  base?: ItemBaseDef,
+): boolean {
   const s = slotName.replace(/ Swap$/, '');
-  return (b) => {
-    if (s === 'Weapon 1') {
-      return (
-        Boolean(b.weapon) ||
-        b.type === 'Wand' ||
-        b.type === 'Sceptre' ||
-        b.type === 'Staff'
-      );
+  if (s === 'Weapon 1') {
+    return (
+      Boolean(base?.weapon) ||
+      itemType === 'Wand' ||
+      itemType === 'Sceptre' ||
+      itemType === 'Staff' ||
+      itemType === 'Bow' ||
+      itemType === 'Crossbow' ||
+      itemType === 'Spear' ||
+      itemType === 'Quarterstaff' ||
+      itemType === 'Flail' ||
+      itemType === 'Dagger' ||
+      itemType === 'Claw' ||
+      itemType === 'Talisman' ||
+      itemType.includes('Sword') ||
+      itemType.includes('Axe') ||
+      itemType.includes('Mace')
+    );
+  }
+  if (s === 'Weapon 2') {
+    return (
+      itemType === 'Focus' ||
+      itemType === 'Shield' ||
+      itemType === 'Quiver' ||
+      itemType === 'Sceptre' ||
+      itemType === 'Wand' ||
+      Boolean(base?.tags?.['onehand'] || base?.tags?.['one_hand_weapon']) ||
+      itemType.startsWith('One Handed ')
+    );
+  }
+  if (s === 'Ring 1' || s === 'Ring 2' || s === 'Ring 3') return itemType === 'Ring';
+  if (s === 'Flask 1' || s === 'Flask 2') return itemType === 'Flask';
+  if (s === 'Charm 1' || s === 'Charm 2' || s === 'Charm 3') return itemType === 'Charm';
+  return itemType === s;
+}
+
+function getSlotBaseFilter(slotName: string): (base: ItemBaseDef) => boolean {
+  return (b) => isItemTypeAllowedInSlot(slotName, b.type, b);
+}
+
+function buildUniqueRaw(
+  unique: UniqueItemDef,
+  variantIdx?: number,
+  versionIdx?: number,
+): string {
+  const lines = unique.raw
+    .split(/\r?\n/)
+    .filter(
+      (l) =>
+        !/^\s*selected variant:/i.test(l) &&
+        !/^\s*selected version:/i.test(l),
+    );
+  const insertLines: string[] = [];
+  if (variantIdx !== undefined && (unique.variants?.length ?? 0) > 1) {
+    insertLines.push(`Selected Variant: ${variantIdx}`);
+  }
+  if (versionIdx !== undefined && (unique.versions?.length ?? 0) > 1) {
+    insertLines.push(`Selected Version: ${versionIdx}`);
+  }
+  if (insertLines.length === 0) return lines.join('\n');
+
+  let insertAt = lines.findIndex((l) => /^\s*(variant|version):/i.test(l));
+  if (insertAt >= 0) {
+    while (
+      insertAt + 1 < lines.length &&
+      /^\s*(variant|version):/i.test(lines[insertAt + 1]!)
+    ) {
+      insertAt++;
     }
-    if (s === 'Weapon 2') {
-      return (
-        b.type === 'Focus' ||
-        b.type === 'Shield' ||
-        b.type === 'Quiver' ||
-        b.type === 'Sceptre' ||
-        b.type === 'Wand' ||
-        Boolean(b.tags?.['onehand'])
-      );
-    }
-    if (s === 'Ring 1' || s === 'Ring 2') return b.type === 'Ring';
-    if (s === 'Flask 1' || s === 'Flask 2') return b.type === 'Flask';
-    if (s === 'Charm 1' || s === 'Charm 2' || s === 'Charm 3') return b.type === 'Charm';
-    return b.type === s;
-  };
+    insertAt += 1;
+  } else {
+    const implicitsIdx = lines.findIndex((l) => /^\s*implicits:/i.test(l));
+    insertAt = implicitsIdx >= 0 ? implicitsIdx : Math.min(3, lines.length);
+  }
+  lines.splice(insertAt, 0, ...insertLines);
+  return lines.join('\n');
 }
 
 const SLOT_ACTIVE_CONFIG_KEYS: Record<string, string> = {
@@ -118,10 +176,20 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
   const setConfigValue = useBuildStore((s) => s.setConfigValue);
 
   const [editorOpen, setEditorOpen] = useState(false);
-  const [editorMode, setEditorMode] = useState<'paste' | 'craft'>('paste');
+  const [editorMode, setEditorMode] = useState<'paste' | 'craft' | 'unique'>('paste');
   const [editingItemId, setEditingItemId] = useState<number | null>(null);
   const [targetSlot, setTargetSlot] = useState<string>('Weapon 1');
   const [rawTextDraft, setRawTextDraft] = useState('');
+
+  // Unique preset browser state
+  const [uniqueSearchQuery, setUniqueSearchQuery] = useState('');
+  const [uniqueShowAllSlots, setUniqueShowAllSlots] = useState(false);
+  const [selectedUniqueId, setSelectedUniqueId] = useState('');
+  const [selectedUniqueVariant, setSelectedUniqueVariant] = useState(1);
+  const [selectedUniqueVersion, setSelectedUniqueVersion] = useState(1);
+  const uniqueSearchId = useId();
+  const uniqueVariantId = useId();
+  const uniqueVersionId = useId();
 
   // Quick-craft form state
   const [craftRarity, setCraftRarity] = useState<'RARE' | 'MAGIC' | 'NORMAL'>('RARE');
@@ -242,23 +310,58 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
     [itemsPack?.affixes, activeCraftBase, affixFilterQuery],
   );
 
+  const selectedUnique = useMemo(
+    () => (itemsPack?.uniques ?? []).find((u) => u.id === selectedUniqueId) ?? null,
+    [itemsPack?.uniques, selectedUniqueId],
+  );
+
+  const filteredUniques = useMemo(() => {
+    const allUniques = itemsPack?.uniques ?? [];
+    const q = uniqueSearchQuery.trim().toLowerCase();
+    const matches: UniqueItemDef[] = [];
+    for (const u of allUniques) {
+      if (!uniqueShowAllSlots) {
+        const baseDef = itemsPack?.itemBases?.[u.baseName];
+        if (!isItemTypeAllowedInSlot(targetSlot, u.type, baseDef)) {
+          continue;
+        }
+      }
+      if (q.length > 0) {
+        const hay = `${u.name} ${u.baseName} ${u.type} ${u.raw}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      matches.push(u);
+    }
+    return {
+      totalCount: matches.length,
+      items: matches.slice(0, 80),
+    };
+  }, [itemsPack?.uniques, itemsPack?.itemBases, uniqueSearchQuery, uniqueShowAllSlots, targetSlot]);
+
   const livePreviewItem = useMemo(() => {
     const raw =
       editorMode === 'paste'
         ? rawTextDraft
-        : buildItemRaw({
-            rarity: craftRarity,
-            title: craftTitle,
-            baseName: craftBaseName,
-            quality: craftQuality,
-            socketCount: craftSockets,
-            explicits: craftModsText.split(/\r?\n/),
-          });
+        : editorMode === 'unique'
+          ? selectedUnique
+            ? buildUniqueRaw(selectedUnique, selectedUniqueVariant, selectedUniqueVersion)
+            : ''
+          : buildItemRaw({
+              rarity: craftRarity,
+              title: craftTitle,
+              baseName: craftBaseName,
+              quality: craftQuality,
+              socketCount: craftSockets,
+              explicits: craftModsText.split(/\r?\n/),
+            });
     if (!raw.trim()) return null;
     return parseItem(raw, itemsPack ?? undefined, targetSlot);
   }, [
     editorMode,
     rawTextDraft,
+    selectedUnique,
+    selectedUniqueVariant,
+    selectedUniqueVersion,
     craftRarity,
     craftTitle,
     craftBaseName,
@@ -273,6 +376,11 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
     setEditingItemId(null);
     setTargetSlot(slotName);
     setEditorMode('paste');
+    setUniqueSearchQuery('');
+    setUniqueShowAllSlots(false);
+    setSelectedUniqueId('');
+    setSelectedUniqueVariant(1);
+    setSelectedUniqueVersion(1);
     const candidateBases = itemsPack?.itemBases
       ? Object.values(itemsPack.itemBases).filter(getSlotBaseFilter(slotName))
       : [];
@@ -405,18 +513,28 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
     setEditorOpen(true);
   };
 
+  const handleSelectUniquePreset = (u: UniqueItemDef) => {
+    setSelectedUniqueId(u.id);
+    setSelectedUniqueVariant(u.variants?.length ?? 1);
+    setSelectedUniqueVersion(u.versions?.length ?? 1);
+  };
+
   const handleSaveEditor = () => {
     const finalRaw =
       editorMode === 'paste'
         ? rawTextDraft.trim()
-        : buildItemRaw({
-            rarity: craftRarity,
-            title: craftTitle,
-            baseName: craftBaseName,
-            quality: craftQuality,
-            socketCount: craftSockets,
-            explicits: craftModsText.split(/\r?\n/),
-          });
+        : editorMode === 'unique'
+          ? selectedUnique
+            ? buildUniqueRaw(selectedUnique, selectedUniqueVariant, selectedUniqueVersion).trim()
+            : ''
+          : buildItemRaw({
+              rarity: craftRarity,
+              title: craftTitle,
+              baseName: craftBaseName,
+              quality: craftQuality,
+              socketCount: craftSockets,
+              explicits: craftModsText.split(/\r?\n/),
+            });
 
     if (!finalRaw) return;
 
@@ -731,17 +849,17 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
             </Dialog.Description>
 
             {editingItemId === null && (
-              <div className="grid grid-cols-2 gap-1 border-b border-zinc-800 bg-zinc-950/60 p-2">
+              <div className="grid grid-cols-3 gap-1 border-b border-zinc-800 bg-zinc-950/60 p-2">
                 <button
                   type="button"
                   onClick={() => setEditorMode('paste')}
                   className={`rounded border py-1.5 font-semibold ${
                     editorMode === 'paste'
                       ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
-                      : 'border-zinc-800 bg-zinc-900 text-zinc-400'
+                      : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  Paste PoE 2 / PoB Text
+                  Paste Text
                 </button>
                 <button
                   type="button"
@@ -749,10 +867,21 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
                   className={`rounded border py-1.5 font-semibold ${
                     editorMode === 'craft'
                       ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
-                      : 'border-zinc-800 bg-zinc-900 text-zinc-400'
+                      : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  Quick Craft Base
+                  Quick Craft
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditorMode('unique')}
+                  className={`rounded border py-1.5 font-semibold ${
+                    editorMode === 'unique'
+                      ? 'border-orange-500/60 bg-orange-500/20 text-orange-200'
+                      : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  Unique Presets ({itemsPack?.uniques?.length ?? 0})
                 </button>
               </div>
             )}
@@ -770,6 +899,134 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
                     placeholder="Paste copied item text from Path of Exile 2 or Path of Building 2..."
                     className="w-full rounded border border-zinc-700 bg-zinc-950 p-2.5 font-mono text-[11px] text-zinc-100 focus:border-amber-500 focus:outline-none"
                   />
+                </div>
+              ) : editorMode === 'unique' ? (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-[200px] flex-1">
+                      <Search
+                        className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500"
+                        aria-hidden="true"
+                      />
+                      <label htmlFor={uniqueSearchId} className="sr-only">
+                        Search unique items
+                      </label>
+                      <input
+                        id={uniqueSearchId}
+                        type="search"
+                        value={uniqueSearchQuery}
+                        onChange={(e) => setUniqueSearchQuery(e.target.value)}
+                        placeholder={`Search ${uniqueShowAllSlots ? 'all' : targetSlot} uniques by name, base, or mod...`}
+                        className="w-full rounded border border-zinc-700 bg-zinc-950 py-1.5 pr-2.5 pl-8 text-[11px] text-zinc-100 placeholder:text-zinc-500 focus:border-orange-500 focus:outline-none"
+                      />
+                    </div>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-[11px] text-zinc-300">
+                      <input
+                        type="checkbox"
+                        checked={uniqueShowAllSlots}
+                        onChange={(e) => setUniqueShowAllSlots(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded border-zinc-600 bg-zinc-900 text-orange-500"
+                      />
+                      <span>All Slots</span>
+                    </label>
+                    <span className="font-mono text-[10px] text-zinc-400">
+                      {filteredUniques.totalCount} found
+                    </span>
+                  </div>
+
+                  <div className="max-h-52 space-y-1 overflow-y-auto rounded border border-zinc-800 bg-zinc-950/70 p-1.5">
+                    {filteredUniques.items.length === 0 ? (
+                      <div className="py-6 text-center text-[11px] text-zinc-500">
+                        No unique items match your filter.
+                      </div>
+                    ) : (
+                      filteredUniques.items.map((u) => {
+                        const isSelected = u.id === selectedUniqueId;
+                        return (
+                          <button
+                            key={u.id}
+                            type="button"
+                            onClick={() => handleSelectUniquePreset(u)}
+                            className={`flex w-full items-center justify-between gap-2 rounded border px-2.5 py-1.5 text-left transition ${
+                              isSelected
+                                ? 'border-orange-500/60 bg-orange-950/35'
+                                : 'border-transparent bg-zinc-900/60 hover:border-zinc-700 hover:bg-zinc-900'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate font-semibold text-orange-300">
+                                {u.name}
+                              </div>
+                              <div className="truncate text-[10px] text-zinc-400">
+                                {u.baseName} • {u.type}
+                                {u.league ? ` • ${u.league}` : ''}
+                              </div>
+                            </div>
+                            {(u.variants?.length ?? 0) > 1 && (
+                              <span className="shrink-0 rounded border border-orange-500/30 bg-orange-950/40 px-1.5 py-0.5 font-mono text-[9px] text-orange-200">
+                                {u.variants!.length} variants
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {selectedUnique &&
+                    ((selectedUnique.variants?.length ?? 0) > 1 ||
+                      (selectedUnique.versions?.length ?? 0) > 1) && (
+                      <div className="grid grid-cols-1 gap-2 rounded border border-orange-500/30 bg-orange-950/15 p-2.5 sm:grid-cols-2">
+                        {(selectedUnique.variants?.length ?? 0) > 1 && (
+                          <div>
+                            <label
+                              htmlFor={uniqueVariantId}
+                              className="mb-1 block text-[10px] font-semibold tracking-wider text-orange-200 uppercase"
+                            >
+                              Variant
+                            </label>
+                            <select
+                              id={uniqueVariantId}
+                              value={selectedUniqueVariant}
+                              onChange={(e) =>
+                                setSelectedUniqueVariant(Number(e.target.value) || 1)
+                              }
+                              className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-100"
+                            >
+                              {selectedUnique.variants!.map((vLabel, idx) => (
+                                <option key={`${vLabel}-${idx}`} value={idx + 1}>
+                                  {idx + 1}: {vLabel}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                        {(selectedUnique.versions?.length ?? 0) > 1 && (
+                          <div>
+                            <label
+                              htmlFor={uniqueVersionId}
+                              className="mb-1 block text-[10px] font-semibold tracking-wider text-orange-200 uppercase"
+                            >
+                              Version
+                            </label>
+                            <select
+                              id={uniqueVersionId}
+                              value={selectedUniqueVersion}
+                              onChange={(e) =>
+                                setSelectedUniqueVersion(Number(e.target.value) || 1)
+                              }
+                              className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-100"
+                            >
+                              {selectedUnique.versions!.map((verLabel, idx) => (
+                                <option key={`${verLabel}-${idx}`} value={idx + 1}>
+                                  {idx + 1}: {verLabel}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </div>
+                    )}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -1088,8 +1345,9 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
               </button>
               <button
                 type="button"
+                disabled={editorMode === 'unique' && !selectedUnique}
                 onClick={handleSaveEditor}
-                className="inline-flex items-center gap-1.5 rounded border border-amber-500/60 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-500/30"
+                className="inline-flex items-center gap-1.5 rounded border border-amber-500/60 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{editingItemId !== null ? 'Save Changes' : 'Create & Equip'}</span>

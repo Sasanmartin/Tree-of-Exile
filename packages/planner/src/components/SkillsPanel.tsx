@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import type { GemDef, SkillsPack } from '@poe2/core';
+import type { CalcSnapshot, GemDef, SkillsPack } from '@poe2/core';
 import {
   Plus,
   Trash2,
@@ -15,6 +15,7 @@ import { useBuildStore } from '../store/buildStore';
 
 export interface SkillsPanelProps {
   skills: SkillsPack;
+  snapshot?: CalcSnapshot | null;
 }
 
 interface CategorizedGem {
@@ -36,7 +37,7 @@ function getGemColorClass(gem: GemDef): string {
   return 'text-amber-200 border-amber-500/40 bg-amber-950/40';
 }
 
-export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills }) => {
+export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills, snapshot }) => {
   const build = useBuildStore((s) => s.build);
   const setMainSocketGroup = useBuildStore((s) => s.setMainSocketGroup);
   const addSkillGroup = useBuildStore((s) => s.addSkillGroup);
@@ -303,6 +304,35 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills }) => {
 
                 <div className="flex items-center gap-1.5">
                   <label
+                    className="flex cursor-pointer items-center gap-1 text-[10px] text-emerald-300/90"
+                    title="Include this skill group in Multi-Skill Full DPS"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(group.includeInFullDPS)}
+                      onChange={(e) =>
+                        updateSkillGroup(groupIndex, { includeInFullDPS: e.target.checked })
+                      }
+                      className="h-3.5 w-3.5 rounded border-slate-700 bg-slate-950 text-emerald-500 focus:ring-0"
+                    />
+                    Full
+                  </label>
+
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={group.groupCount ?? 1}
+                    onChange={(e) => {
+                      const val = Math.max(1, Math.min(99, Number(e.target.value) || 1));
+                      updateSkillGroup(groupIndex, { groupCount: val });
+                    }}
+                    aria-label={`${group.label || `Group ${groupIndex + 1}`} Count`}
+                    title="Skill / Minion / Totem Count for Full DPS"
+                    className="w-10 rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-center font-mono text-[10px] text-slate-200 focus:border-amber-500 focus:outline-none"
+                  />
+
+                  <label
                     className="flex cursor-pointer items-center gap-1 text-[10px] text-slate-400"
                     title="Enable/Disable entire socket group"
                   >
@@ -535,6 +565,81 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills }) => {
           );
         })}
       </div>
+
+      {/* Multi-Skill Full DPS Breakdown Card */}
+      {snapshot?.fullDpsSkills && snapshot.fullDpsSkills.length > 0 && (
+        <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/20 p-2.5">
+          <div className="mb-1.5 flex items-center justify-between border-b border-emerald-500/20 pb-1">
+            <span className="text-[11px] font-semibold tracking-wider text-emerald-200 uppercase">
+              Full DPS Breakdown
+            </span>
+            <span className="font-mono text-xs font-bold text-emerald-300">
+              {snapshot.fullDps.toLocaleString('en-US', { maximumFractionDigits: 1 })} DPS
+            </span>
+          </div>
+          <div className="space-y-1">
+            {snapshot.fullDpsSkills.map((entry) => (
+              <div
+                key={`${entry.groupIndex}-${entry.skillId}`}
+                className="flex items-center justify-between gap-2 text-[11px]"
+              >
+                <span className="truncate text-slate-200">
+                  {entry.skillName}
+                  {entry.count > 1 && (
+                    <span className="ml-1 font-mono text-[10px] text-emerald-300">
+                      ×{entry.count}
+                    </span>
+                  )}
+                  {entry.isMinion && (
+                    <span className="ml-1 rounded bg-purple-500/20 px-1 py-0.2 text-[9px] text-purple-200">
+                      Minion
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 font-mono text-emerald-200">
+                  {entry.totalDps.toLocaleString('en-US', { maximumFractionDigits: 1 })}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Active Minion Summary Card */}
+      {snapshot?.minionSummaries && snapshot.minionSummaries.length > 0 && (
+        <div className="rounded-lg border border-purple-500/40 bg-purple-950/20 p-2.5">
+          <div className="mb-1.5 flex items-center justify-between border-b border-purple-500/20 pb-1">
+            <span className="text-[11px] font-semibold tracking-wider text-purple-200 uppercase">
+              Minions ({snapshot.minionSummaries.length})
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {snapshot.minionSummaries.map((m, idx) => (
+              <div
+                key={`${m.skillName}-${m.minionName}-${idx}`}
+                className="rounded border border-purple-500/20 bg-slate-950/50 p-1.5 text-[11px]"
+              >
+                <div className="flex items-center justify-between font-semibold text-purple-200">
+                  <span>
+                    {m.minionName} ({m.maxCount})
+                  </span>
+                  <span className="font-mono text-amber-200">
+                    {m.totalDps.toLocaleString('en-US', { maximumFractionDigits: 1 })} DPS
+                  </span>
+                </div>
+                <div className="mt-0.5 flex flex-wrap gap-x-2 text-[10px] text-slate-400">
+                  <span>Life: {Math.round(m.life).toLocaleString('en-US')}</span>
+                  <span>Hit: {Math.round(m.averageHit).toLocaleString('en-US')}</span>
+                  <span>Rate: {m.attackCastRate.toFixed(2)}/s</span>
+                  {m.spiritReservedPerMinion > 0 && (
+                    <span>Spirit: {m.spiritReservedPerMinion}/minion</span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
