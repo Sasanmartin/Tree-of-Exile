@@ -1046,8 +1046,28 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
     return [makeMod('DeflectionRatingFromEvasion', 'BASE', Number(m[1]), source, 0, 0, tags, originalLine)];
   }
   if ((m = /^gain additional (stun|ailment) threshold equal to (\d+(?:\.\d+)?)% of maximum energy shield$/i.exec(coreText))) {
-    const target = m[1]!.toLowerCase() === 'stun' ? 'StunThresholdFromES' : 'AilmentThresholdFromES';
-    return [makeMod(target, 'BASE', Number(m[2]), source, 0, 0, tags, originalLine)];
+    const val = Number(m[2]);
+    if (m[1]!.toLowerCase() === 'stun') {
+      return [makeMod('StunThresholdFromES', 'BASE', val, source, 0, 0, tags, originalLine)];
+    }
+    return [
+      makeMod(
+        'AilmentThreshold',
+        'BASE',
+        1,
+        source,
+        0,
+        0,
+        [...tags, { type: 'PercentStat', stat: 'EnergyShield', percent: val }],
+        originalLine,
+      ),
+    ];
+  }
+  if ((m = /^gain (\d+(?:\.\d+)?)% of maximum mana as extra maximum energy shield$/i.exec(coreText))) {
+    return [makeMod('ManaGainAsExtraES', 'BASE', Number(m[1]), source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^gain (\d+(?:\.\d+)?)% of maximum life as extra maximum energy shield$/i.exec(coreText))) {
+    return [makeMod('LifeGainAsExtraES', 'BASE', Number(m[1]), source, 0, 0, tags, originalLine)];
   }
   if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) stun recovery$/i.exec(coreText))) {
     const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
@@ -1447,7 +1467,7 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
   // ---------------------------------------------------------------------------
   // 10. Speed (Cast Speed, Attack Speed, Skill Speed, Action Speed, Movement Speed, Cooldown)
   // ---------------------------------------------------------------------------
-  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) (cast|attack|skill|action|movement|projectile|crossbow reload|warcry) speed(?:\s+with\s+(bows|crossbows|maces|quarterstaves|staves|swords|axes|spears|daggers|claws))?$/i.exec(coreText))) {
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) (cast|attack|skill|action|movement|projectile|crossbow reload|reload|warcry) speed(?:\s+with\s+(bows|crossbows|maces|quarterstaves|staves|swords|axes|spears|daggers|claws))?$/i.exec(coreText))) {
     const rawVal = Number(m[1]);
     const kw = m[2]!.toLowerCase();
     const modType: ModType = kw === 'more' || kw === 'less' ? 'MORE' : 'INC';
@@ -1486,8 +1506,8 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
     if (speedType === 'projectile') {
       return [makeMod('ProjectileSpeed', modType, val, source, 0, 0, tags, originalLine)];
     }
-    if (speedType === 'crossbow reload') {
-      return [makeMod('CrossbowReloadSpeed', modType, val, source, 0, 0, tags, originalLine)];
+    if (speedType === 'crossbow reload' || speedType === 'reload') {
+      return [makeMod('ReloadSpeed', modType, val, source, 0, 0, tags, originalLine)];
     }
     if (speedType === 'warcry') {
       return [makeMod('WarcrySpeed', modType, val, source, 0, KeywordFlag.Warcry, tags, originalLine)];

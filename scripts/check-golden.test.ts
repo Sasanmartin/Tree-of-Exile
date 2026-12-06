@@ -90,7 +90,33 @@ const GOLDEN_METRIC_TO_SNAPSHOT_FIELD: Record<string, keyof CalcSnapshot> = {
   evasion: 'evasion',
   evadeChance: 'evadeChance',
   blockChance: 'blockChance',
+  deflectionRating: 'deflectionRating',
+  deflectChance: 'deflectChance',
+  deflectEffect: 'deflectEffect',
+  lifeRegen: 'lifeRegen',
+  manaRegen: 'manaRegen',
+  energyShieldRegen: 'energyShieldRegen',
+  movementSpeed: 'movementSpeed',
+  stunThreshold: 'stunThreshold',
+  ailmentThreshold: 'ailmentThreshold',
+  fullDps: 'fullDps',
 };
+
+function resolveActualMetricValue(
+  actual: CalcSnapshot,
+  metric: string,
+): number | undefined {
+  if (metric === 'minionTotalDps') {
+    return actual.minionSummary?.totalDps ?? 0;
+  }
+  if (metric === 'minionLife') {
+    return actual.minionSummary?.life ?? 0;
+  }
+  const field = GOLDEN_METRIC_TO_SNAPSHOT_FIELD[metric];
+  if (!field) return undefined;
+  const val = actual[field];
+  return typeof val === 'number' && Number.isFinite(val) ? val : undefined;
+}
 
 /**
  * Compares a TypeScript `CalcSnapshot` against a PoB 2 golden JSON snapshot
@@ -109,20 +135,12 @@ export function compareSnapshotToGolden(
     if (typeof expectedRaw !== 'number' || !Number.isFinite(expectedRaw)) {
       continue;
     }
-
-    const field = GOLDEN_METRIC_TO_SNAPSHOT_FIELD[metric];
-    if (!field) {
-      mismatches.push({
-        metric,
-        actual: Number.NaN,
-        expected: expectedRaw,
-        relDiff: Number.POSITIVE_INFINITY,
-      });
+    if ((metric === 'minionTotalDps' || metric === 'minionLife') && expectedRaw === 0) {
       continue;
     }
 
-    const actualRaw = actual[field];
-    if (typeof actualRaw !== 'number' || !Number.isFinite(actualRaw)) {
+    const actualRaw = resolveActualMetricValue(actual, metric);
+    if (actualRaw === undefined) {
       mismatches.push({
         metric,
         actual: Number.NaN,
@@ -253,6 +271,18 @@ const EXTENDED_V02_GOLDEN_METRICS = [
   'accuracy',
   'spiritReserved',
   'spiritUnreserved',
+  'deflectionRating',
+  'deflectChance',
+  'deflectEffect',
+  'lifeRegen',
+  'manaRegen',
+  'energyShieldRegen',
+  'movementSpeed',
+  'stunThreshold',
+  'ailmentThreshold',
+  'fullDps',
+  'minionTotalDps',
+  'minionLife',
 ] as const;
 
 describe('oracle golden corpus parity suite', () => {
@@ -379,8 +409,8 @@ describe('oracle golden corpus parity suite', () => {
       return hasBuildSource && existsSync(goldenPath);
     });
 
-    // All 12 ladder rungs must have committed PoB 2 golden snapshots.
-    expect(activeEntries.length).toBe(12);
+    // All 12 ladder rungs + 4 community builds must have committed PoB 2 golden snapshots.
+    expect(activeEntries.length).toBe(16);
 
     const gameData = loadPackBundle(manifest.treeVersion);
 

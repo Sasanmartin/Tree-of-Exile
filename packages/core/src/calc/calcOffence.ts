@@ -408,13 +408,14 @@ export function calculateOffence(params: {
       ? {
           ...skillCfg,
           flags: handFlags,
+          slotName: handLabel === 'Off Hand' ? 'Weapon 2' : 'Weapon 1',
           skillCond: {
             ...skillCfg.skillCond,
             MainHandAttack: handLabel === 'Main Hand',
             OffHandAttack: handLabel === 'Off Hand',
           },
         }
-      : skillCfg;
+      : { ...skillCfg, slotName: 'Weapon 1' };
 
     let passCastRate = 0;
     let passCastTime = 0;
@@ -893,6 +894,11 @@ export function calculateOffence(params: {
       );
       castTime = castRate > 0 ? round(1 / castRate, 6) : 0;
     }
+  }
+
+  if (activeSkill.activeEffectDef.skillTypes?.[SkillType.Minion] && averageHitRaw === 0) {
+    critChance = 0;
+    critEffect = 1;
   }
 
   playerOutput['Speed'] = castRate;

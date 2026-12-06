@@ -27,7 +27,7 @@ Quality: 20
 Implicits: 0
 +100 to maximum Life
 +400 to Evasion Rating
-15% of Evasion Rating granted as Deflection Rating
+Gain Deflection Rating equal to 15% of Evasion Rating
 +35% to Fire Resistance
 +35% to Cold Resistance</Item>
 		<Item id="3">Rarity: RARE

@@ -1847,6 +1847,7 @@ function extractMinionsFromLua(pob2Root: string): Record<string, MinionDef> {
       life: typeof tbl['life'] === 'number' ? tbl['life'] : 1,
       damage: typeof tbl['damage'] === 'number' ? tbl['damage'] : 1,
       damageSpread: typeof tbl['damageSpread'] === 'number' ? tbl['damageSpread'] : 0.2,
+      ...(tbl['baseDamageIgnoresAttackSpeed'] ? { baseDamageIgnoresAttackSpeed: true } : {}),
       attackTime: typeof tbl['attackTime'] === 'number' ? tbl['attackTime'] : 1,
       ...(typeof tbl['attackRange'] === 'number' ? { attackRange: tbl['attackRange'] } : {}),
       ...(typeof tbl['accuracy'] === 'number' ? { accuracy: tbl['accuracy'] } : {}),

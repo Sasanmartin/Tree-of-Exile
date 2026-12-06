@@ -390,7 +390,7 @@ local function evaluateBuildXml(xmlContent, meta)
 	local evadeChance = num(output.EvadeChance, 0)
 
 	io.stderr:write(string.format(
-		"[oracle:%s] level=%s class=%s ascend=%s groups=%d skill=%s@%d DPS=%.2f avgHit=%.2f minMax=%.0f..%.0f enemyLRes=%s Life=%.0f Mana=%.0f ES=%.0f Spirit=%.0f evade=%.2f%%\n",
+		"[oracle:%s] level=%s class=%s ascend=%s groups=%d skill=%s@%d DPS=%.2f avgHit=%.2f minMax=%.0f..%.0f enemyLRes=%s Life=%.0f Mana=%.0f ES=%.0f Spirit=%.0f evade=%.2f%% deflect=%.2f%%\n",
 		tag,
 		tostring(charLevel),
 		tostring(charClassName),
@@ -407,8 +407,18 @@ local function evaluateBuildXml(xmlContent, meta)
 		mana,
 		es,
 		spirit,
-		evadeChance
+		evadeChance,
+		num(output.DeflectChance, 0)
 	))
+	if output.Minion then
+		io.stderr:write(string.format(
+			"[oracle:%s] Minion: life=%.0f totalDps=%.2f fullDps=%.2f\n",
+			tag,
+			num(output.Minion.Life, 0),
+			num(output.Minion.TotalDPS or output.Minion.CombinedDPS, 0),
+			num(output.FullDPS, 0)
+		))
+	end
 
 	if xmlContent:find("<Gem ", 1, true) and activeSkillId == "MeleeUnarmedPlayer" then
 		local outKeys = {}

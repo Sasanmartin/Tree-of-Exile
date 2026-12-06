@@ -56,8 +56,8 @@ Implicits: 0
 				<Gem gemId="Metadata/Items/Gems/SkillGemSpark" skillId="SparkPlayer" nameSpec="Spark" level="20" quality="20" enabled="true" variantId="Spark" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 				<Gem gemId="Metadata/Items/Gems/SupportLightningMasteryPlayer" skillId="SupportLightningMasteryPlayer" nameSpec="Lightning Mastery" level="1" quality="0" enabled="true" variantId="LightningMasterySupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 			</Skill>
-			<Skill enabled="true" label="Conductivity" mainActiveSkill="1" mainActiveSkillCalcs="1">
-				<Gem gemId="Metadata/Items/Gems/SkillGemConductivity" skillId="ConductivityPlayer" nameSpec="Conductivity" level="20" quality="0" enabled="true" variantId="Conductivity" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+			<Skill enabled="true" label="Elemental Weakness" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem gemId="Metadata/Items/Gems/SkillGemElementalWeakness" skillId="ElementalWeaknessPlayer" nameSpec="Elemental Weakness" level="20" quality="0" enabled="true" variantId="ElementalWeakness" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 			</Skill>
 			<Skill enabled="true" label="Herald of Thunder" mainActiveSkill="1" mainActiveSkillCalcs="1">
 				<Gem gemId="Metadata/Items/Gems/SkillGemHeraldOfThunder" skillId="HeraldOfThunderPlayer" nameSpec="Herald of Thunder" level="20" quality="0" enabled="true" variantId="HeraldOfThunder" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
@@ -68,7 +68,6 @@ Implicits: 0
 		<ConfigSet id="1" title="Default">
 			<Input name="buffArcaneSurge" boolean="true"/>
 			<Input name="conditionEnemyShocked" boolean="true"/>
-			<Input name="conditionEnemyLightningExposure" boolean="true"/>
 		</ConfigSet>
 	</Config>
 </PathOfBuilding2>

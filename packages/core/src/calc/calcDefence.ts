@@ -174,7 +174,11 @@ function getSpiritReservationFromSkillGroups(
       if ((hasReservationFlag || isArchmage) && baseFlat > 0) {
         countedSkillIds.add(effectDef.id);
         const countMult = effectDef.skillTypes?.[SkillType.Minion]
-          ? Math.max(1, Number(gem.unknown?.attrs?.['count'] ?? 1))
+          ? Math.max(
+              1,
+              Number(gem.unknown?.attrs?.['count'] ?? group.groupCount ?? 1),
+              group.groupCount ?? 1,
+            )
           : 1;
         const qualEfficiency =
           isArchmage && gem.quality > 0 ? Math.trunc(0.5 * gem.quality) : 0;
@@ -470,6 +474,17 @@ export function calculateDefence(params: {
       ? manaOverride
       : Math.max(round(manaBase * (1 + manaInc / 100) * manaMore + modDB.sum('BASE', null, 'ManaTotal')), 0);
 
+  const lifeGainAsExtraES = modDB.sum('BASE', null, 'LifeGainAsExtraES');
+  const manaGainAsExtraES = modDB.sum('BASE', null, 'ManaGainAsExtraES');
+  const extraEsFromLifeMana =
+    (life * lifeGainAsExtraES) / 100 + (mana * manaGainAsExtraES) / 100;
+  if (extraEsFromLifeMana > 0 && esToManaPct < 100) {
+    energyShield +=
+      extraEsFromLifeMana *
+      (1 - esToManaPct / 100) *
+      calcMod(modDB, null, 'EnergyShield', 'Defences');
+  }
+
   const esOverride = modDB.override(null, 'EnergyShield');
   energyShield = modDB.flag(null, 'CannotHaveES') || modDB.flag(null, 'EldritchBattery')
     ? 0
@@ -574,7 +589,7 @@ export function calculateDefence(params: {
           ),
         );
 
-  const accuracy = Math.max(0, round(calcVal(modDB, 'Accuracy')));
+  const accuracy = Math.max(0, round(calcVal(modDB, 'Accuracy', { slotName: 'Weapon 1' })));
   playerOutput['Accuracy'] = accuracy;
 
   // 4b. Deflection (CalcDefence.lua#L1565-L1578)

@@ -181,14 +181,21 @@ function getSocketedAugmentTypes(base: ItemBaseDef): {
 function findItemBase(
   candidateLines: string[],
   itemBases: Record<string, ItemBaseDef> | undefined,
+  rarity?: ParsedItem['rarity'],
 ): { baseName: string; base?: ItemBaseDef; matchedLineIndex: number } {
   if (!itemBases) {
     const fallbackName = candidateLines[1] || candidateLines[0] || 'Custom Item';
     return { baseName: fallbackName, matchedLineIndex: -1 };
   }
 
-  // Exact match on any early non-metadata line
-  for (let i = 0; i < Math.min(candidateLines.length, 6); i++) {
+  // Exact match: for RARE / UNIQUE / RELIC, check line 1 (base line) before line 0 (item title)
+  const indices =
+    (rarity === 'RARE' || rarity === 'UNIQUE' || rarity === 'RELIC') &&
+    candidateLines.length >= 2
+      ? [1, 0, 2, 3, 4, 5]
+      : [0, 1, 2, 3, 4, 5];
+  for (const i of indices) {
+    if (i >= candidateLines.length) continue;
     const stripped = candidateLines[i]!.replace(/^Superior\s+/i, '').trim();
     if (itemBases[stripped]) {
       return { baseName: stripped, base: itemBases[stripped], matchedLineIndex: i };
@@ -580,6 +587,7 @@ export function parseItem(
   const { baseName, base } = findItemBase(
     nonMetaHeaderCandidates,
     itemsPack?.itemBases,
+    rarity,
   );
   const title =
     nonMetaHeaderCandidates.length >= 2 && nonMetaHeaderCandidates[0] !== baseName
@@ -704,6 +712,10 @@ export function parseItem(
     entryMods.push({ entry, mods: parsedForEntry });
   }
 
+  // Scope Accuracy mods on weapons to their weapon slot so OH Accuracy doesn't bleed into MH
+  const normalizedWeaponSlot = slotName.replace(/ Swap$/, '');
+  const isWeaponSlot =
+    normalizedWeaponSlot === 'Weapon 1' || normalizedWeaponSlot === 'Weapon 2';
   for (const { entry, mods } of entryMods) {
     const effMod =
       entry.augmentType === 'SoulCore'
@@ -713,13 +725,19 @@ export function parseItem(
           : 0;
     const scalar = effMod !== 0 ? 1 + effMod / 100 : 1;
     for (const m of mods) {
-      if (scalar !== 1 && typeof m.value === 'number') {
-        baseModArray.push(
-          setSource({ ...m, value: round(m.value * scalar, 2) }, itemSource),
-        );
-      } else {
-        baseModArray.push(setSource(m, itemSource));
+      let scoped = setSource(
+        scalar !== 1 && typeof m.value === 'number'
+          ? { ...m, value: round(m.value * scalar, 2) }
+          : m,
+        itemSource,
+      );
+      if (isWeaponSlot && base?.weapon && scoped.name === 'Accuracy') {
+        scoped = {
+          ...scoped,
+          tags: [...scoped.tags, { type: 'SlotName', slotName: normalizedWeaponSlot }],
+        };
       }
+      baseModArray.push(scoped);
     }
   }
 
@@ -743,12 +761,12 @@ export function parseItem(
   const craftedQuality = calcLocal(remainingMods, 'Quality', 'BASE', 0);
   const effectiveQuality = quality + craftedQuality;
 
-  let spiritValue = rawSpirit ?? base?.spirit ?? 0;
+  let spiritValue = base?.spirit ?? rawSpirit ?? 0;
   if (base?.spirit !== undefined || rawSpirit !== undefined) {
     const localSpiritBase = calcLocal(remainingMods, 'Spirit', 'BASE', 0);
     const localSpiritInc = calcLocal(remainingMods, 'Spirit', 'INC', 0);
     spiritValue = round(
-      ((rawSpirit ?? base?.spirit ?? 0) + localSpiritBase) *
+      ((base?.spirit ?? rawSpirit ?? 0) + localSpiritBase) *
         (1 + localSpiritInc / 100),
     );
   }

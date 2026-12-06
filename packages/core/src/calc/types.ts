@@ -781,6 +781,7 @@ export interface MinionDef {
   life: number;
   damage: number;
   damageSpread: number;
+  baseDamageIgnoresAttackSpeed?: boolean;
   attackTime: number;
   attackRange?: number;
   accuracy?: number;
@@ -940,6 +941,9 @@ export interface ItemsPack {
   monsterEvasionTable: number[];
   monsterAilmentThresholdTable?: number[];
   monsterLifeTable?: number[];
+  monsterAllyLifeTable?: number[];
+  monsterAllyDamageTable?: number[];
+  minionLevelTable?: number[];
   miscConstants: {
     AccuracyPerDexBase: number;
     ArmourRatio: number;

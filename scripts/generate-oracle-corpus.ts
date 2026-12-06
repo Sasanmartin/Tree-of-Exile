@@ -956,7 +956,7 @@ function buildCommunityBuilds(
         'Implicits: 0',
         '+100 to maximum Life',
         '+400 to Evasion Rating',
-        '15% of Evasion Rating granted as Deflection Rating',
+        'Gain Deflection Rating equal to 15% of Evasion Rating',
         '+35% to Fire Resistance',
         '+35% to Cold Resistance',
       ].join('\n'),
@@ -993,8 +993,8 @@ function buildCommunityBuilds(
     ascendancyId: 'Titan',
     ascendClassId: warrior.ascId,
     groups: [
-      makeSkillGroup('Rolling Slam', [
-        makeGem(skills, 'Rolling Slam', 'RollingSlam', 'RollingSlamPlayer', 20, 20),
+      makeSkillGroup('Mace Strike', [
+        makeGem(skills, 'Mace Strike', 'PlayerDefault1HMace', 'Melee1HMacePlayer', 20, 20),
         makeGem(skills, 'Heavy Swing', 'MeleePhysicalDamageSupport', 'SupportMeleePhysicalDamagePlayer', 1, 0),
         makeGem(skills, 'Rapid Attacks I', 'RapidAttacksSupport', 'SupportRapidAttacksPlayer', 1, 0),
       ]),
@@ -1082,8 +1082,8 @@ function buildCommunityBuilds(
         { includeInFullDPS: true, groupCount: 2 },
       ),
       makeSkillGroup(
-        'Conductivity',
-        [makeGem(skills, 'Conductivity', 'Conductivity', 'ConductivityPlayer', 20, 0)],
+        'Elemental Weakness',
+        [makeGem(skills, 'Elemental Weakness', 'ElementalWeakness', 'ElementalWeaknessPlayer', 20, 0)],
         false,
       ),
       makeSkillGroup(
@@ -1096,7 +1096,6 @@ function buildCommunityBuilds(
     config: {
       buffArcaneSurge: true,
       conditionEnemyShocked: true,
-      conditionEnemyLightningExposure: true,
     },
   });
   community3.items = {
@@ -1181,7 +1180,7 @@ function buildCommunityBuilds(
         'Commander Sceptre',
         'Rattling Sceptre',
         'Implicits: 0',
-        'Spirit: 180',
+        '+80 to Spirit',
         'Minions deal 60% increased Damage',
         'Minions have 30% increased maximum Life',
         'Minions have 15% increased Attack Speed',

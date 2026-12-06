@@ -720,6 +720,9 @@ function main() {
     'monsterAilmentThresholdTable',
   );
   const monsterLifeTable = extractNumberArrayFromMisc(miscSrc, 'monsterLifeTable');
+  const monsterAllyLifeTable = extractNumberArrayFromMisc(miscSrc, 'monsterAllyLifeTable');
+  const monsterAllyDamageTable = extractNumberArrayFromMisc(miscSrc, 'monsterAllyDamageTable');
+  const minionLevelTable = extractNumberArrayFromMisc(miscSrc, 'minionLevelTable');
 
   const esRechargePerMin = extractCharacterConstant(
     miscSrc,
@@ -752,6 +755,9 @@ function main() {
     monsterEvasionTable,
     monsterAilmentThresholdTable,
     monsterLifeTable,
+    monsterAllyLifeTable,
+    monsterAllyDamageTable,
+    minionLevelTable,
     miscConstants: {
       AccuracyPerDexBase: 6,
       ArmourRatio: 10,

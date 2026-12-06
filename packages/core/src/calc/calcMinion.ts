@@ -115,12 +115,8 @@ export function calculateMinionGroups(
       const gemLvl = Math.max(1, Math.min(40, Math.round((gem.level ?? 1) + addedGemLevel)));
       const parentLevelData = resolveLevelData(effectDef.levels, gemLvl);
       const summonSs = effectDef.statSets?.[0];
-      const summonSsLevel = resolveLevelData(summonSs?.levels, gemLvl);
       const minionLevel = clampLevel(
-        summonSsLevel?.actorLevel ??
-          parentLevelData?.actorLevel ??
-          parentLevelData?.levelRequirement ??
-          env.charLevel,
+        itemsPack?.minionLevelTable?.[gemLvl - 1] ?? Math.min(80, gemLvl * 2),
       );
 
       // Build summon gem's own stats onto parentModList (ActiveSkeletonLimit, MinionLife, etc.)
@@ -148,15 +144,17 @@ export function calculateMinionGroups(
       const minionModDB = new ModDB();
       minionModDB.multipliers['Level'] = minionLevel;
 
-      const monsterLife =
-        itemsPack?.monsterLifeTable?.[minionLevel - 1] ?? round(80 * Math.pow(1.11, gemLvl - 1));
-      const baseLife = Math.floor(monsterLife * (minionDef?.life ?? 1));
+      const allyLife =
+        itemsPack?.monsterAllyLifeTable?.[minionLevel - 1] ??
+        itemsPack?.monsterLifeTable?.[minionLevel - 1] ??
+        round(80 * Math.pow(1.11, gemLvl - 1));
+      const baseLife = Math.floor(allyLife * (minionDef?.life ?? 1));
       minionModDB.newMod('Life', 'BASE', Math.max(1, baseLife), 'Base');
       if (minionDef?.energyShield) {
         minionModDB.newMod('LifeConvertToEnergyShield', 'BASE', minionDef.energyShield * 100, 'Base');
       }
       minionModDB.newMod('CannotBeEvaded', 'FLAG', true, 'Minion Attacks always hit');
-      minionModDB.newMod('CritMultiplier', 'BASE', 30, 'Base');
+      minionModDB.newMod('CritMultiplier', 'BASE', 100, 'Base');
       minionModDB.newMod('FireResist', 'BASE', minionDef?.fireResist ?? 0, 'Base');
       minionModDB.newMod('ColdResist', 'BASE', minionDef?.coldResist ?? 0, 'Base');
       minionModDB.newMod('LightningResist', 'BASE', minionDef?.lightningResist ?? 0, 'Base');
@@ -194,13 +192,17 @@ export function calculateMinionGroups(
         minionModDB.addMod(cloneMod(auraMod));
       }
 
-      // Minion Life pool
-      const rawLife = calcVal(minionModDB, 'Life');
+      // Minion Life pool (CalcDefence.lua#L96)
       const lifeToEsPct = Math.min(
         100,
         Math.max(0, minionModDB.sum('BASE', null, 'LifeConvertToEnergyShield')),
       );
-      const life = Math.max(1, Math.round(rawLife * (1 - lifeToEsPct / 100)));
+      const lifeInc = minionModDB.sum('INC', null, 'Life');
+      const lifeMore = minionModDB.more(null, 'Life');
+      const life = Math.max(
+        1,
+        Math.round(Math.max(1, baseLife) * (1 - lifeToEsPct / 100) * (1 + lifeInc / 100) * lifeMore),
+      );
 
       // Resolve primary minion active skill from minionDef.skillList[0]
       const minionSkillId = minionDef?.skillList?.[0];
@@ -251,11 +253,16 @@ export function calculateMinionGroups(
         skillCond: {},
       };
 
-      // Base damage: explicit spell/skill min/max or monsterDamageTable * minionDef.damage
+      // Base damage: explicit spell/skill min/max or monsterAllyDamageTable * minionDef.damage
       const dmgSpread = minionDef?.damageSpread ?? 0.2;
-      const monsterDmg =
-        itemsPack?.monsterDamageTable?.[minionLevel - 1] ?? round(14 * Math.pow(1.12, gemLvl - 1));
-      const baseAttackDmg = monsterDmg * (minionDef?.damage ?? 1);
+      const allyDmg =
+        itemsPack?.monsterAllyDamageTable?.[minionLevel - 1] ??
+        itemsPack?.monsterDamageTable?.[minionLevel - 1] ??
+        round(14 * Math.pow(1.12, gemLvl - 1));
+      const baseAttackDmgRaw =
+        Math.floor(allyDmg) *
+        (minionDef?.damage ?? 1) *
+        (minionDef?.baseDamageIgnoresAttackSpeed ? 1 : (minionDef?.attackTime ?? 1));
       const minionSkillLevelData = resolveLevelData(minionSkillDef?.levels, minionLevel);
       const baseMultiplier = isSpellMinion
         ? 1
@@ -277,8 +284,8 @@ export function calculateMinionGroups(
       };
 
       for (const dmgType of DMG_TYPES) {
-        const defaultMin = !isSpellMinion && dmgType === 'Physical' ? baseAttackDmg * (1 - dmgSpread) : 0;
-        const defaultMax = !isSpellMinion && dmgType === 'Physical' ? baseAttackDmg * (1 + dmgSpread) : 0;
+        const defaultMin = !isSpellMinion && dmgType === 'Physical' ? Math.floor(baseAttackDmgRaw * (1 - dmgSpread)) : 0;
+        const defaultMax = !isSpellMinion && dmgType === 'Physical' ? Math.floor(baseAttackDmgRaw * (1 + dmgSpread)) : 0;
         const addedMin = minionSkillModList.sum('BASE', skillCfg, `${dmgType}Min`);
         const addedMax = minionSkillModList.sum('BASE', skillCfg, `${dmgType}Max`);
         const addedMult = calcMod(minionSkillModList, skillCfg, `Added${dmgType}Damage`, 'AddedDamage');
