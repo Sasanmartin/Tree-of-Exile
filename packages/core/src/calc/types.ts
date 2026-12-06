@@ -888,6 +888,8 @@ export interface RuneSlotModDef {
   levelReq: number;
   limit?: number;
   localMod?: boolean;
+  canSocketInUniqueItems?: boolean;
+  canSocketInJewellery?: boolean;
   lines: string[];
   bondedLines?: string[];
 }
@@ -975,6 +977,7 @@ export interface ItemModLine {
   desecrated?: boolean;
   disabled?: boolean;
   bonded?: boolean;
+  localMod?: boolean;
   augmentType?: 'Rune' | 'SoulCore' | 'Idol';
 }
 

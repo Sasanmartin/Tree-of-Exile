@@ -11,8 +11,25 @@ import {
   type Mod,
   type ModType,
   type ParsedItem,
+  type RuneSlotModDef,
   type WeaponData,
 } from './types';
+
+export interface ParseItemOptions {
+  globalRuneEffectInc?: number;
+  globalSoulCoreEffectInc?: number;
+  globalAugmentEffectInc?: number;
+}
+
+export interface EligibleRuneOption {
+  name: string;
+  type: RuneSlotModDef['type'];
+  levelReq: number;
+  localMod?: boolean;
+  limit?: number;
+  lines: string[];
+  disabledReason?: string;
+}
 import { parseModLine } from './modParser';
 import { setSource } from './modStore';
 
@@ -254,6 +271,7 @@ export function parseItem(
   raw: string,
   itemsPack?: ItemsPack,
   slotName = 'Item',
+  options?: ParseItemOptions,
 ): ParsedItem {
   const rawLines = raw
     .split(/\r?\n/)
@@ -655,6 +673,7 @@ export function parseItem(
             rune: true,
             enchant: true,
             implicit: true,
+            localMod: slotDef.localMod,
             augmentType: slotDef.type,
           });
         }
@@ -675,9 +694,9 @@ export function parseItem(
   ];
 
   // Track which mods belong to Runes vs SoulCores for effect scaling
-  let socketedRuneEffectInc = 0;
-  let socketedSoulCoreEffectInc = 0;
-  let socketedAugmentEffectInc = 0;
+  let socketedRuneEffectInc = options?.globalRuneEffectInc ?? 0;
+  let socketedSoulCoreEffectInc = options?.globalSoulCoreEffectInc ?? 0;
+  let socketedAugmentEffectInc = options?.globalAugmentEffectInc ?? 0;
 
   const entryMods: Array<{ entry: ItemModLine; mods: Mod[] }> = [];
 
@@ -712,7 +731,9 @@ export function parseItem(
     entryMods.push({ entry, mods: parsedForEntry });
   }
 
-  // Scope Accuracy mods on weapons to their weapon slot so OH Accuracy doesn't bleed into MH
+  // Scope Accuracy mods on weapons to their weapon slot so OH Accuracy doesn't bleed into MH.
+  // Keep `localMod === false` rune/soul-core mods separate so local weapon/armour passes cannot consume them.
+  const nonLocalRuneMods: Mod[] = [];
   const normalizedWeaponSlot = slotName.replace(/ Swap$/, '');
   const isWeaponSlot =
     normalizedWeaponSlot === 'Weapon 1' || normalizedWeaponSlot === 'Weapon 2';
@@ -737,7 +758,11 @@ export function parseItem(
           tags: [...scoped.tags, { type: 'SlotName', slotName: normalizedWeaponSlot }],
         };
       }
-      baseModArray.push(scoped);
+      if (entry.rune && entry.localMod === false) {
+        nonLocalRuneMods.push(scoped);
+      } else {
+        baseModArray.push(scoped);
+      }
     }
   }
 
@@ -953,6 +978,11 @@ export function parseItem(
     };
   }
 
+  // Restore global (`localMod: false`) rune & soul-core mods untouched by local weapon/armour passes
+  if (nonLocalRuneMods.length > 0) {
+    remainingMods.push(...nonLocalRuneMods);
+  }
+
   return {
     raw,
     rarity,
@@ -1164,22 +1194,63 @@ export function isItemValidForSlot(item: ParsedItem, slotName: string): boolean 
   return t === baseSlot;
 }
 
+export function getEligibleRuneOptionsForItem(
+  item: ParsedItem,
+  itemsPack: ItemsPack | undefined,
+  socketIndex?: number,
+): EligibleRuneOption[] {
+  if (!itemsPack?.runes) return [];
+  const isUnique = item.rarity === 'UNIQUE' || item.rarity === 'RELIC';
+  const isJewellery =
+    item.type === 'Ring' || item.type === 'Amulet' || item.type === 'Belt';
+  const socketCounts = new Map<string, number>();
+  for (let i = 0; i < item.runes.length; i++) {
+    if (socketIndex !== undefined && i === socketIndex) continue;
+    const r = item.runes[i];
+    if (r && r.toLowerCase() !== 'none') {
+      socketCounts.set(r, (socketCounts.get(r) ?? 0) + 1);
+    }
+  }
+
+  const { baseType, specificType } = item.base
+    ? getSocketedAugmentTypes(item.base)
+    : { baseType: undefined, specificType: item.type.toLowerCase() };
+
+  const options: EligibleRuneOption[] = [];
+  for (const [runeName, def] of Object.entries(itemsPack.runes)) {
+    const slotDef =
+      (baseType ? def.slots[baseType] : undefined) ??
+      def.slots[specificType] ??
+      (!item.base ? Object.values(def.slots)[0] : undefined);
+    if (!slotDef) continue;
+    if (isUnique && !slotDef.canSocketInUniqueItems) continue;
+    if (isJewellery && !slotDef.canSocketInJewellery) continue;
+
+    const usedInOtherSockets = socketCounts.get(runeName) ?? 0;
+    const disabledReason =
+      slotDef.limit !== undefined && usedInOtherSockets >= slotDef.limit
+        ? `Limit ${slotDef.limit} per item`
+        : undefined;
+
+    options.push({
+      name: runeName,
+      type: slotDef.type,
+      levelReq: slotDef.levelReq,
+      localMod: slotDef.localMod,
+      limit: slotDef.limit,
+      lines: slotDef.lines,
+      ...(disabledReason ? { disabledReason } : {}),
+    });
+  }
+
+  return options.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function filterRunesForItem(
   item: ParsedItem,
   itemsPack: ItemsPack | undefined,
 ): string[] {
-  if (!itemsPack?.runes) return [];
-  if (!item.base) {
-    return Object.keys(itemsPack.runes).sort();
-  }
-  const { baseType, specificType } = getSocketedAugmentTypes(item.base);
-  const matching: string[] = [];
-  for (const [runeName, def] of Object.entries(itemsPack.runes)) {
-    if ((baseType && def.slots[baseType]) || def.slots[specificType]) {
-      matching.push(runeName);
-    }
-  }
-  return matching.sort();
+  return getEligibleRuneOptionsForItem(item, itemsPack).map((o) => o.name);
 }
 
 export function and64FlagsCheck(flags: number, mask: number): boolean {

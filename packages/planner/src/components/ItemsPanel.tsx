@@ -3,7 +3,6 @@ import * as Dialog from '@radix-ui/react-dialog';
 import {
   buildItemRaw,
   EQUIPMENT_SLOTS,
-  filterRunesForItem,
   getPrimarySlot,
   isItemValidForSlot,
   parseItem,
@@ -21,7 +20,6 @@ import {
   Plus,
   Search,
   Shield,
-  Sparkles,
   Swords,
   Trash2,
   Wand2,
@@ -36,6 +34,7 @@ import {
   partitionPresetsForSlot,
   resolveSelectedAffixLines,
 } from '../utils/itemCrafting';
+import { RuneSocketPicker } from './RuneSocketPicker';
 
 export interface ItemsPanelProps {
   itemsPack?: ItemsPack | null;
@@ -624,7 +623,6 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
             const itemId = slots[slotName];
             const parsed = itemId !== undefined ? parsedById.get(itemId) : undefined;
             const summaryBadges = parsed ? summarizeItemStats(parsed) : [];
-            const eligibleRunes = parsed ? filterRunesForItem(parsed, itemsPack ?? undefined) : [];
 
             return (
               <div
@@ -713,29 +711,18 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
 
                     {parsed.socketCount > 0 && (
                       <div className="space-y-1 pt-1">
-                        {Array.from({ length: parsed.socketCount }, (_, idx) => {
-                          const currentRune = parsed.runes[idx] || 'None';
-                          return (
-                            <div key={idx} className="flex items-center gap-1.5">
-                              <Sparkles className="h-3 w-3 shrink-0 text-cyan-400" aria-hidden="true" />
-                              <select
-                                aria-label={`${slotName} Socket ${idx + 1} Rune`}
-                                value={currentRune}
-                                onChange={(e) =>
-                                  handleChangeSocketedRune(itemId, parsed, idx, e.target.value)
-                                }
-                                className="min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-200"
-                              >
-                                <option value="None">Empty Rune Socket</option>
-                                {eligibleRunes.map((rName) => (
-                                  <option key={rName} value={rName}>
-                                    {rName}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          );
-                        })}
+                        {Array.from({ length: parsed.socketCount }, (_, idx) => (
+                          <RuneSocketPicker
+                            key={idx}
+                            slotName={slotName}
+                            socketIndex={idx}
+                            item={parsed}
+                            itemsPack={itemsPack}
+                            onSelectRune={(nextRune) =>
+                              handleChangeSocketedRune(itemId, parsed, idx, nextRune)
+                            }
+                          />
+                        ))}
                       </div>
                     )}
 

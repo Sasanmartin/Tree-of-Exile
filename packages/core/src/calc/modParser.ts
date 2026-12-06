@@ -1115,7 +1115,7 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
       ),
     ];
   }
-  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) effect of socketed (runes|soul cores|augments)$/i.exec(coreText))) {
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) effect of socketed (runes|soul cores|augments|augment items|items|idols)$/i.exec(coreText))) {
     const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
     const kind = m[3]!.toLowerCase();
     const stat =

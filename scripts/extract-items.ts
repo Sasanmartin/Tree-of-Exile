@@ -450,6 +450,12 @@ function extractRunes(runesSrc: string): Record<string, RuneDef> {
         levelReq: typeof rawSlot._map['levelReq'] === 'number' ? rawSlot._map['levelReq'] : 1,
         ...(typeof rawSlot._map['limit'] === 'number' ? { limit: rawSlot._map['limit'] } : {}),
         ...(typeof rawSlot._map['localMod'] === 'boolean' ? { localMod: rawSlot._map['localMod'] } : {}),
+        ...(typeof rawSlot._map['canSocketInUniqueItems'] === 'boolean'
+          ? { canSocketInUniqueItems: rawSlot._map['canSocketInUniqueItems'] }
+          : {}),
+        ...(typeof rawSlot._map['canSocketInJewellery'] === 'boolean'
+          ? { canSocketInJewellery: rawSlot._map['canSocketInJewellery'] }
+          : {}),
         lines,
         ...(bondedLines && bondedLines.length > 0 ? { bondedLines } : {}),
       };

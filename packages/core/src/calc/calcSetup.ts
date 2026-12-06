@@ -657,6 +657,11 @@ export function prepareBaseEnv(
       Math.max(0, (build.itemSets?.length ?? 1) - 1),
     );
     const activeItemSet = build.itemSets?.[itemSetIndex] ?? build.itemSets?.[0];
+    const runeParseOptions = {
+      globalRuneEffectInc: modDB.sum('INC', null, 'SocketedRuneEffect'),
+      globalSoulCoreEffectInc: modDB.sum('INC', null, 'SocketedSoulCoreEffect'),
+      globalAugmentEffectInc: modDB.sum('INC', null, 'SocketedAugmentItemEffect'),
+    };
     if (activeItemSet && activeItemSet.slots) {
       for (const [slotName, itemId] of Object.entries(activeItemSet.slots)) {
         const isSwapSlot =
@@ -683,7 +688,12 @@ export function prepareBaseEnv(
         const storedItem = build.items?.[String(itemId)];
         if (!storedItem || !storedItem.raw) continue;
 
-        const parsedItem = parseItem(storedItem.raw, itemsPack, normalizedSlot);
+        const parsedItem = parseItem(
+          storedItem.raw,
+          itemsPack,
+          normalizedSlot,
+          runeParseOptions,
+        );
         applyEquippedItemToEnv(normalizedSlot, parsedItem);
       }
     }
