@@ -18,6 +18,7 @@ import {
   AlertTriangle,
   Calculator,
   Flame,
+  FlaskConical,
   Heart,
   Info,
   Layers,
@@ -569,6 +570,43 @@ export function StatsBreakdownBar({
               {formatNumber(snapshot.movementSpeed, 0)}%
             </span>
           </button>
+
+          {snapshot.flaskCharmSummary &&
+            (snapshot.flaskCharmSummary.activeFlasks.length > 0 ||
+              snapshot.flaskCharmSummary.activeCharms.length > 0) && (
+              <span
+                className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-950/30 px-2 py-1 text-[11px] text-emerald-200"
+                title={[
+                  ...snapshot.flaskCharmSummary.activeFlasks.map(
+                    (f) =>
+                      `${f.slot} (${f.name}): ${
+                        f.lifeTotal > 0 ? `${f.lifeTotal} Life (${f.lifePerSec}/s)` : ''
+                      }${f.lifeTotal > 0 && f.manaTotal > 0 ? ' + ' : ''}${
+                        f.manaTotal > 0 ? `${f.manaTotal} Mana (${f.manaPerSec}/s)` : ''
+                      } · ${f.duration}s · ${f.uses} uses · x${f.effectMult.toFixed(2)}`,
+                  ),
+                  ...snapshot.flaskCharmSummary.activeCharms.map(
+                    (c) =>
+                      `${c.slot} (${c.name}): ${c.duration}s · ${c.uses} uses · x${c.effectMult.toFixed(2)}${
+                        c.lockedByBudget ? ' [LOCKED BY BELT BUDGET]' : ''
+                      }`,
+                  ),
+                ].join('\n')}
+              >
+                <FlaskConical className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                {snapshot.flaskCharmSummary.activeFlasks.length > 0 && (
+                  <span className="font-mono">
+                    F:{snapshot.flaskCharmSummary.activeFlasks.length}
+                  </span>
+                )}
+                {snapshot.flaskCharmSummary.activeCharms.length > 0 && (
+                  <span className="font-mono">
+                    C:{snapshot.flaskCharmSummary.activeCharmCount}/
+                    {snapshot.flaskCharmSummary.charmLimit}
+                  </span>
+                )}
+              </span>
+            )}
 
           {/* Resistances compact pill */}
           <button

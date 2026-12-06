@@ -187,6 +187,33 @@ export const CRAFT_ARCHETYPE_PRESETS: readonly CraftArchetypePreset[] = [
       '+20% to Chaos Resistance',
     ],
   },
+  {
+    id: 'ultimate-life-flask',
+    label: 'Potent Ultimate Life Flask',
+    itemTitle: 'Bubbling Flask',
+    baseName: 'Ultimate Life Flask',
+    slots: ['Flask 1', 'Flask 2'],
+    sockets: 0,
+    mods: ['65% increased Amount Recovered', '25% reduced Charges per use'],
+  },
+  {
+    id: 'ultimate-mana-flask',
+    label: 'Eternal Ultimate Mana Flask',
+    itemTitle: 'Concentrated Flask',
+    baseName: 'Ultimate Mana Flask',
+    slots: ['Flask 1', 'Flask 2'],
+    sockets: 0,
+    mods: ['65% increased Amount Recovered', '50% increased Charges gained'],
+  },
+  {
+    id: 'ruby-charm-preset',
+    label: 'Enduring Ruby Charm',
+    itemTitle: 'Analysts Ruby Charm',
+    baseName: 'Ruby Charm',
+    slots: ['Charm 1', 'Charm 2', 'Charm 3'],
+    sockets: 0,
+    mods: ['30% increased Duration', '25% reduced Charges per use'],
+  },
 ];
 
 export function partitionPresetsForSlot(slotName: string): {

@@ -6,12 +6,12 @@
 
 - **Latest Release Tag:** `v0.3.0` (commit `42e2b32`; `release-desktop.yml` [run 47664255079](https://github.com/Sasanmartin/Tree-of-Exile/actions/runs/47664255079) `success`)
 - **Active Branch:** `main`
-- **Last Verified Engine/Parity Commit:** Feature `A2` (updating on commit)
+- **Last Verified Engine/Parity Commit:** Feature `A3` (updating on commit)
 - **Baseline Metrics:**
   - Golden Oracle Parity (`check-golden.test.ts`): **16 / 16** builds passing (`rung-01`–`rung-12` + `community-01`–`community-04`) at `< 0.1%` tolerance
-  - Full Test Suite (`npm test`): **26 / 26** files, **162 / 162** tests passing
+  - Full Test Suite (`npm test`): **27 / 27** files, **166 / 166** tests passing
   - `ModParser` `0_5` Tree Coverage: **71.7%** (`4,342 / 6,058` lines)
-  - Benchmarks (`npm run bench`): `packLoadMs = 99.3 ms`, `singleCalcP50Ms = 1.27 ms`, `powerReportMs = 281.6 ms`
+  - Benchmarks (`npm run bench`): `packLoadMs = 108.2 ms`, `singleCalcP50Ms = 1.49 ms`, `powerReportMs = 263.8 ms`
 
 ---
 
@@ -21,7 +21,7 @@
 - [x] **M0B** — Create `Phase 4 Advance.md` & `.agents/skills/phase4-advance/SKILL.md`
 - [x] **A1** — Runes & Soul Cores (local vs. global mod routing, global rune effect, Soul Core limits, searchable picker UI)
 - [x] **A2** — Passive Tree Jewels & Radius Rings (`jewelRadii × 1.2`, Special uniques, spatial radius engine, disconnected allocation, canvas rings)
-- [ ] **A3** — Flasks & Charms (`ModFlask`/`ModCharm` affixes, `FlaskEffect`/`CharmEffect` scaling, Belt charm slot budget, breakdown strip)
+- [x] **A3** — Flasks & Charms (`ModFlask`/`ModCharm` affixes, `FlaskEffect`/`CharmEffect` scaling, Belt charm slot budget, breakdown strip)
 - [ ] **B1** — Per-Skill Weapon Set Binding & Dual-Branch Canvas Polish (`Auto | Set I | Set II`, inactive dimming, `0/1/2/X` hotkeys)
 - [ ] **B2** — Live Item Upgrade Evaluator (paste/clipboard `Δ DPS` / `Δ EHP` diff preview & 1-click equip)
 - [ ] **B3** — Vite Bundle Code-Splitting (`< 500 kB` chunks) & Interactive Browser Visual QA
@@ -60,11 +60,19 @@
 - **Key Files:** [tree.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/schema/tree.ts), [extract-tree.ts](file:///home/sasanmartin/projects/PoE/scripts/extract-tree.ts), [extract-items.ts](file:///home/sasanmartin/projects/PoE/scripts/extract-items.ts), [jewelRadius.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/tree/jewelRadius.ts), [jewelRadius.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/tree/jewelRadius.test.ts), [passiveSpec.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/tree/passiveSpec.ts), [item.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/item.ts), [calcSetup.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcSetup.ts), [buildStore.ts](file:///home/sasanmartin/projects/PoE/packages/planner/src/store/buildStore.ts), [PassiveTreeCanvas.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/PassiveTreeCanvas.tsx), [JewelSocketPopover.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/JewelSocketPopover.tsx).
 - **Verification:** `npm run typecheck` (0 errors), `npm run lint` (0 violations across 39 runtime + 20 test files), `npm test` (26/26 files, 162/162 tests, 16/16 golden parity), `npm run bench` (`packLoadMs: 99.3ms`, `singleCalcP50Ms: 1.27ms`), `npm --workspace=@poe2/desktop run build` (`1715` modules).
 
+### A3 — Flasks & Charms (2026-12-06)
+- **Summary:**
+  - Extracted `ModFlask.lua` and `ModCharm.lua` crafting affixes (with non-colliding `life_flask`/`mana_flask` vs `utility_flask` tags) and fixed Unique Charm `slotCategory = 'Charm'` in `extract-items.ts` -> `items.json` (`1162.8 KB`, `306` affix groups, `18` Flask bases, `13` Charm bases, `6` Unique Flasks, `12` Unique Charms).
+  - Expanded `modParser.ts` and `item.ts` with PoE 2 Flask/Charm local modifiers (`FlaskData`, `CharmData`, `buffModList`, Quality, Instant Recovery, Charges, `"Used when ..."` implicits) and Belt `CharmLimit` (`Has (1-3) Charm Slot`, `+1 Charm Slot`, `Cannot use Charms`, `EmptyCharms`).
+  - Implemented two-pass Flask/Charm application in `calcSetup.ts` & `calcPerform.ts`: applies gear/Belt `CharmLimit` + `EmptyCharms` multiplier in Pass 1, then evaluates `FlaskEffect` / `CharmEffect` scaling, `LifeFlaskEffectNotRemoved` / `ManaFlaskEffectNotRemoved` recovery, `UsingFlask`/`UsingCharm` conditions, and `flaskCharmSummary` in Pass 2.
+  - Added Flask/Charm craft presets (`itemCrafting.ts`), local recovery/duration/charge badges & Belt lock warnings (`ItemsPanel.tsx`), and an active Flasks/Charms strip pill in `StatsBreakdownBar.tsx`.
+- **Key Files:** [extract-items.ts](file:///home/sasanmartin/projects/PoE/scripts/extract-items.ts), [items.json](file:///home/sasanmartin/projects/PoE/apps/desktop/public/packs/0_5/items.json), [types.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/types.ts), [modParser.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/modParser.ts), [item.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/item.ts), [calcSetup.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcSetup.ts), [calcPerform.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcPerform.ts), [flasksAndCharms.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/flasksAndCharms.test.ts), [itemCrafting.ts](file:///home/sasanmartin/projects/PoE/packages/planner/src/utils/itemCrafting.ts), [itemCrafting.test.ts](file:///home/sasanmartin/projects/PoE/packages/planner/src/utils/itemCrafting.test.ts), [ItemsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/ItemsPanel.tsx), [StatsBreakdownBar.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/StatsBreakdownBar.tsx).
+- **Verification:** `npm run typecheck` (0 errors), `npm run lint` (0 violations across 39 runtime + 21 test files), `npm test` (27/27 files, 166/166 tests, 16/16 golden parity), `npm run bench` (`packLoadMs: 108.2ms`, `singleCalcP50Ms: 1.49ms`), `npm --workspace=@poe2/desktop run build` (`1715` modules).
+
 ---
 
 ## Next Concrete Step
 
-- **Next Feature:** **A3 — Flasks & Charms**
-  1. Extract PoE 2 Flask & Charm base stats (recovery, duration, charges, `ModFlask.lua` / `ModCharm.lua` crafting affixes, and unique flasks/charms) in [extract-items.ts](file:///home/sasanmartin/projects/PoE/scripts/extract-items.ts) -> `items.json`.
-  2. Parse Flask/Charm local stats (`Quality`, recovery, duration, charges) and support `FlaskEffect` / `CharmEffect` scaling + Belt charm slot budget (`+N Charm Slots`) in [item.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/item.ts), [modParser.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/modParser.ts), and [calcSetup.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcSetup.ts).
-  3. Add active toggle controls (`flask1Active`/`flask2Active`, `charm1Active`–`charm3Active`) and Flask/Charm slot management + effect breakdown in [ItemsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/ItemsPanel.tsx) (and [buildStore.ts](file:///home/sasanmartin/projects/PoE/packages/planner/src/store/buildStore.ts) config helpers if needed).
+- **Next Feature:** **B1 — Per-Skill Weapon Set Binding & Dual-Branch Canvas Polish**
+  1. Add per-skill Weapon Set binding (`'auto' | 1 | 2` or `skillSet` / group assignment) in [build.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/schema/build.ts), [SkillsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/SkillsPanel.tsx), and active skill calculation in [calcActiveSkill.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcActiveSkill.ts) / [calcPerform.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcPerform.ts).
+  2. Polish dual-branch Weapon Set I (`red`) / II (`green`) passive tree allocation UX in [PassiveTreeCanvas.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/PassiveTreeCanvas.tsx), [TopToolbar.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/TopToolbar.tsx), and [passiveSpec.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/tree/passiveSpec.ts): dim inactive Weapon Set branch nodes/edges and bind `0 / 1 / 2 / X` keyboard hotkeys to switch alloc mode / active weapon set cleanly.

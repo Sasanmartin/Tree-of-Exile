@@ -11,12 +11,16 @@ import {
 } from '../tree/passiveSpec';
 import { evaluateRadiusJewelEffects } from '../tree/jewelRadius';
 import type {
+  ActiveCharmSummary,
+  ActiveFlaskSummary,
+  FlaskCharmSummary,
   ItemsPack,
   Mod,
   ParsedItem,
   SkillsPack,
   UnsupportedModLine,
 } from './types';
+import { round } from './types';
 import { ModDB, type ModActor } from './modStore';
 import { parseModLines } from './modParser';
 import { parseItem } from './item';
@@ -171,6 +175,7 @@ export interface CalcEnv {
   config: Record<string, number | boolean | string>;
   unsupportedMods: UnsupportedModLine[];
   appliedNodeIds: Set<number>;
+  flaskCharmSummary?: FlaskCharmSummary;
 }
 
 export interface InitEnvOptions {
@@ -641,31 +646,23 @@ export function prepareBaseEnv(
     'Charm 3': 'charm3Active',
   };
 
-  const applyEquippedItemToEnv = (normalizedSlot: string, parsedItem: ParsedItem) => {
-    equippedBySlot[normalizedSlot] = parsedItem;
-    const toggleKey = SLOT_ACTIVE_CONFIG_KEY[normalizedSlot];
-    if (toggleKey && !cfgMap[toggleKey]) {
-      return;
-    }
-
-    const source = `Item: ${normalizedSlot} (${parsedItem.name})`;
-    modDB.addList(parsedItem.modList);
-    if (parsedItem.spiritValue > 0) {
-      modDB.newMod('Spirit', 'BASE', parsedItem.spiritValue, source);
-    }
-    if (parsedItem.unsupportedLines.length > 0) {
-      for (const uLine of parsedItem.unsupportedLines) {
-        unsupportedMods.push({ line: uLine, source });
-      }
-    }
+  const scaleModList = (mods: readonly Mod[] | undefined, mult: number): Mod[] => {
+    if (!mods || mods.length === 0) return [];
+    if (mult === 1) return [...mods];
+    return mods.map((m) =>
+      (m.type === 'BASE' || m.type === 'INC' || m.type === 'MORE') &&
+      typeof m.value === 'number'
+        ? { ...m, value: round(m.value * mult, 4) }
+        : m,
+    );
   };
 
-  // Collect equipped items from activeItemSet with strict Weapon Set 1 / 2 swapping
+  // Collect all equipped items into `equippedBySlot` (respecting Weapon Set 1 / 2 swapping)
   if (options?.preParsedEquippedBySlot) {
     for (const [normalizedSlot, parsedItem] of Object.entries(
       options.preParsedEquippedBySlot,
     )) {
-      applyEquippedItemToEnv(normalizedSlot, parsedItem);
+      equippedBySlot[normalizedSlot] = parsedItem;
     }
   } else {
     const itemSetIndex = Math.min(
@@ -710,10 +707,208 @@ export function prepareBaseEnv(
           normalizedSlot,
           runeParseOptions,
         );
-        applyEquippedItemToEnv(normalizedSlot, parsedItem);
+        equippedBySlot[normalizedSlot] = parsedItem;
       }
     }
   }
+
+  // Pass 1: Apply all non-Flask / non-Charm equipped items so Belt CharmLimit and gear Flask/Charm stats land in modDB
+  for (const [normalizedSlot, parsedItem] of Object.entries(equippedBySlot)) {
+    if (SLOT_ACTIVE_CONFIG_KEY[normalizedSlot]) continue;
+    const source = `Item: ${normalizedSlot} (${parsedItem.name})`;
+    modDB.addList(parsedItem.modList);
+    if (parsedItem.spiritValue > 0) {
+      modDB.newMod('Spirit', 'BASE', parsedItem.spiritValue, source);
+    }
+    if (parsedItem.charmLimit > 0) {
+      modDB.newMod('CharmLimit', 'BASE', parsedItem.charmLimit, source);
+    }
+    if (parsedItem.unsupportedLines.length > 0) {
+      for (const uLine of parsedItem.unsupportedLines) {
+        unsupportedMods.push({ line: uLine, source });
+      }
+    }
+  }
+
+  // Pass 2: Evaluate Belt Charm Slot budget, EmptyCharms multiplier, and scaled active Flasks & Charms
+  const cannotUseCharms = modDB.flag(null, 'CannotUseCharms');
+  const rawCharmLimit = modDB.sum('BASE', null, 'CharmLimit');
+  const hasBelt = Boolean(equippedBySlot['Belt']);
+  const charmLimit = cannotUseCharms
+    ? 0
+    : Math.min(3, Math.max(0, hasBelt || rawCharmLimit > 0 ? rawCharmLimit : 1));
+
+  const charmSlotsInOrder = ['Charm 1', 'Charm 2', 'Charm 3'] as const;
+  const equippedCharms = charmSlotsInOrder
+    .map((slot) => ({ slot, item: equippedBySlot[slot] }))
+    .filter((entry): entry is { slot: 'Charm 1' | 'Charm 2' | 'Charm 3'; item: ParsedItem } =>
+      Boolean(entry.item),
+    );
+  const emptyCharmSlots =
+    hasBelt || rawCharmLimit > 0
+      ? Math.max(0, charmLimit - Math.min(charmLimit, equippedCharms.length))
+      : 0;
+  modDB.multipliers['EmptyCharms'] = emptyCharmSlots;
+
+  const globalFlaskEffectInc = modDB.sum('INC', null, 'FlaskEffect');
+  const globalCharmEffectInc = modDB.sum('INC', null, 'CharmEffect');
+  const globalFlaskDurInc = modDB.sum('INC', null, 'FlaskDuration');
+  const globalCharmDurInc = modDB.sum('INC', null, 'CharmDuration');
+  const globalLifeRecInc = modDB.sum('INC', null, 'FlaskLifeRecovery');
+  const globalLifeRecMore = modDB.more(null, 'FlaskLifeRecovery');
+  const globalManaRecInc = modDB.sum('INC', null, 'FlaskManaRecovery');
+  const globalManaRecMore = modDB.more(null, 'FlaskManaRecovery');
+  const globalLifeRateInc = modDB.sum('INC', null, 'FlaskLifeRecoveryRate');
+  const globalManaRateInc = modDB.sum('INC', null, 'FlaskManaRecoveryRate');
+  const globalFlaskRateInc = modDB.sum('INC', null, 'FlaskRecoveryRate');
+  const globalFlaskChargesUsedInc = modDB.sum('INC', null, 'FlaskChargesUsed');
+  const globalCharmChargesUsedInc = modDB.sum('INC', null, 'CharmChargesUsed');
+
+  const activeFlasks: ActiveFlaskSummary[] = [];
+  for (const slotName of ['Flask 1', 'Flask 2'] as const) {
+    const parsedItem = equippedBySlot[slotName];
+    const toggleKey = SLOT_ACTIVE_CONFIG_KEY[slotName]!;
+    if (!parsedItem || !cfgMap[toggleKey]) continue;
+
+    const source = `Item: ${slotName} (${parsedItem.name})`;
+    const fd = parsedItem.flaskData;
+    modDB.conditions['UsingFlask'] = true;
+    if (parsedItem.subType === 'Life' || (fd?.lifeBase ?? 0) > 0) {
+      modDB.conditions['UsingLifeFlask'] = true;
+    }
+    if (parsedItem.subType === 'Mana' || (fd?.manaBase ?? 0) > 0) {
+      modDB.conditions['UsingManaFlask'] = true;
+    }
+
+    const effectMult = Math.max(0, 1 + (globalFlaskEffectInc + (fd?.effectInc ?? 0)) / 100);
+    modDB.addList(scaleModList(parsedItem.buffModList, effectMult));
+    modDB.addList(scaleModList(parsedItem.modList, effectMult));
+    if (parsedItem.unsupportedLines.length > 0) {
+      for (const uLine of parsedItem.unsupportedLines) {
+        unsupportedMods.push({ line: uLine, source });
+      }
+    }
+
+    const duration = round(
+      Math.max(
+        0.1,
+        ((fd?.duration ?? 3) * Math.max(0.1, 1 + globalFlaskDurInc / 100)) /
+          Math.max(0.1, 1 + globalFlaskRateInc / 100),
+      ),
+      2,
+    );
+    const lifeDur = Math.max(0.1, round(duration / Math.max(0.1, 1 + globalLifeRateInc / 100), 2));
+    const manaDur = Math.max(0.1, round(duration / Math.max(0.1, 1 + globalManaRateInc / 100), 2));
+    const lifeRecMult = Math.max(0, 1 + globalLifeRecInc / 100) * globalLifeRecMore;
+    const manaRecMult = Math.max(0, 1 + globalManaRecInc / 100) * globalManaRecMore;
+    const lifeInstant = (fd?.lifeInstant ?? 0) * lifeRecMult * effectMult;
+    const lifeGradual =
+      (fd?.lifeGradual ?? 0) *
+      lifeRecMult *
+      Math.max(0, 1 + globalFlaskDurInc / 100) *
+      effectMult;
+    const lifeTotal = round(lifeInstant + lifeGradual);
+    const lifePerSec = round(lifeGradual / lifeDur, 1);
+
+    const manaInstant = (fd?.manaInstant ?? 0) * manaRecMult * effectMult;
+    const manaGradual =
+      (fd?.manaGradual ?? 0) *
+      manaRecMult *
+      Math.max(0, 1 + globalFlaskDurInc / 100) *
+      effectMult;
+    const manaTotal = round(manaInstant + manaGradual);
+    const manaPerSec = round(manaGradual / manaDur, 1);
+
+    const chargesUsed = Math.max(
+      0,
+      Math.floor((fd?.chargesUsed ?? 0) * Math.max(0, 1 + globalFlaskChargesUsedInc / 100)),
+    );
+    const chargesMax = fd?.chargesMax ?? 0;
+    const uses = chargesUsed > 0 ? Math.floor(chargesMax / chargesUsed) : 0;
+
+    if (
+      lifePerSec > 0 &&
+      (fd?.lifeEffectNotRemoved || modDB.flag(null, 'LifeFlaskEffectNotRemoved')) &&
+      !modDB.flag(null, 'LifeFlaskDoesNotApply')
+    ) {
+      modDB.newMod('LifeRecovery', 'BASE', lifePerSec, source);
+    }
+    if (
+      manaPerSec > 0 &&
+      (fd?.manaEffectNotRemoved || modDB.flag(null, 'ManaFlaskEffectNotRemoved')) &&
+      !modDB.flag(null, 'ManaFlaskDoesNotApply')
+    ) {
+      modDB.newMod('ManaRecovery', 'BASE', manaPerSec, source);
+    }
+
+    activeFlasks.push({
+      slot: slotName,
+      name: parsedItem.name,
+      lifeTotal,
+      lifePerSec,
+      manaTotal,
+      manaPerSec,
+      duration,
+      chargesUsed,
+      chargesMax,
+      uses,
+      effectMult: round(effectMult, 2),
+    });
+  }
+
+  const activeCharms: ActiveCharmSummary[] = [];
+  equippedCharms.forEach(({ slot, item: parsedItem }, idx) => {
+    const toggleKey = SLOT_ACTIVE_CONFIG_KEY[slot]!;
+    if (!cfgMap[toggleKey]) return;
+
+    const lockedByBudget = idx >= charmLimit;
+    const cd = parsedItem.charmData;
+    const effectMult = Math.max(0, 1 + (globalCharmEffectInc + (cd?.effectInc ?? 0)) / 100);
+    const duration = round(
+      Math.max(0.1, (cd?.duration ?? 3) * Math.max(0.1, 1 + globalCharmDurInc / 100)),
+      2,
+    );
+    const chargesUsed = Math.max(
+      0,
+      Math.floor((cd?.chargesUsed ?? 0) * Math.max(0, 1 + globalCharmChargesUsedInc / 100)),
+    );
+    const chargesMax = cd?.chargesMax ?? 0;
+    const uses = chargesUsed > 0 ? Math.floor(chargesMax / chargesUsed) : 0;
+
+    if (!lockedByBudget) {
+      const source = `Item: ${slot} (${parsedItem.name})`;
+      modDB.conditions['UsingCharm'] = true;
+      modDB.conditions[`Using${parsedItem.baseName.replace(/\s+/g, '')}`] = true;
+      modDB.addList(scaleModList(parsedItem.buffModList, effectMult));
+      modDB.addList(scaleModList(parsedItem.modList, effectMult));
+      if (parsedItem.unsupportedLines.length > 0) {
+        for (const uLine of parsedItem.unsupportedLines) {
+          unsupportedMods.push({ line: uLine, source });
+        }
+      }
+    }
+
+    activeCharms.push({
+      slot,
+      name: parsedItem.name,
+      duration,
+      chargesUsed,
+      chargesMax,
+      uses,
+      effectMult: round(effectMult, 2),
+      lockedByBudget,
+    });
+  });
+
+  env.flaskCharmSummary = {
+    flaskEffectInc: globalFlaskEffectInc,
+    charmEffectInc: globalCharmEffectInc,
+    charmLimit,
+    activeCharmCount: activeCharms.filter((c) => !c.lockedByBudget).length,
+    emptyCharmSlots,
+    activeFlasks,
+    activeCharms,
+  };
 
   // Set Using* weapon/offhand conditions
   const mainHand = equippedBySlot['Weapon 1'];

@@ -5,6 +5,8 @@ import {
   ModFlag,
   round,
   type ArmourData,
+  type CharmData,
+  type FlaskData,
   type ItemBaseDef,
   type ItemModLine,
   type ItemsPack,
@@ -723,6 +725,9 @@ export function parseItem(
       if (/^grants skill:/i.test(sub)) {
         continue;
       }
+      if (type === 'Charm' && /^used when /i.test(sub)) {
+        continue;
+      }
       if (type === 'Jewel') {
         const ringMatch = /^(?:only )?affects passives in (.+ ring)$/i.exec(sub);
         if (ringMatch) {
@@ -800,7 +805,8 @@ export function parseItem(
     }
   }
 
-  // Parse inherent Flask / Charm buff lines (e.g. Ruby Charm +25% Fire Resistance)
+  // Parse inherent Flask / Charm buff lines separately so FlaskEffect / CharmEffect scales them cleanly
+  const buffModList: Mod[] = [];
   const baseBuffLines = [
     ...(base?.charm?.buff ?? []),
     ...(base?.flask?.buff ?? []),
@@ -810,15 +816,24 @@ export function parseItem(
   for (const buffLine of baseBuffLines) {
     const res = parseModLine(buffLine, itemSource);
     if (res.supported) {
-      baseModArray.push(...res.mods);
+      buffModList.push(...res.mods);
     }
   }
 
-  // Local calculations (Item.lua#L2483-L2606)
+  // Local calculations (Item.lua#L2483-L2655)
   const remainingMods = [...baseModArray];
 
   const craftedQuality = calcLocal(remainingMods, 'Quality', 'BASE', 0);
   const effectiveQuality = quality + craftedQuality;
+
+  let resolvedCharmLimit = rawCharmLimit ?? base?.charmLimit ?? 0;
+  if (type === 'Belt') {
+    const localCharmLimit = calcLocal(remainingMods, 'CharmLimit', 'BASE', 0);
+    resolvedCharmLimit =
+      rawCharmLimit !== undefined && localCharmLimit === 0
+        ? rawCharmLimit
+        : (base?.charmLimit ?? 0) + localCharmLimit;
+  }
 
   let spiritValue = base?.spirit ?? rawSpirit ?? 0;
   if (base?.spirit !== undefined || rawSpirit !== undefined) {
@@ -1017,6 +1032,145 @@ export function parseItem(
     remainingMods.push(...nonLocalRuneMods);
   }
 
+  let flaskData: FlaskData | undefined;
+  let charmData: CharmData | undefined;
+
+  if (base?.flask) {
+    const f = base.flask;
+    const durationInc = calcLocal(remainingMods, 'Duration', 'INC', 0);
+    const durationMore = calcLocal(remainingMods, 'Duration', 'MORE', 0);
+    const instantPerc = Math.min(
+      100,
+      Math.max(0, calcLocal(remainingMods, 'FlaskInstantRecovery', 'BASE', 0)),
+    );
+    const recoveryMod = Math.max(
+      0,
+      (1 + calcLocal(remainingMods, 'FlaskRecovery', 'INC', 0) / 100) *
+        calcLocal(remainingMods, 'FlaskRecovery', 'MORE', 0),
+    );
+    const rateMod = Math.max(
+      0.1,
+      1 + calcLocal(remainingMods, 'FlaskRecoveryRate', 'INC', 0) / 100,
+    );
+    const baseDuration = f.duration ?? 3;
+    const duration = round(
+      Math.max(0.1, baseDuration * Math.max(0.1, 1 + durationInc / 100) / rateMod * durationMore),
+      1,
+    );
+
+    let lifeBase = 0;
+    let lifeInstant = 0;
+    let lifeGradual = 0;
+    let lifeTotal = 0;
+    let lifeEffectNotRemoved = false;
+    if (f.life) {
+      lifeBase = round(f.life * (1 + effectiveQuality / 100) * recoveryMod);
+      lifeInstant = round(lifeBase * (instantPerc / 100));
+      lifeGradual = round(lifeBase * (1 - instantPerc / 100));
+      lifeTotal = round(lifeInstant + lifeGradual);
+      lifeEffectNotRemoved =
+        calcLocal(remainingMods, 'LifeFlaskEffectNotRemoved', 'FLAG', 0) > 0;
+    }
+
+    let manaBase = 0;
+    let manaInstant = 0;
+    let manaGradual = 0;
+    let manaTotal = 0;
+    let manaEffectNotRemoved = false;
+    if (f.mana) {
+      manaBase = round(f.mana * (1 + effectiveQuality / 100) * recoveryMod);
+      manaInstant = round(manaBase * (instantPerc / 100));
+      manaGradual = round(manaBase * (1 - instantPerc / 100));
+      manaTotal = round(manaInstant + manaGradual);
+      manaEffectNotRemoved =
+        calcLocal(remainingMods, 'ManaFlaskEffectNotRemoved', 'FLAG', 0) > 0;
+    }
+
+    const chargesMax = Math.max(
+      0,
+      Math.round(
+        ((f.chargesMax ?? 0) + calcLocal(remainingMods, 'FlaskCharges', 'BASE', 0)) *
+          Math.max(0, 1 + calcLocal(remainingMods, 'FlaskCharges', 'INC', 0) / 100),
+      ),
+    );
+    const chargesUsed = Math.max(
+      0,
+      Math.floor(
+        (f.chargesUsed ?? 0) *
+          Math.max(0, 1 + calcLocal(remainingMods, 'FlaskChargesUsed', 'INC', 0) / 100),
+      ),
+    );
+    const gainBase = calcLocal(remainingMods, 'FlaskChargesGenerated', 'BASE', 0);
+    const gainInc = calcLocal(remainingMods, 'FlaskChargesGained', 'INC', 0);
+    const effectInc =
+      calcLocal(remainingMods, 'FlaskEffect', 'INC', 0) +
+      calcLocal(remainingMods, 'LocalEffect', 'INC', 0);
+
+    flaskData = {
+      lifeBase,
+      lifeInstant,
+      lifeGradual,
+      lifeTotal,
+      manaBase,
+      manaInstant,
+      manaGradual,
+      manaTotal,
+      duration,
+      instantPerc,
+      chargesMax,
+      chargesUsed,
+      gainBase,
+      gainInc,
+      effectInc,
+      ...(lifeEffectNotRemoved ? { lifeEffectNotRemoved } : {}),
+      ...(manaEffectNotRemoved ? { manaEffectNotRemoved } : {}),
+    };
+  } else if (base?.charm) {
+    const c = base.charm;
+    const durationInc = calcLocal(remainingMods, 'Duration', 'INC', 0);
+    const durationMore = calcLocal(remainingMods, 'Duration', 'MORE', 0);
+    const baseDuration = c.duration ?? 3;
+    const duration = round(
+      Math.max(
+        0.1,
+        baseDuration *
+          Math.max(0.1, 1 + durationInc / 100) *
+          (1 + effectiveQuality / 100) *
+          durationMore,
+      ),
+      1,
+    );
+    const chargesMax = Math.max(
+      0,
+      Math.round(
+        ((c.chargesMax ?? 0) + calcLocal(remainingMods, 'FlaskCharges', 'BASE', 0)) *
+          Math.max(0, 1 + calcLocal(remainingMods, 'FlaskCharges', 'INC', 0) / 100),
+      ),
+    );
+    const chargesUsed = Math.max(
+      0,
+      Math.floor(
+        (c.chargesUsed ?? 0) *
+          Math.max(0, 1 + calcLocal(remainingMods, 'FlaskChargesUsed', 'INC', 0) / 100),
+      ),
+    );
+    const gainBase = calcLocal(remainingMods, 'FlaskChargesGenerated', 'BASE', 0);
+    const gainInc = calcLocal(remainingMods, 'FlaskChargesGained', 'INC', 0);
+    const effectInc =
+      calcLocal(remainingMods, 'CharmEffect', 'INC', 0) +
+      calcLocal(remainingMods, 'LocalEffect', 'INC', 0);
+
+    charmData = {
+      duration,
+      chargesMax,
+      chargesUsed,
+      gainBase,
+      gainInc,
+      effectInc,
+      buffLines: baseBuffLines,
+    };
+  }
+
   const effectiveRadiusLabel = jewelRingLabel
     ? 'Variable'
     : jewelUpgradedRadius ??
@@ -1043,7 +1197,7 @@ export function parseItem(
     corrupted,
     mirrored,
     spiritValue,
-    charmLimit: rawCharmLimit ?? base?.charmLimit ?? 0,
+    charmLimit: resolvedCharmLimit,
     ...(variants.length > 0 ? { variants } : {}),
     ...(selectedVariant !== undefined ? { selectedVariant } : {}),
     ...(selectedAltVariant !== undefined ? { selectedAltVariant } : {}),
@@ -1064,6 +1218,9 @@ export function parseItem(
     explicitModLines,
     ...(weaponData ? { weaponData } : {}),
     ...(armourData ? { armourData } : {}),
+    ...(flaskData ? { flaskData } : {}),
+    ...(charmData ? { charmData } : {}),
+    ...(buffModList.length > 0 ? { buffModList } : {}),
     modList: remainingMods,
     unsupportedLines,
   };
@@ -1090,6 +1247,7 @@ function inferItemTypeFromNameOrHeaders(
   if (bn.includes('ring')) return 'Ring';
   if (bn.includes('belt') || bn.includes('sash')) return 'Belt';
   if (bn.includes('flask')) return 'Flask';
+  if (bn.includes('charm')) return 'Charm';
   return 'Item';
 }
 

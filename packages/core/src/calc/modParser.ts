@@ -1204,16 +1204,139 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
       : tags;
     return [makeMod('ReservationEfficiency', 'INC', val, source, 0, 0, resTags, originalLine)];
   }
-  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) (life|mana|life and mana) recovery from flasks$/i.exec(coreText))) {
-    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
-    const target = m[3]!.toLowerCase();
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) (?:(life|mana|life and mana) )?recovery from flasks$/i.exec(coreText))) {
+    const rawVal = Number(m[1]);
+    const kw = m[2]!.toLowerCase();
+    const modType: ModType = kw === 'more' || kw === 'less' ? 'MORE' : 'INC';
+    const sign = kw === 'reduced' || kw === 'less' ? -1 : 1;
+    const val = rawVal * sign;
+    const target = (m[3] ?? 'life and mana').toLowerCase();
     if (target === 'life and mana') {
       return [
-        makeMod('FlaskLifeRecovery', 'INC', val, source, 0, 0, tags, originalLine),
-        makeMod('FlaskManaRecovery', 'INC', val, source, 0, 0, tags, originalLine),
+        makeMod('FlaskLifeRecovery', modType, val, source, 0, 0, tags, originalLine),
+        makeMod('FlaskManaRecovery', modType, val, source, 0, 0, tags, originalLine),
       ];
     }
-    return [makeMod(target === 'life' ? 'FlaskLifeRecovery' : 'FlaskManaRecovery', 'INC', val, source, 0, 0, tags, originalLine)];
+    return [makeMod(target === 'life' ? 'FlaskLifeRecovery' : 'FlaskManaRecovery', modType, val, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) flask (life|mana) recovery rate$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    const stat = m[3]!.toLowerCase() === 'life' ? 'FlaskLifeRecoveryRate' : 'FlaskManaRecoveryRate';
+    return [makeMod(stat, 'INC', val, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^has (\d+) charm slots?$/i.exec(coreText)) || (m = /^([+-]?\d+) (?:to )?charm slots?$/i.exec(coreText))) {
+    return [makeMod('CharmLimit', 'BASE', Number(m[1]), source, 0, 0, tags, originalLine)];
+  }
+  if (/^cannot use charms$/i.test(coreText)) {
+    return [makeMod('CannotUseCharms', 'FLAG', 1, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^([+-]?\d+(?:\.\d+)?) to spirit for each of your empty charm slots$/i.exec(coreText))) {
+    return [makeMod('Spirit', 'BASE', Number(m[1]), source, 0, 0, [...tags, { type: 'Multiplier', var: 'EmptyCharms' }], originalLine)];
+  }
+  if ((m = /^charms applied to you have (\d+(?:\.\d+)?)% (increased|reduced) effect per empty charm slot$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('CharmEffect', 'INC', val, source, 0, 0, [...tags, { type: 'Multiplier', var: 'EmptyCharms' }], originalLine)];
+  }
+  if ((m = /^(?:flasks|flask effects)(?: applied to you)? have (\d+(?:\.\d+)?)% (increased|reduced) effect$/i.exec(coreText)) ||
+      (m = /^(\d+(?:\.\d+)?)% (increased|reduced) (?:effect of flasks|flask effect)(?: on you)?$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('FlaskEffect', 'INC', val, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^charms applied to you have (\d+(?:\.\d+)?)% (increased|reduced) effect$/i.exec(coreText)) ||
+      (m = /^(\d+(?:\.\d+)?)% (increased|reduced) (?:effect of charms|charm effect)(?: on you)?$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('CharmEffect', 'INC', val, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) charm effect duration$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('CharmDuration', 'INC', val, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) flask and charm charges gained$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [
+      makeMod('FlaskChargesGained', 'INC', val, source, 0, 0, tags, originalLine),
+      makeMod('CharmChargesGained', 'INC', val, source, 0, 0, tags, originalLine),
+    ];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) (?:(?:life|mana) )?flask charges used(?: from (?:life|mana) flasks)?$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('FlaskChargesUsed', 'INC', val, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) charm charges used$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('CharmChargesUsed', 'INC', val, source, 0, 0, tags, originalLine)];
+  }
+  if (/^(?:life flask effects|effect) (?:are|is) not removed when unreserved life is filled$/i.test(coreText)) {
+    return [makeMod('LifeFlaskEffectNotRemoved', 'FLAG', 1, source, 0, 0, tags, originalLine)];
+  }
+  if (/^(?:mana flask effects|effect) (?:are|is) not removed when unreserved mana is filled$/i.test(coreText)) {
+    return [makeMod('ManaFlaskEffectNotRemoved', 'FLAG', 1, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) (?:amount|life|mana) recovered$/i.exec(coreText))) {
+    const rawVal = Number(m[1]);
+    const kw = m[2]!.toLowerCase();
+    const modType: ModType = kw === 'more' || kw === 'less' ? 'MORE' : 'INC';
+    const sign = kw === 'reduced' || kw === 'less' ? -1 : 1;
+    return [makeMod('FlaskRecovery', modType, rawVal * sign, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) recovery rate$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('FlaskRecoveryRate', 'INC', val, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% of recovery applied instantly$/i.exec(coreText))) {
+    return [makeMod('FlaskInstantRecovery', 'BASE', Number(m[1]), source, 0, 0, tags, originalLine)];
+  }
+  if (/^instant recovery$/i.test(coreText)) {
+    return [makeMod('FlaskInstantRecovery', 'BASE', 100, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced|more|less) duration$/i.exec(coreText))) {
+    const rawVal = Number(m[1]);
+    const kw = m[2]!.toLowerCase();
+    const modType: ModType = kw === 'more' || kw === 'less' ? 'MORE' : 'INC';
+    const sign = kw === 'reduced' || kw === 'less' ? -1 : 1;
+    return [makeMod('Duration', modType, rawVal * sign, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) charges$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('FlaskCharges', 'INC', val, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) charges per use$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('FlaskChargesUsed', 'INC', val, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) charges gained$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('FlaskChargesGained', 'INC', val, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^gains (\d+(?:\.\d+)?) charges? per second$/i.exec(coreText))) {
+    return [makeMod('FlaskChargesGenerated', 'BASE', Number(m[1]), source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^also grants (\d+(?:\.\d+)?) guard$/i.exec(coreText))) {
+    return [makeMod('Guard', 'BASE', Number(m[1]), source, 0, 0, tags, originalLine)];
+  }
+  if (/^grants onslaught during effect$/i.test(coreText)) {
+    return [makeMod('Condition:Onslaught', 'FLAG', 1, source, 0, 0, tags, originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) (attack )?damage during any flask effect$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    const flags = m[3] ? ModFlag.Attack : 0;
+    return [makeMod('Damage', 'INC', val, source, flags, 0, [...tags, { type: 'Condition', var: 'UsingFlask' }], originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) attack speed during any flask effect$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('Speed', 'INC', val, source, ModFlag.Attack, 0, [...tags, { type: 'Condition', var: 'UsingFlask' }], originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) damage while you have an active charm$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('Damage', 'INC', val, source, 0, 0, [...tags, { type: 'Condition', var: 'UsingCharm' }], originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) movement speed while you have an active charm$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('MovementSpeed', 'INC', val, source, 0, 0, [...tags, { type: 'Condition', var: 'UsingCharm' }], originalLine)];
+  }
+  if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) attack and cast speed during effect of any mana flask$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
+    return [makeMod('Speed', 'INC', val, source, ModFlag.Attack | ModFlag.Cast, 0, [...tags, { type: 'Condition', var: 'UsingManaFlask' }], originalLine)];
   }
   if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) amount of (life|mana) leeched$/i.exec(coreText))) {
     const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);

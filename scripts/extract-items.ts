@@ -620,6 +620,107 @@ function extractAffixes(modPaths: string[]): ItemAffixDef[] {
   return result;
 }
 
+function extractLuaFlaskCharmAffixes(
+  filePath: string,
+  mode: 'flask' | 'charm',
+): ItemAffixDef[] {
+  if (!fs.existsSync(filePath)) return [];
+  const src = fs.readFileSync(filePath, 'utf8');
+  const table = new LuaParser(src).parseReturnTable();
+
+  const grouped = new Map<
+    string,
+    {
+      group: string;
+      affixName: string;
+      type: 'Prefix' | 'Suffix';
+      tags: Set<string>;
+      tiers: Array<{ id: string; level: number; statLines: string[] }>;
+    }
+  >();
+
+  for (const [id, rawEntry] of Object.entries(table._map)) {
+    if (!isLuaTable(rawEntry)) continue;
+    const m = rawEntry._map;
+    if (m['type'] !== 'Prefix' && m['type'] !== 'Suffix') continue;
+
+    const statLines = rawEntry._array
+      .filter((v): v is string => typeof v === 'string')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    if (statLines.length === 0) continue;
+
+    const wk = isLuaTable(m['weightKey']) ? m['weightKey']._array : [];
+    const wv = isLuaTable(m['weightVal']) ? m['weightVal']._array : [];
+    const matchedTags: string[] = [];
+    for (let i = 0; i < wk.length; i++) {
+      const rawKey = wk[i];
+      const rawWeight = wv[i];
+      const key = typeof rawKey === 'string' ? rawKey : '';
+      const weight = typeof rawWeight === 'number' ? rawWeight : 0;
+      if (!key || weight <= 0) continue;
+      if (mode === 'charm') {
+        if (key === 'utility_flask' || key === 'default') {
+          if (!matchedTags.includes('utility_flask')) matchedTags.push('utility_flask');
+        }
+      } else {
+        if (key === 'life_flask' || key === 'mana_flask') {
+          if (!matchedTags.includes(key)) matchedTags.push(key);
+        } else if (key === 'default') {
+          if (!matchedTags.includes('life_flask')) matchedTags.push('life_flask');
+          if (!matchedTags.includes('mana_flask')) matchedTags.push('mana_flask');
+        }
+      }
+    }
+    if (matchedTags.length === 0) continue;
+
+    const rawGroup = typeof m['group'] === 'string' && m['group'].length > 0 ? m['group'] : id;
+    const groupName =
+      mode === 'charm' && rawGroup.startsWith('Flask')
+        ? `Charm${rawGroup.slice('Flask'.length)}`
+        : rawGroup;
+    const key = `${m['type']}:${groupName}`;
+    let bucket = grouped.get(key);
+    if (!bucket) {
+      bucket = {
+        group: groupName,
+        affixName: typeof m['affix'] === 'string' && m['affix'].length > 0 ? m['affix'] : groupName,
+        type: m['type'],
+        tags: new Set<string>(),
+        tiers: [],
+      };
+      grouped.set(key, bucket);
+    }
+    for (const tag of matchedTags) {
+      bucket.tags.add(tag);
+    }
+    bucket.tiers.push({
+      id,
+      level: typeof m['level'] === 'number' ? m['level'] : 1,
+      statLines,
+    });
+  }
+
+  const result: ItemAffixDef[] = [];
+  for (const bucket of grouped.values()) {
+    bucket.tiers.sort((a, b) => b.level - a.level || a.id.localeCompare(b.id));
+    result.push({
+      group: bucket.group,
+      affixName: bucket.affixName,
+      type: bucket.type,
+      tags: [...bucket.tags].sort(),
+      tiers: bucket.tiers.map((t, idx) => ({
+        id: t.id,
+        tier: idx + 1,
+        level: t.level,
+        statLines: t.statLines,
+      })),
+    });
+  }
+  result.sort((a, b) => a.type.localeCompare(b.type) || a.group.localeCompare(b.group));
+  return result;
+}
+
 function extractUniques(
   uniquesDir: string,
   itemBases: Record<string, ItemBaseDef>,
@@ -676,13 +777,15 @@ function extractUniques(
       seenIds.set(baseId, dupCount + 1);
       const id = dupCount === 0 ? baseId : `${baseId}::${dupCount + 1}`;
 
+      const resolvedType = baseDef?.type ?? fallbackType;
+      const resolvedSlotCategory = resolvedType === 'Charm' ? 'Charm' : slotCategory;
       uniques.push({
         id,
         name,
         baseName,
-        type: baseDef?.type ?? fallbackType,
+        type: resolvedType,
         ...(baseDef?.subType ? { subType: baseDef.subType } : {}),
-        slotCategory,
+        slotCategory: resolvedSlotCategory,
         ...(league ? { league } : {}),
         ...(source ? { source } : {}),
         ...(variants.length > 0 ? { variants } : {}),
@@ -888,7 +991,11 @@ function main() {
 
   const runesPath = path.join(pob2SrcDir, 'Data', 'ModRunes.lua');
   const runes = extractRunes(fs.readFileSync(runesPath, 'utf8'));
-  const affixes = extractAffixes([modItemDumpPath, modJewelDumpPath]);
+  const affixes = [
+    ...extractAffixes([modItemDumpPath, modJewelDumpPath]),
+    ...extractLuaFlaskCharmAffixes(path.join(pob2SrcDir, 'Data', 'ModFlask.lua'), 'flask'),
+    ...extractLuaFlaskCharmAffixes(path.join(pob2SrcDir, 'Data', 'ModCharm.lua'), 'charm'),
+  ];
   const uniques = extractUniques(path.join(pob2SrcDir, 'Data', 'Uniques'), itemBases);
 
   const miscSrc = fs.readFileSync(path.join(pob2SrcDir, 'Data', 'Misc.lua'), 'utf8');

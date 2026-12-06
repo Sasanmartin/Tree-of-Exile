@@ -56,6 +56,26 @@ function summarizeItemStats(parsed: ParsedItem): string[] {
   if (parsed.spiritValue > 0) {
     badges.push(`${parsed.spiritValue} Spirit`);
   }
+  if (parsed.charmLimit > 0) {
+    badges.push(`${parsed.charmLimit} Charm Slot${parsed.charmLimit === 1 ? '' : 's'}`);
+  }
+  if (parsed.flaskData) {
+    if (parsed.flaskData.lifeTotal > 0) {
+      badges.push(`${parsed.flaskData.lifeTotal} Life / ${parsed.flaskData.duration}s`);
+    }
+    if (parsed.flaskData.manaTotal > 0) {
+      badges.push(`${parsed.flaskData.manaTotal} Mana / ${parsed.flaskData.duration}s`);
+    }
+    if (parsed.flaskData.chargesMax > 0) {
+      badges.push(`${parsed.flaskData.chargesUsed}/${parsed.flaskData.chargesMax} chg`);
+    }
+  }
+  if (parsed.charmData) {
+    badges.push(`${parsed.charmData.duration}s`);
+    if (parsed.charmData.chargesMax > 0) {
+      badges.push(`${parsed.charmData.chargesUsed}/${parsed.charmData.chargesMax} chg`);
+    }
+  }
   if (parsed.armourData) {
     if (parsed.armourData.energyShield > 0) badges.push(`${parsed.armourData.energyShield} ES`);
     if (parsed.armourData.armour > 0) badges.push(`${parsed.armourData.armour} AR`);
@@ -269,6 +289,25 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
       .sort((a, b) => (a.req?.level ?? 0) - (b.req?.level ?? 0) || a.name.localeCompare(b.name));
   }, [itemsPack, targetSlot]);
 
+  const charmOrderMap = useMemo(() => {
+    const map = new Map<string, number>();
+    let idx = 0;
+    for (const cSlot of ['Charm 1', 'Charm 2', 'Charm 3'] as const) {
+      const id = slots[cSlot];
+      if (id !== undefined && parsedById.has(id)) {
+        map.set(cSlot, idx++);
+      }
+    }
+    return map;
+  }, [slots, parsedById]);
+
+  const equippedBeltCharmLimit = useMemo(() => {
+    const beltId = slots['Belt'];
+    if (beltId === undefined) return null;
+    const beltParsed = parsedById.get(beltId);
+    return beltParsed ? beltParsed.charmLimit : null;
+  }, [slots, parsedById]);
+
   const activeCraftBase = useMemo(
     () => itemsPack?.itemBases?.[craftBaseName],
     [itemsPack, craftBaseName],
@@ -384,6 +423,9 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
       ? Object.values(itemsPack.itemBases).filter(getSlotBaseFilter(slotName))
       : [];
     const defaultBase = candidateBases[0]?.name ?? 'Crystal Focus';
+    const isFlaskOrCharm = slotName.startsWith('Flask') || slotName.startsWith('Charm');
+    setCraftRarity(isFlaskOrCharm ? 'MAGIC' : 'RARE');
+    setCraftSockets(isFlaskOrCharm ? 0 : 1);
     setCraftBaseName(defaultBase);
     setSelectedPresetId('');
     setAffixFilterQuery('');
@@ -391,12 +433,14 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
     setSuffixSlots(createEmptyAffixSlots());
     setRawTextDraft(
       buildItemRaw({
-        rarity: 'RARE',
-        title: 'Storm Gear',
+        rarity: isFlaskOrCharm ? 'MAGIC' : 'RARE',
+        ...(isFlaskOrCharm ? {} : { title: 'Storm Gear' }),
         baseName: defaultBase,
         quality: 20,
-        socketCount: 1,
-        explicits: ['+40 to maximum Energy Shield', '+30% to Lightning Resistance'],
+        socketCount: isFlaskOrCharm ? 0 : 1,
+        explicits: isFlaskOrCharm
+          ? []
+          : ['+40 to maximum Energy Shield', '+30% to Lightning Resistance'],
       }),
     );
     setEditorOpen(true);
@@ -623,6 +667,11 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
             const itemId = slots[slotName];
             const parsed = itemId !== undefined ? parsedById.get(itemId) : undefined;
             const summaryBadges = parsed ? summarizeItemStats(parsed) : [];
+            const charmOrderIdx = charmOrderMap.get(slotName);
+            const isCharmLockedByBelt =
+              charmOrderIdx !== undefined &&
+              equippedBeltCharmLimit !== null &&
+              charmOrderIdx >= equippedBeltCharmLimit;
 
             return (
               <div
@@ -733,6 +782,18 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
                       >
                         <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400" aria-hidden="true" />
                         <span>{parsed.unsupportedLines.length} unparsed mod(s)</span>
+                      </div>
+                    )}
+                    {isCharmLockedByBelt && (
+                      <div
+                        title={`Equipped Belt allows ${equippedBeltCharmLimit} Charm Slot(s); excess active Charms are ignored in calculation`}
+                        className="mt-1 inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-950/40 px-1.5 py-0.5 text-[10px] font-medium text-amber-300"
+                      >
+                        <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400" aria-hidden="true" />
+                        <span>
+                          Locked (Belt: {equippedBeltCharmLimit} slot
+                          {equippedBeltCharmLimit === 1 ? '' : 's'})
+                        </span>
                       </div>
                     )}
                   </div>

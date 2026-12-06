@@ -1018,6 +1018,36 @@ export interface ArmourData {
   blockChance: number;
 }
 
+export interface FlaskData {
+  lifeBase: number;
+  lifeInstant: number;
+  lifeGradual: number;
+  lifeTotal: number;
+  manaBase: number;
+  manaInstant: number;
+  manaGradual: number;
+  manaTotal: number;
+  duration: number;
+  instantPerc: number;
+  chargesMax: number;
+  chargesUsed: number;
+  gainBase: number;
+  gainInc: number;
+  effectInc: number;
+  lifeEffectNotRemoved?: boolean;
+  manaEffectNotRemoved?: boolean;
+}
+
+export interface CharmData {
+  duration: number;
+  chargesMax: number;
+  chargesUsed: number;
+  gainBase: number;
+  gainInc: number;
+  effectInc: number;
+  buffLines: string[];
+}
+
 export interface ParsedItem {
   raw: string;
   rarity: 'NORMAL' | 'MAGIC' | 'RARE' | 'UNIQUE' | 'RELIC';
@@ -1055,6 +1085,9 @@ export interface ParsedItem {
   explicitModLines: ItemModLine[];
   weaponData?: WeaponData;
   armourData?: ArmourData;
+  flaskData?: FlaskData;
+  charmData?: CharmData;
+  buffModList?: Mod[];
   modList: Mod[];
   unsupportedLines: string[];
 }
@@ -1191,6 +1224,7 @@ export interface CalcSnapshot {
   fullDpsSkills?: FullDpsSkillEntry[];
   minionSummary?: MinionSummary;
   minionSummaries?: MinionSummary[];
+  flaskCharmSummary?: FlaskCharmSummary;
   activeSkillName: string;
   activeSkillId: string;
   supportedGems: string[];
@@ -1221,4 +1255,39 @@ export interface MinionSummary {
   averageHit: number;
   attackCastRate: number;
   totalDps: number;
+}
+
+export interface ActiveFlaskSummary {
+  slot: string;
+  name: string;
+  lifeTotal: number;
+  lifePerSec: number;
+  manaTotal: number;
+  manaPerSec: number;
+  duration: number;
+  chargesUsed: number;
+  chargesMax: number;
+  uses: number;
+  effectMult: number;
+}
+
+export interface ActiveCharmSummary {
+  slot: string;
+  name: string;
+  duration: number;
+  chargesUsed: number;
+  chargesMax: number;
+  uses: number;
+  effectMult: number;
+  lockedByBudget: boolean;
+}
+
+export interface FlaskCharmSummary {
+  flaskEffectInc: number;
+  charmEffectInc: number;
+  charmLimit: number;
+  activeCharmCount: number;
+  emptyCharmSlots: number;
+  activeFlasks: ActiveFlaskSummary[];
+  activeCharms: ActiveCharmSummary[];
 }

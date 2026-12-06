@@ -86,7 +86,10 @@ describe('itemCrafting', () => {
         parsed.modList.length > 0 ||
         (parsed.weaponData?.totalDps ?? 0) > 0 ||
         (parsed.armourData?.energyShield ?? 0) > 0 ||
-        (parsed.armourData?.armour ?? 0) > 0;
+        (parsed.armourData?.armour ?? 0) > 0 ||
+        (parsed.flaskData?.lifeTotal ?? 0) > 0 ||
+        (parsed.flaskData?.manaTotal ?? 0) > 0 ||
+        (parsed.buffModList?.length ?? 0) > 0;
       expect(hasEffectiveStats, `Preset "${preset.id}" produced no stats`).toBe(true);
     }
   });

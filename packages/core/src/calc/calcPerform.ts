@@ -480,6 +480,7 @@ export function performCalc(
     ...(fullDpsSkills ? { fullDpsSkills } : {}),
     ...(minionSummary ? { minionSummary } : {}),
     ...(minionSummaries.length > 0 ? { minionSummaries } : {}),
+    ...(env.flaskCharmSummary ? { flaskCharmSummary: env.flaskCharmSummary } : {}),
     activeSkillName: activeSkill.activeSkillName,
     activeSkillId: activeSkill.activeSkillId,
     supportedGems: activeSkill.supportedGemNames,
