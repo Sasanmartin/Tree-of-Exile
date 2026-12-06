@@ -6,12 +6,12 @@
 
 - **Latest Release Tag:** `v0.3.0` (commit `42e2b32`; `release-desktop.yml` [run 47664255079](https://github.com/Sasanmartin/Tree-of-Exile/actions/runs/47664255079) `success`)
 - **Active Branch:** `main`
-- **Last Verified Engine/Parity Commit:** Feature `B3` (updating on commit)
+- **Last Verified Engine/Parity Commit:** Feature `C1` (updating on commit)
 - **Baseline Metrics:**
   - Golden Oracle Parity (`check-golden.test.ts`): **16 / 16** builds passing (`rung-01`–`rung-12` + `community-01`–`community-04`) at `< 0.1%` tolerance
-  - Full Test Suite (`npm test`): **29 / 29** files, **172 / 172** tests passing
-  - `ModParser` `0_5` Tree Coverage: **71.7%** (`4,342 / 6,058` lines)
-  - Benchmarks (`npm run bench`): `packLoadMs = 112.4 ms`, `singleCalcP50Ms = 1.52 ms`, `powerReportMs = 280.8 ms`
+  - Full Test Suite (`npm test`): **30 / 30** files, **177 / 177** tests passing
+  - `ModParser` `0_5` Tree Coverage: **89.24%** single-line (`5,406 / 6,058` lines; **89.44%** / `5,418 / 6,058` via `parseModLines` wrap-join; **73.52%** / `411 / 559` across all 22 ascendancy trees)
+  - Benchmarks (`npm run bench`): `packLoadMs = 97.4 ms`, `singleCalcP50Ms = 1.72 ms`, `powerReportMs = 329.2 ms`
 
 ---
 
@@ -25,7 +25,7 @@
 - [x] **B1** — Per-Skill Weapon Set Binding & Dual-Branch Canvas Polish (`Auto | Set I | Set II`, inactive dimming, `0/1/2/X` hotkeys)
 - [x] **B2** — Live Item Upgrade Evaluator (paste/clipboard `Δ DPS` / `Δ EHP` diff preview & 1-click equip)
 - [x] **B3** — Vite Bundle Code-Splitting (`< 500 kB` chunks) & Interactive Browser Visual QA
-- [ ] **C1** — Expanded `ModParser` (`71.7%` → `>= 85%`) & 12-Class Ascendancy Audit
+- [x] **C1** — Expanded `ModParser` (`72.24%` → **`89.24%`**) & 12-Class Ascendancy Audit (`22` ascendancy trees, `73.52%` coverage, flagship mechanics wired)
 - [ ] **C2** — 4 New Endgame Community Builds (`community-05`–`community-08`) & **20 / 20** Live Oracle Parity
 - [ ] *(Deferred Indefinitely)* **Power Report** — Excluded until the user explicitly requests it or another feature strictly requires it (stop and notify user if required).
 
@@ -92,10 +92,17 @@
 - **Key Files:** [vite.config.ts](file:///home/sasanmartin/projects/PoE/apps/desktop/vite.config.ts), [PlannerApp.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/PlannerApp.tsx), [SidebarPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/SidebarPanel.tsx), [SkillsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/SkillsPanel.tsx).
 - **Verification:** `npm run typecheck` (0 errors), `npm run lint` (0 violations across 40 runtime + 23 test files), `npm test` (29/29 files, 172/172 tests, 16/16 golden parity), `npm run bench` (`packLoadMs: 112.4ms`, `singleCalcP50Ms: 1.52ms`), `npm --workspace=@poe2/desktop run build` (`1717` modules, all chunks `< 500 kB`, `index` `148.45 kB`), interactive browser QA at `http://127.0.0.1:4173/`.
 
+### C1 — Expanded `ModParser` (`72.24%` → `89.24%`) & 12-Class Ascendancy Audit (2026-12-06)
+- **Summary:**
+  - Expanded [modParser.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/modParser.ts) with composable `resolveWeaponOrSkillScope` + `resolveDamageScope` rules, `while` / `if you` / `against` / `per` trailing condition & multiplier tags, recovery/recoup/leech/block/threshold/charge/rage/ailment/minions/companions/totems/banners/marks/hazards grammars, Smith of Kitava `"Body Armour grants ..."` unwrap, adjacent multi-line soft-wrap join in `parseModLines`, and `GemAttrReq` gem requirement tags ([types.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/types.ts), [modStore.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/modStore.ts)). Raised real `0_5/tree.json` line support from **72.24%** (`4,376 / 6,058`) to **89.24%** (`5,406 / 6,058` single-line; **89.44%** via `parseModLines`) and **73.52%** (`411 / 559`) across all 22 ascendancy trees.
+  - Wired flagship Ascendancy mechanics across the calc engine: Titan `Hulking Form` (`SmallPassiveSkillEffect`) and Quiver/Focus/Jewellery effect scaling + Smith Normal Body Armour detection in [calcSetup.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcSetup.ts); Smith `Coal Stoker`/`Forged in Flame`, Blood Mage `Crimson Power`, Acolyte/Invoker Spirit overrides & `ArmourAndEvasionForPDR`, Tactician `Stay Light, Use Cover` & `Polish That Gear`, Warbringer `Renly's Training`/`Turtle Charm`, Pathfinder `Sustainable Practices`, Chronomancer `Phased Form`, Lich `Soulless Form`, Disciple `Sacred Rituals`/`The Fourth Teaching`, and Infernalist `LifeReservedPercent` in [calcDefence.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcDefence.ts); Shaman `Druidic Champion` in [calcPerform.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcPerform.ts); Gemling `GemAttrReq` in [calcActiveSkill.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcActiveSkill.ts); and Invoker `Sunder my Enemies...` & Amazon `Critical Strike` excess accuracy crit in [calcOffence.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcOffence.ts).
+  - Updated [modParser.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/modParser.test.ts) (`>= 85%` real `0_5` coverage gate + new grammar tests) and added [ascendancyAudit.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/ascendancyAudit.test.ts) covering all 22 ascendancy trees and end-to-end `calculateBuild` mechanics across all 12 classes.
+- **Verification:** `npm run typecheck` (0 errors), `npm run lint` (0 violations across 40 runtime + 24 test files), `npm test` (30/30 files, 177/177 tests, 16/16 golden parity), `npm run bench` (`packLoadMs: 97.4ms`, `singleCalcP50Ms: 1.72ms`), `npm --workspace=@poe2/desktop run build` (`1717` modules, all chunks `< 500 kB`).
+
 ---
 
 ## Next Concrete Step
 
-- **Next Feature:** **C1 — Expanded `ModParser` (`71.7%` → `>= 85%`) & 12-Class Ascendancy Audit**
-  1. Audit the top unsupported modifier lines in `0_5/tree.json` and `0_5/items.json` (`ModParser` coverage script/test) across PoE 2 mechanics (Ailments/Electrocute/Pin, Companion/Minion, Herald/Meta/Trigger, Warcry/Slam/Block/Deflection, Attribute/Energy Shield/Spirit conversions, and all 12 Ascendancy classes) and add coverage in [modParser.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/modParser.ts).
-  2. Audit all 12 classes & ascendancy notable nodes in [calcSetup.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcSetup.ts) / [calcPerform.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcPerform.ts) / [modParser.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/modParser.test.ts), verifying real `0_5` tree line support crosses `>= 85%` with zero golden regressions.
+- **Next Feature:** **C2 — 4 New Endgame Community Builds (`community-05`–`community-08`) & 20 / 20 Live Oracle Parity**
+  1. Add 4 diverse PoE 2 `0_5` endgame community builds (`community-05`–`community-08` covering underrepresented archetypes/ascendancies such as Warrior/Warbringer or Smith, Mercenary/Tactician or Gemling, Witch/Blood Mage or Lich, Huntress/Amazon or Druid/Shaman) to `oracle/corpus/community/` and [ladder.json](file:///home/sasanmartin/projects/PoE/oracle/corpus/ladder.json).
+  2. Run live headless PoB 2 Oracle generation via Docker (`oracle/run.lua`) and verify all **20 / 20** builds pass `scripts/check-golden.test.ts` within `< 0.1%` tolerance.

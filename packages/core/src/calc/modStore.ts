@@ -1228,6 +1228,17 @@ export abstract class ModStore {
           break;
         }
 
+        case 'GemAttrReq': {
+          let match = Boolean(cfg?.gemAttrReq?.[tag.attr]);
+          if (tag.neg) {
+            match = !match;
+          }
+          if (!match) {
+            return undefined;
+          }
+          break;
+        }
+
         case 'SlotName': {
           if (!cfg) {
             return undefined;

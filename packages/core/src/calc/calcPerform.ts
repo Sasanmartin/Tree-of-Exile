@@ -181,6 +181,9 @@ function prepareEnvForOffence(env: CalcEnv): PreparedOffenceContext {
       modDB.newMod('Damage', 'MORE', rageEffect, 'Rage', ModFlag.Spell);
     } else {
       modDB.newMod('Damage', 'MORE', rageEffect, 'Rage', ModFlag.Attack);
+      if (modDB.flag(null, 'RageSpellDamagePer2')) {
+        modDB.newMod('Damage', 'MORE', Math.floor(rageEffect / 2), 'Rage (Druidic Champion)', ModFlag.Spell);
+      }
     }
     if (maxRage > 0 && rage >= maxRage) {
       modDB.conditions['HaveMaximumRage'] = true;

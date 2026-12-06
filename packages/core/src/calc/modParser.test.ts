@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { KeywordFlag, ModFlag, SkillType, type SkillsPack } from './types';
+import { KeywordFlag, ModFlag, or64, SkillType, type SkillsPack } from './types';
 import {
   luaPatternToRegex,
   parseModLine,
@@ -511,7 +511,7 @@ describe('Integration with extracted data packs (0_5)', () => {
     );
   });
 
-  it('parses v0.3 PoE 2 tree modifiers and reaches >= 70% tree stat-line coverage', () => {
+  it('parses v0.3 PoE 2 tree modifiers and reaches >= 85% real 0_5 tree stat-line coverage', () => {
     const cases: Array<[string, string, string, number]> = [
       ['Gain Deflection Rating equal to 4% of Evasion Rating', 'DeflectionRatingFromEvasion', 'BASE', 4],
       ['10% increased Area of Effect for Attacks', 'AreaOfEffect', 'INC', 10],
@@ -543,6 +543,61 @@ describe('Integration with extracted data packs (0_5)', () => {
       }
     }
     expect(total).toBeGreaterThan(5000);
-    expect(supported / total).toBeGreaterThanOrEqual(0.7);
+    expect(supported / total).toBeGreaterThanOrEqual(0.85);
+  });
+
+  it('parses v0.4 weapon-class scopes, conditional tags, recovery, minions/totems, and Smith of Kitava / multi-line wraps', () => {
+    const oneHandSpeed = parseModLine('8% increased Attack Speed with One Handed Melee Weapons', 'Tree');
+    expect(oneHandSpeed.supported).toBe(true);
+    expect(oneHandSpeed.mods[0]).toMatchObject({
+      name: 'Speed',
+      type: 'INC',
+      value: 8,
+    });
+    expect(oneHandSpeed.mods[0]!.flags).toBe(
+      or64(ModFlag.Attack, ModFlag.Weapon1H, ModFlag.WeaponMelee),
+    );
+
+    const recoup = parseModLine('12% of Physical Damage taken Recouped as Life', 'Tree');
+    expect(recoup.supported).toBe(true);
+    expect(recoup.mods[0]).toMatchObject({ name: 'PhysicalLifeRecoup', type: 'BASE', value: 12 });
+
+    const condArmour = parseModLine('40% increased Armour while Bleeding', 'Tree');
+    expect(condArmour.supported).toBe(true);
+    expect(condArmour.mods[0]).toMatchObject({
+      name: 'Armour',
+      type: 'INC',
+      value: 40,
+      tags: [{ type: 'Condition', var: 'Bleeding' }],
+    });
+
+    const minionCrit = parseModLine('Minions have 20% increased Critical Hit Chance', 'Tree');
+    expect(minionCrit.supported).toBe(true);
+    expect(minionCrit.mods[0]).toMatchObject({
+      name: 'MinionCritChance',
+      type: 'INC',
+      value: 20,
+      keywordFlags: KeywordFlag.Minion,
+    });
+
+    const smithRes = parseModLine('Body Armour grants +75% to Fire Resistance', 'Tree:Tantalum Alloy');
+    expect(smithRes.supported).toBe(true);
+    expect(smithRes.mods[0]).toMatchObject({
+      name: 'FireResist',
+      type: 'BASE',
+      value: 75,
+      tags: [{ type: 'Condition', var: 'UsingNormalBodyArmour' }],
+    });
+
+    const quality = parseModLine('+2% to Quality of all Skills', 'Tree:Skill Gem Quality');
+    expect(quality.supported).toBe(true);
+    expect(quality.mods[0]).toMatchObject({ name: 'GemQuality', type: 'BASE', value: 2 });
+
+    const wrapped = parseModLines(
+      ['Attacks using your Weapons have Added Physical Damage equal\nto 25% of the Accuracy Rating on the Weapon'],
+      'Tree:Penetrate',
+    );
+    expect(wrapped.unsupported).toHaveLength(0);
+    expect(wrapped.mods[0]).toMatchObject({ name: 'WeaponAccuracyAsPhys', type: 'BASE', value: 25 });
   });
 });

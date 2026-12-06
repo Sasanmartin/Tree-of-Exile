@@ -251,6 +251,7 @@ export function applyPassiveNodeToEnv(
   nodeId: number,
   spec?: TreeSpec,
   collectedJewels?: Array<{ socketNodeId: number; parsedJewel: ParsedItem }>,
+  smallPassiveMods?: Mod[],
 ): void {
   const { tree, build, itemsPack, modDB, unsupportedMods } = env;
   const rawNode = tree.nodes[String(nodeId)];
@@ -280,17 +281,40 @@ export function applyPassiveNodeToEnv(
     (normalizedSpec ? resolveSwitchableNode(tree, normalizedSpec, rawNode) : undefined) ??
     rawNode;
   const source = `Tree: ${node.name || node.id}`;
+  const isSmallPassive =
+    !node.isNotable &&
+    !node.isKeystone &&
+    !node.ascendancyName &&
+    !node.isJewelSocket &&
+    node.type !== 'ClassStart' &&
+    node.type !== 'AscendClassStart' &&
+    !node.isAscendancyStart;
 
   if (node.isAttribute) {
     const choice = normalizedSpec ? getNodeAttributeChoice(normalizedSpec, nodeId) : null;
     if (choice) {
       const attrStat =
         choice === 'str' ? 'Str' : choice === 'dex' ? 'Dex' : 'Int';
-      modDB.newMod(attrStat, 'BASE', 5, source);
+      const attrMod: Mod = {
+        name: attrStat,
+        type: 'BASE',
+        value: 5,
+        source,
+        flags: 0,
+        keywordFlags: 0,
+        tags: [],
+      };
+      modDB.addMod(attrMod);
+      if (smallPassiveMods && isSmallPassive) {
+        smallPassiveMods.push(attrMod);
+      }
     }
   } else if (node.stats && node.stats.length > 0) {
     const parsed = parseModLines(node.stats, source);
     modDB.addList(parsed.mods);
+    if (smallPassiveMods && isSmallPassive) {
+      smallPassiveMods.push(...parsed.mods);
+    }
     if (parsed.unsupported.length > 0) {
       unsupportedMods.push(...parsed.unsupported);
     }
@@ -612,6 +636,7 @@ export function prepareBaseEnv(
 
   // Collect allocated passive tree nodes (respecting Weapon Set 1 / 2 and optional overrides)
   const socketedJewels: Array<{ socketNodeId: number; parsedJewel: ParsedItem }> = [];
+  const smallPassiveMods: Mod[] = [];
   if (!options?.skipPassives && activeSpec) {
     const ws1 = new Set(activeSpec.weaponSet1 ?? []);
     const ws2 = new Set(activeSpec.weaponSet2 ?? []);
@@ -626,7 +651,7 @@ export function prepareBaseEnv(
       if (!isActiveSet) continue;
 
       appliedNodeIds.add(nodeId);
-      applyPassiveNodeToEnv(env, nodeId, activeSpec, socketedJewels);
+      applyPassiveNodeToEnv(env, nodeId, activeSpec, socketedJewels, smallPassiveMods);
     }
   }
 
@@ -634,7 +659,7 @@ export function prepareBaseEnv(
     for (const nodeId of options.extraNodes) {
       if (appliedNodeIds.has(nodeId) || excludeSet?.has(nodeId)) continue;
       appliedNodeIds.add(nodeId);
-      applyPassiveNodeToEnv(env, nodeId, activeSpec, socketedJewels);
+      applyPassiveNodeToEnv(env, nodeId, activeSpec, socketedJewels, smallPassiveMods);
     }
   }
 
@@ -647,6 +672,24 @@ export function prepareBaseEnv(
     });
     if (radiusJewelMods.length > 0) {
       modDB.addList(radiusJewelMods);
+    }
+  }
+
+  // Titan "Hulking Form" (SmallPassiveSkillEffect): scale numeric mods granted by Small Passive Skills
+  const smallPassiveEffectInc = modDB.sum('INC', null, 'SmallPassiveSkillEffect');
+  if (smallPassiveEffectInc !== 0 && smallPassiveMods.length > 0) {
+    const deltaMult = smallPassiveEffectInc / 100;
+    for (const m of smallPassiveMods) {
+      if (
+        (m.type === 'BASE' || m.type === 'INC' || m.type === 'MORE') &&
+        typeof m.value === 'number'
+      ) {
+        modDB.addMod({
+          ...m,
+          value: round(m.value * deltaMult, 4),
+          source: `Hulking Form (${m.source ?? 'Small Passive'})`,
+        });
+      }
     }
   }
 
@@ -725,10 +768,28 @@ export function prepareBaseEnv(
   }
 
   // Pass 1: Apply all non-Flask / non-Charm equipped items so Belt CharmLimit and gear Flask/Charm stats land in modDB
+  modDB.conditions['UsingNormalBodyArmour'] = equippedBySlot['Body Armour']?.rarity === 'NORMAL';
+  const quiverEffectMult = Math.max(0, 1 + modDB.sum('INC', null, 'QuiverEffect') / 100);
+  const focusEffectMult = Math.max(0, 1 + modDB.sum('INC', null, 'FocusEffect') / 100);
+  const jewelleryEffectMult = Math.max(0, 1 + modDB.sum('INC', null, 'JewelleryEffect') / 100);
+
   for (const [normalizedSlot, parsedItem] of Object.entries(equippedBySlot)) {
     if (SLOT_ACTIVE_CONFIG_KEY[normalizedSlot]) continue;
     const source = `Item: ${normalizedSlot} (${parsedItem.name})`;
-    modDB.addList(parsedItem.modList);
+    let slotEffectMult = 1;
+    if (normalizedSlot === 'Weapon 2' && parsedItem.type === 'Quiver') {
+      slotEffectMult = quiverEffectMult;
+    } else if (normalizedSlot === 'Weapon 2' && parsedItem.type === 'Focus') {
+      slotEffectMult = focusEffectMult;
+    } else if (
+      normalizedSlot === 'Ring 1' ||
+      normalizedSlot === 'Ring 2' ||
+      normalizedSlot === 'Ring 3' ||
+      normalizedSlot === 'Amulet'
+    ) {
+      slotEffectMult = jewelleryEffectMult;
+    }
+    modDB.addList(scaleModList(parsedItem.modList, slotEffectMult));
     if (parsedItem.spiritValue > 0) {
       modDB.newMod('Spirit', 'BASE', parsedItem.spiritValue, source);
     }

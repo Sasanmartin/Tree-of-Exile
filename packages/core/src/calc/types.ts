@@ -598,6 +598,11 @@ export type ModTag =
       neg?: boolean;
     }
   | {
+      type: 'GemAttrReq';
+      attr: 'str' | 'dex' | 'int';
+      neg?: boolean;
+    }
+  | {
       type: 'SlotName';
       slotName?: string;
       slotNameList?: string[];
@@ -651,6 +656,11 @@ export interface ModCfg {
   skillId?: string;
   skillGem?: {
     tagList?: Record<string, boolean>;
+  };
+  gemAttrReq?: {
+    str?: boolean;
+    dex?: boolean;
+    int?: boolean;
   };
   skillPart?: number;
   skillTypes?: Record<number, boolean>;

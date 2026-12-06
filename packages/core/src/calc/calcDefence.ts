@@ -274,6 +274,11 @@ export function calculateDefence(params: {
   const esRechargeDelayBase = itemsPack?.miscConstants.EnergyShieldRechargeDelay ?? 4;
 
   // 1. Resistances (CalcDefence.lua#L928-L988)
+  const fireToColdLightPct = modDB.sum('BASE', null, 'FireResistAppliesToColdAndLightning');
+  const fireMaxAppliesToColdLight = modDB.flag(null, 'FireResistMaxAppliesToColdAndLightning');
+  const sharedFireBase = modDB.sum('BASE', null, 'FireResist');
+  const extraFireMax = fireMaxAppliesToColdLight ? modDB.sum('BASE', null, 'FireResistMax') - 75 : 0;
+
   const resists: Record<string, { val: number; max: number; overCap: number }> = {};
   for (const elem of RESIST_TYPES) {
     const isElem = IS_ELEMENTAL_RESIST[elem];
@@ -283,7 +288,10 @@ export function calculateDefence(params: {
       total = overrideTotal;
     } else {
       const resNames = isElem ? [`${elem}Resist`, 'ElementalResist'] : [`${elem}Resist`];
-      const base = modDB.sum('BASE', null, ...resNames);
+      let base = modDB.sum('BASE', null, ...resNames);
+      if ((elem === 'Cold' || elem === 'Lightning') && fireToColdLightPct > 0) {
+        base += Math.trunc((sharedFireBase * fireToColdLightPct) / 100);
+      }
       const mult = Math.max(calcMod(modDB, null, ...resNames), 0);
       total = base * mult;
     }
@@ -296,7 +304,11 @@ export function calculateDefence(params: {
     const maxVal = Math.trunc(
       typeof maxOverride === 'number'
         ? maxOverride
-        : Math.min(maxResistCap, modDB.sum('BASE', null, ...maxNames)),
+        : Math.min(
+            maxResistCap,
+            modDB.sum('BASE', null, ...maxNames) +
+              ((elem === 'Cold' || elem === 'Lightning') ? extraFireMax : 0),
+          ),
     );
 
     const final = Math.max(Math.min(total, maxVal), resistFloor);
@@ -457,14 +469,28 @@ export function calculateDefence(params: {
   // In PoE 2, Chaos Inoculation sets Life = 1 and Chaos damage taken = 0 while leaving displayed ChaosResist unchanged.
   const chaosInoculation = modDB.flag(null, 'ChaosInoculation');
 
-  const lifeBase = chaosInoculation ? 0 : modDB.sum('BASE', null, 'Life');
-  const { val: lifeVal } = calcMods(modDB, null, 'Life');
+  const bodyEsForCrimson = equippedBySlot['Body Armour']?.armourData?.energyShield ?? 0;
+  const crimsonLifePct = modDB.sum('BASE', null, 'BodyArmourESAsLife');
+  const crimsonLifeBaseBonus =
+    !chaosInoculation && crimsonLifePct > 0 && bodyEsForCrimson > 0
+      ? round((bodyEsForCrimson * crimsonLifePct) / 100)
+      : 0;
+  const lifeBase = chaosInoculation ? 0 : modDB.sum('BASE', null, 'Life') + crimsonLifeBaseBonus;
+  const { val: lifeValRaw } = calcMods(modDB, null, 'Life');
+  const lifeVal =
+    lifeValRaw +
+    (crimsonLifeBaseBonus > 0
+      ? crimsonLifeBaseBonus * (1 + modDB.sum('INC', null, 'Life') / 100) * modDB.more(null, 'Life')
+      : 0);
   const lifeOverride = modDB.override(null, 'Life');
   const life = chaosInoculation
     ? 1
     : typeof lifeOverride === 'number'
       ? lifeOverride
       : Math.max(round(lifeVal + modDB.sum('BASE', null, 'LifeTotal')), 1);
+  const lifeReservedPct = Math.min(99, Math.max(0, modDB.sum('BASE', null, 'LifeReservedPercent')));
+  playerOutput['LifeReservedPercent'] = lifeReservedPct;
+  playerOutput['LifeUnreserved'] = Math.max(1, round(life * (1 - lifeReservedPct / 100)));
 
   const manaBase = modDB.sum('BASE', null, 'Mana') + modDB.sum('BASE', null, 'ExtraMana');
   const manaInc = modDB.sum('INC', null, 'Mana');
@@ -513,11 +539,42 @@ export function calculateDefence(params: {
   // ES Recharge Rate & Delay
   const rechargeRateMod = calcMod(modDB, null, 'EnergyShieldRecharge', 'EnergyShieldRecoveryRate');
   const rechargeFasterMod = Math.max(0.1, calcMod(modDB, null, 'EnergyShieldRechargeFaster'));
-  const energyShieldRechargeRate = round(energyShield * esRechargeBase * rechargeRateMod, 1);
-  const energyShieldRechargeDelay = round(esRechargeDelayBase / rechargeFasterMod, 2);
+  const effectiveEsDelayBase = Math.max(
+    0.1,
+    esRechargeDelayBase + modDB.sum('BASE', null, 'EnergyShieldRechargeDelayBase'),
+  );
+  const energyShieldRechargeRate = modDB.flag(null, 'NoEnergyShieldRecharge')
+    ? 0
+    : round(energyShield * esRechargeBase * rechargeRateMod, 1);
+  const energyShieldRechargeDelay = round(effectiveEsDelayBase / rechargeFasterMod, 2);
 
   // 3. Spirit Budget & Reservations
-  const spirit = Math.max(0, round(calcVal(modDB, 'Spirit')));
+  const spiritOverride = modDB.override(null, 'Spirit');
+  let spirit = 0;
+  if (typeof spiritOverride === 'number') {
+    spirit = Math.max(0, round(spiritOverride));
+  } else {
+    let spiritBase = modDB.sum('BASE', null, 'Spirit');
+    if (modDB.flag(null, 'NoSpiritFromEquipment')) {
+      let equipSpirit = 0;
+      for (const entry of modDB.tabulate('BASE', null, 'Spirit')) {
+        if (entry.mod.source?.startsWith('Item:') && typeof entry.value === 'number') {
+          equipSpirit += entry.value;
+        }
+      }
+      spiritBase = Math.max(0, spiritBase - equipSpirit);
+    }
+    const bodyAd = equippedBySlot['Body Armour']?.armourData;
+    const esPerSpirit = modDB.sum('BASE', null, 'BodyArmourESPerSpirit');
+    const evaPerSpirit = modDB.sum('BASE', null, 'BodyArmourEvasionPerSpirit');
+    if (bodyAd && esPerSpirit > 0) {
+      spiritBase += Math.floor(bodyAd.energyShield / esPerSpirit);
+    }
+    if (bodyAd && evaPerSpirit > 0) {
+      spiritBase += Math.floor(bodyAd.evasion / evaPerSpirit);
+    }
+    spirit = Math.max(0, round(spiritBase * calcMod(modDB, null, 'Spirit')));
+  }
   playerOutput['Spirit'] = spirit;
   const { spiritReserved, reservedBreakdownRows } = getSpiritReservationFromSkillGroups(
     modDB,
@@ -554,7 +611,11 @@ export function calculateDefence(params: {
     const evadeBase = modDB.sum('BASE', null, 'EvadeChance');
     const evadeMod = calcMod(modDB, null, 'EvadeChance');
     const rawEvade = (100 - calcMonsterHitChance(evasion, enemyAccuracy) + evadeBase) * evadeMod;
-    const maxEvade = modDB.max(null, 'EvadeChanceMax') ?? evadeChanceCap;
+    const evadeCapOverride = modDB.override(null, 'EvadeChanceMax');
+    const maxEvade =
+      typeof evadeCapOverride === 'number'
+        ? Math.min(evadeChanceCap, evadeCapOverride)
+        : (modDB.max(null, 'EvadeChanceMax') ?? evadeChanceCap);
     evadeChance = Math.max(0, Math.min(maxEvade, round(rawEvade)));
   }
 
@@ -566,19 +627,37 @@ export function calculateDefence(params: {
   const monsterCritMult =
     1 + 0.05 * (1 - evadeChance / 100) * 0.30 * (1 - critExtraDamageReduction / 100);
   const enemyPhysHitAfterCrit = enemyPhysHitDamage * monsterCritMult;
-  const armourPdr = calcArmourReduction(armour, enemyPhysHitAfterCrit, armourRatio);
+  const armourForPdr =
+    (armour +
+      (modDB.flag(null, 'ArmourAndEvasionForPDR') ? evasion : 0) +
+      (energyShield * modDB.sum('BASE', null, 'ESAddedToArmour')) / 100) *
+    modDB.more(null, 'ArmourDefendMult');
+  const armourPdr = calcArmourReduction(armourForPdr, enemyPhysHitAfterCrit, armourRatio);
   const extraPdr = modDB.sum('BASE', null, 'PhysicalDamageReduction');
+  const pdrCapOverride = modDB.override(null, 'PhysicalDamageReductionMax');
+  const effectivePdrCap =
+    typeof pdrCapOverride === 'number'
+      ? Math.min(dmgReductionCap, pdrCapOverride)
+      : dmgReductionCap;
   const physicalDamageReduction = Math.min(
-    dmgReductionCap,
+    effectivePdrCap,
     Math.max(0, armourPdr + extraPdr),
   );
 
-  const shieldBaseBlock = equippedBySlot['Weapon 2']?.armourData?.blockChance ?? 0;
-  const blockMax = Math.min(
-    blockChanceCap,
-    modDB.sum('BASE', null, 'BaseBlockChanceMax') + modDB.sum('BASE', null, 'BlockChanceMax') ||
-      75,
-  );
+  const shieldBlockOverride = modDB.override(null, 'ShieldBlockChanceOverride');
+  const shieldBaseBlock =
+    equippedBySlot['Weapon 2']?.type === 'Shield' && typeof shieldBlockOverride === 'number'
+      ? shieldBlockOverride
+      : (equippedBySlot['Weapon 2']?.armourData?.blockChance ?? 0);
+  const blockMaxOverride = modDB.override(null, 'BlockChanceMax');
+  const blockMax =
+    typeof blockMaxOverride === 'number'
+      ? Math.min(blockChanceCap, blockMaxOverride)
+      : Math.min(
+          blockChanceCap,
+          modDB.sum('BASE', null, 'BaseBlockChanceMax') + modDB.sum('BASE', null, 'BlockChanceMax') ||
+            75,
+        );
   const blockTotal = round(
     (shieldBaseBlock + modDB.sum('BASE', null, 'BlockChance')) *
       calcMod(modDB, null, 'BlockChance'),
@@ -670,7 +749,8 @@ export function calculateDefence(params: {
     if (!noRegen) {
       const baseRegen =
         modDB.sum('BASE', null, `${res}Regen`) +
-        (pool * modDB.sum('BASE', null, `${res}RegenPercent`)) / 100;
+        (pool * modDB.sum('BASE', null, `${res}RegenPercent`)) / 100 +
+        (res === 'Mana' ? (life * modDB.sum('BASE', null, 'ManaRegenFromLifePercent')) / 100 : 0);
       const inc = modDB.sum('INC', null, `${res}Regen`, `${res}RecoveryRate`);
       const more = modDB.more(null, `${res}Regen`, `${res}RecoveryRate`);
       rawRegen = round(baseRegen * (1 + inc / 100) * more, 1);
@@ -753,9 +833,11 @@ export function calculateDefence(params: {
     ? resists['Chaos']!.val + resists['Chaos']!.overCap
     : 0;
   const esToAilmentPct = modDB.sum('BASE', null, 'AilmentThresholdFromES');
+  const evaToAilmentPct = modDB.sum('BASE', null, 'AilmentThresholdFromEvasion');
   const ailmentBase =
     modDB.sum('BASE', null, 'AilmentThreshold', 'ElementalAilmentThreshold') +
-    (energyShield * esToAilmentPct) / 100;
+    (energyShield * esToAilmentPct) / 100 +
+    (evasion * evaToAilmentPct) / 100;
   const ailmentInc =
     modDB.sum('INC', null, 'AilmentThreshold', 'ElementalAilmentThreshold') + uncappedChaosInc;
   const ailmentMore = modDB.more(null, 'AilmentThreshold', 'ElementalAilmentThreshold');
@@ -783,11 +865,11 @@ export function calculateDefence(params: {
     }
 
     let mult = 1;
+    const isElem = dmgType !== 'Physical' && dmgType !== 'Chaos';
     if (dmgType === 'Physical') {
       mult = 1 - physicalDamageReduction / 100;
     } else {
       const resVal = resists[dmgType]?.val ?? 0;
-      const isElem = dmgType !== 'Chaos';
       // PoE 2 default monster elemental penetration (3%) cannot penetrate below 0% resistance
       const monsterElemPen = 3;
       const effRes = isElem && resVal > 0 ? Math.max(0, resVal - monsterElemPen) : resVal;
@@ -798,9 +880,21 @@ export function calculateDefence(params: {
         const elemPdr = calcArmourReduction(effectiveArmour, enemyPhysHitAfterCrit, armourRatio);
         mult *= 1 - elemPdr / 100;
       }
+      if (isElem) {
+        const evaAppliesPct = modDB.sum('BASE', null, 'EvasionAppliesToElementalDamageTaken');
+        if (evaAppliesPct > 0 && evasion > 0) {
+          const effectiveEva = evasion * (evaAppliesPct / 100);
+          const evaPdr = calcArmourReduction(effectiveEva, enemyPhysHitAfterCrit, armourRatio);
+          mult *= 1 - evaPdr / 100;
+        }
+      }
     }
 
-    const damageTakenMore = modDB.more(null, 'DamageTakenWhenHit');
+    const damageTakenNames = isElem
+      ? ['DamageTaken', 'ElementalDamageTaken', `${dmgType}DamageTaken`]
+      : ['DamageTaken', `${dmgType}DamageTaken`];
+    const damageTakenMore =
+      modDB.more(null, 'DamageTakenWhenHit') * modDB.more(null, ...damageTakenNames);
     return mult * damageTakenMore;
   };
 

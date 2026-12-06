@@ -143,6 +143,7 @@ function calcEnemyDamageMultiplier(
   armourRatio = 10,
   enemyPdrCap = 75,
   shockBonusInc = 0,
+  isCrit = false,
 ): number {
   let takenInc =
     enemyDB.sum(
@@ -175,6 +176,9 @@ function calcEnemyDamageMultiplier(
     );
     if (!isDot) {
       if (IS_ELEMENTAL[dmgType]) {
+        if (isCrit && resist > 0 && skillModList.flag(skillCfg, 'IgnoreElementalResistanceOnCrit')) {
+          resist = 0;
+        }
         pen = skillModList.sum(
           'BASE',
           skillCfg,
@@ -459,10 +463,16 @@ export function calculateOffence(params: {
     }
 
     const handAccuracy = Math.max(0, round(calcVal(skillModList, 'Accuracy', handCfg)));
-    const passHitChance =
+    const uncappedHitChance =
       isAttackSkill && !skillModList.flag(handCfg, 'CannotBeEvaded')
-        ? calcHitChance(defence.enemyEvasion, handAccuracy)
+        ? calcHitChance(defence.enemyEvasion, handAccuracy, true)
         : 100;
+    const passHitChance = Math.min(100, uncappedHitChance);
+    const excessHitCritPct = skillModList.sum('BASE', handCfg, 'CritChanceFromExcessAccuracy');
+    const excessHitCritBonus =
+      isAttackSkill && excessHitCritPct > 0 && uncappedHitChance > 100
+        ? ((uncappedHitChance - 100) * excessHitCritPct) / 100
+        : 0;
 
     let passCritChance = 0;
     let passCritMult = 0;
@@ -479,7 +489,8 @@ export function calculateOffence(params: {
       } else {
         const addedCrit =
           skillModList.sum('BASE', handCfg, 'CritChance') +
-          enemyDB.sum('BASE', undefined, 'SelfCritChance');
+          enemyDB.sum('BASE', undefined, 'SelfCritChance') +
+          excessHitCritBonus;
         const incCrit =
           skillModList.sum('INC', handCfg, 'CritChance') +
           enemyDB.sum('INC', undefined, 'SelfCritChance');
@@ -728,6 +739,7 @@ export function calculateOffence(params: {
           armourRatio,
           enemyPdrCap,
           shockBonusInc,
+          isCrit,
         );
         return {
           min: hitMin * effMult,

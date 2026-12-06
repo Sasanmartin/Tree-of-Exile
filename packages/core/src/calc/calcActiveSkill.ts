@@ -1222,6 +1222,11 @@ export function buildActiveSkillForGroup(
         grants_active_skill: true,
       },
     },
+    gemAttrReq: {
+      str: (activeGemDef?.reqStr ?? 0) > 0,
+      dex: (activeGemDef?.reqDex ?? 0) > 0,
+      int: (activeGemDef?.reqInt ?? 0) > 0,
+    },
     skillCond: {},
   };
 
