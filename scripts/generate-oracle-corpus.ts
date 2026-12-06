@@ -993,8 +993,8 @@ function buildCommunityBuilds(
     ascendancyId: 'Titan',
     ascendClassId: warrior.ascId,
     groups: [
-      makeSkillGroup('Mace Strike', [
-        makeGem(skills, 'Mace Strike', 'PlayerDefault1HMace', 'Melee1HMacePlayer', 20, 20),
+      makeSkillGroup('Leap Slam', [
+        makeGem(skills, 'Leap Slam', 'LeapSlam', 'LeapSlamPlayer', 20, 20),
         makeGem(skills, 'Heavy Swing', 'MeleePhysicalDamageSupport', 'SupportMeleePhysicalDamagePlayer', 1, 0),
         makeGem(skills, 'Rapid Attacks I', 'RapidAttacksSupport', 'SupportRapidAttacksPlayer', 1, 0),
       ]),

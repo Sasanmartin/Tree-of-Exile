@@ -45,8 +45,8 @@ Leeches 5% of Physical Damage as Life
 	</Items>
 	<Skills activeSkillSet="1">
 		<SkillSet id="1" title="Default">
-			<Skill enabled="true" label="Mace Strike" mainActiveSkill="1" includeInFullDPS="true" mainActiveSkillCalcs="1">
-				<Gem gemId="Metadata/Items/Gems/SkillGemPlayerDefault1HMace" skillId="Melee1HMacePlayer" nameSpec="Mace Strike" level="20" quality="20" enabled="true" variantId="PlayerDefault1HMace" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+			<Skill enabled="true" label="Leap Slam" mainActiveSkill="1" includeInFullDPS="true" mainActiveSkillCalcs="1">
+				<Gem gemId="Metadata/Items/Gems/SkillGemLeapSlam" skillId="LeapSlamPlayer" nameSpec="Leap Slam" level="20" quality="20" enabled="true" variantId="LeapSlam" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 				<Gem gemId="Metadata/Items/Gems/SkillGemMeleePhysicalDamageSupport" skillId="SupportMeleePhysicalDamagePlayer" nameSpec="Heavy Swing" level="1" quality="0" enabled="true" variantId="MeleePhysicalDamageSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 				<Gem gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" skillId="SupportRapidAttacksPlayer" nameSpec="Rapid Attacks I" level="1" quality="0" enabled="true" variantId="RapidAttacksSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
 			</Skill>

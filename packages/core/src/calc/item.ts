@@ -778,6 +778,14 @@ export function parseItem(
     const w = base.weapon;
     const attackSpeedInc = calcLocal(remainingMods, 'Speed', 'INC', ModFlag.Attack);
     const attackRate = round(w.AttackRateBase * (1 + attackSpeedInc / 100), 2);
+    let reloadTime = w.ReloadTimeBase;
+    if (w.ReloadTimeBase !== undefined) {
+      const localReloadInc =
+        calcLocal(remainingMods, 'ReloadSpeed', 'INC', 0) +
+        calcLocal(remainingMods, 'ReloadSpeed', 'INC', ModFlag.Attack) +
+        attackSpeedInc;
+      reloadTime = round(w.ReloadTimeBase / (1 + localReloadInc / 100), 2);
+    }
     const localIncElem = calcLocal(remainingMods, 'LocalElementalDamage', 'INC', 0);
     const physInc = calcLocal(remainingMods, 'PhysicalDamage', 'INC', 0);
 
@@ -830,7 +838,7 @@ export function parseItem(
       attackSpeedInc,
       critChance,
       range: w.Range,
-      ...(w.ReloadTimeBase !== undefined ? { reloadTime: w.ReloadTimeBase } : {}),
+      ...(reloadTime !== undefined ? { reloadTime } : {}),
       isOneHanded: !(base.tags?.['twohand'] || base.tags?.['two_hand_weapon']),
       physicalMin: dmgMin['Physical']!,
       physicalMax: dmgMax['Physical']!,
