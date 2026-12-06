@@ -57,6 +57,98 @@ function loadGameData(treeVersion: string): GameData {
   return { version: treeVersion, tree, skills, items };
 }
 
+function connectNodesViaBfs(
+  tree: PassiveTreePack,
+  seedNodes: number[],
+  targetIds: number[],
+  ascendancyName: string | null,
+): number[] {
+  const allocated: number[] = [];
+  const allocatedSet = new Set<number>();
+  for (const id of seedNodes) {
+    if (!allocatedSet.has(id)) {
+      allocatedSet.add(id);
+      allocated.push(id);
+    }
+  }
+
+  for (const targetId of targetIds) {
+    if (allocatedSet.has(targetId)) {
+      continue;
+    }
+
+    const prev = new Map<number, number | null>();
+    const queue: number[] = [];
+    for (const id of allocated) {
+      const node = tree.nodes[String(id)];
+      if (!node) continue;
+      if (ascendancyName !== null) {
+        if (node.ascendancyName === ascendancyName) {
+          prev.set(id, null);
+          queue.push(id);
+        }
+      } else if (!node.ascendancyName) {
+        prev.set(id, null);
+        queue.push(id);
+      }
+    }
+
+    let found = false;
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      if (curr === targetId) {
+        found = true;
+        break;
+      }
+      const rawNode = tree.nodes[String(curr)];
+      if (!rawNode) continue;
+
+      const neighbors =
+        (rawNode as unknown as { linkedId?: number[] }).linkedId ?? [];
+      for (const nb of neighbors) {
+        if (prev.has(nb)) continue;
+        const nbNode = tree.nodes[String(nb)];
+        if (!nbNode || nbNode.isOnlyImage || nbNode.type === 'OnlyImage') {
+          continue;
+        }
+        if (ascendancyName !== null) {
+          if (nbNode.ascendancyName !== ascendancyName) continue;
+        } else if (
+          nbNode.ascendancyName ||
+          nbNode.type === 'ClassStart' ||
+          nbNode.type === 'AscendClassStart'
+        ) {
+          continue;
+        }
+        prev.set(nb, curr);
+        queue.push(nb);
+      }
+    }
+
+    if (!found) {
+      throw new Error(
+        `No BFS path found in tree "${ascendancyName ?? 'main'}" to target node ${targetId}`,
+      );
+    }
+
+    const path: number[] = [];
+    let step: number | null = targetId;
+    while (step !== null) {
+      path.push(step);
+      step = prev.get(step) ?? null;
+    }
+    path.reverse();
+    for (const id of path) {
+      if (!allocatedSet.has(id)) {
+        allocatedSet.add(id);
+        allocated.push(id);
+      }
+    }
+  }
+
+  return allocated;
+}
+
 function collectConnectedTreeNodes(
   tree: PassiveTreePack,
   startNodeId: number,
@@ -511,6 +603,7 @@ function buildLadderBuilds(
     return {
       classId: Number(entry[0]),
       startNodeId: cls.startNodeId,
+      ascStartNodeId: asc?.startNodeId,
       ascId: asc?.ascendClassId ?? 1,
       connected30: collectConnectedTreeNodes(tree, cls.startNodeId, 30),
     };
@@ -518,6 +611,9 @@ function buildLadderBuilds(
 
   // Rung 8: Level 85 Ranger (Deadeye) — Dualstring Bow + Lightning Arrow + Evasion
   const ranger = getClassMeta('Ranger', 'Deadeye');
+  const deadeyeNodes = ranger.ascStartNodeId !== undefined
+    ? connectNodesViaBfs(tree, [ranger.ascStartNodeId], [12033], 'Deadeye')
+    : [12033];
   const rung8 = createClassLadderBuild({
     name: 'Rung 8: Ranger Deadeye Bow',
     level: 85,
@@ -525,7 +621,7 @@ function buildLadderBuilds(
     classId: ranger.classId,
     treeVersion: version,
     upstream: upstreamCommit,
-    nodes: [ranger.startNodeId, ...ranger.connected30, 12033],
+    nodes: [ranger.startNodeId, ...ranger.connected30, ...deadeyeNodes],
     ascendancyId: 'Deadeye',
     ascendClassId: ranger.ascId,
     groups: [
@@ -580,6 +676,9 @@ function buildLadderBuilds(
 
   // Rung 9: Level 85 Warrior (Titan) — Greatmace Sunder + Bleed + Armour
   const warrior = getClassMeta('Warrior', 'Titan');
+  const titanNodes = warrior.ascStartNodeId !== undefined
+    ? connectNodesViaBfs(tree, [warrior.ascStartNodeId], [12000, 24807], 'Titan')
+    : [12000, 24807];
   const rung9 = createClassLadderBuild({
     name: 'Rung 9: Warrior Titan Sunder',
     level: 85,
@@ -587,7 +686,7 @@ function buildLadderBuilds(
     classId: warrior.classId,
     treeVersion: version,
     upstream: upstreamCommit,
-    nodes: [warrior.startNodeId, ...warrior.connected30, 12000, 24807],
+    nodes: [warrior.startNodeId, ...warrior.connected30, ...titanNodes],
     ascendancyId: 'Titan',
     ascendClassId: warrior.ascId,
     groups: [
@@ -631,6 +730,9 @@ function buildLadderBuilds(
 
   // Rung 10: Level 85 Monk (Invoker) — Quarterstaff Ice Strike Crit Hybrid
   const monk = getClassMeta('Monk', 'Invoker');
+  const invokerNodes = monk.ascStartNodeId !== undefined
+    ? connectNodesViaBfs(tree, [monk.ascStartNodeId], [7621, 23587], 'Invoker')
+    : [7621, 23587];
   const rung10 = createClassLadderBuild({
     name: 'Rung 10: Monk Invoker Ice Strike',
     level: 85,
@@ -638,7 +740,7 @@ function buildLadderBuilds(
     classId: monk.classId,
     treeVersion: version,
     upstream: upstreamCommit,
-    nodes: [monk.startNodeId, ...monk.connected30, 7621, 23587],
+    nodes: [monk.startNodeId, ...monk.connected30, ...invokerNodes],
     ascendancyId: 'Invoker',
     ascendClassId: monk.ascId,
     groups: [
@@ -679,13 +781,19 @@ function buildLadderBuilds(
   rung10.itemSets[0]!.slots = { 'Weapon 1': 1, 'Body Armour': 2 };
 
   // Rung 11: Level 85 Sorceress (Stormweaver) — CI + Mind Over Matter + Eldritch Battery
+  const rung11MainNodes = connectNodesViaBfs(
+    tree,
+    [startNodeId],
+    [56349, 45918, 57513],
+    null,
+  );
   const rung11 = createSorceressLadderBuild({
     name: 'Rung 11: CI + MoM + EB Keystones',
     level: 85,
     sorceressClassId,
     treeVersion: version,
     upstream: upstreamCommit,
-    nodes: [startNodeId, ...stormweaverNodes, 56349, 45918, 57513],
+    nodes: [...rung11MainNodes, ...stormweaverNodes],
     ascendancyId: 'Stormweaver',
     ascendClassId: stormweaverAscId,
     groups: [makeSkillGroup('Arc', [arcLv20Q20, consideredCasting])],
@@ -713,6 +821,9 @@ function buildLadderBuilds(
 
   // Rung 12: Level 85 Witch (Infernalist) — Fireball Ignite + Skeletal Arsonist Spirit
   const witch = getClassMeta('Witch', 'Infernalist');
+  const infernalistNodes = witch.ascStartNodeId !== undefined
+    ? connectNodesViaBfs(tree, [witch.ascStartNodeId], [18348], 'Infernalist')
+    : [18348];
   const rung12 = createClassLadderBuild({
     name: 'Rung 12: Witch Infernalist Ignite + Spirit',
     level: 85,
@@ -720,7 +831,7 @@ function buildLadderBuilds(
     classId: witch.classId,
     treeVersion: version,
     upstream: upstreamCommit,
-    nodes: [witch.startNodeId, ...witch.connected30, 18348],
+    nodes: [witch.startNodeId, ...witch.connected30, ...infernalistNodes],
     ascendancyId: 'Infernalist',
     ascendClassId: witch.ascId,
     groups: [

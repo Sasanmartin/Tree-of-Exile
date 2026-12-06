@@ -2,7 +2,7 @@
 <PathOfBuilding2>
 	<Build level="85" mainSocketGroup="1" name="Rung 12: Witch Infernalist Ignite + Spirit" targetVersion="0_1" className="Witch" ascendClassName="Infernalist" viewMode="TREE"/>
 	<Tree activeSpec="1">
-		<Spec title="Default" treeVersion="0_5" classId="1" ascendClassId="1" classInternalId="1" ascendancyInternalId="Infernalist" secondaryAscendClassId="0" nodes="54447,4739,44871,18845,22419,30346,56216,1755,55807,18407,29695,34006,9485,41965,6686,47555,43736,15408,60685,51184,39886,53697,2254,1826,42736,3242,22314,29502,56935,3041,4748,18348" masteryEffects="">
+		<Spec title="Default" treeVersion="0_5" classId="1" ascendClassId="1" classInternalId="1" ascendancyInternalId="Infernalist" secondaryAscendClassId="0" nodes="54447,4739,44871,18845,22419,30346,56216,1755,55807,18407,29695,34006,9485,41965,6686,47555,43736,15408,60685,51184,39886,53697,2254,1826,42736,3242,22314,29502,56935,3041,4748,32699,7793,18348" masteryEffects="">
 			<Sockets/>
 			<Overrides>
 				<AttributeOverride strNodes="" dexNodes="" intNodes=""/>

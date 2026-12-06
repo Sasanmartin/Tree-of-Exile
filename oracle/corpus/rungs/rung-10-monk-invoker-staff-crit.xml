@@ -2,7 +2,7 @@
 <PathOfBuilding2>
 	<Build level="85" mainSocketGroup="1" name="Rung 10: Monk Invoker Ice Strike" targetVersion="0_1" className="Monk" ascendClassName="Invoker" viewMode="TREE"/>
 	<Tree activeSpec="1">
-		<Spec title="Default" treeVersion="0_5" classId="10" ascendClassId="2" classInternalId="10" ascendancyInternalId="Invoker" secondaryAscendClassId="0" nodes="44683,10364,52980,42857,55342,18970,44343,7576,20024,17248,11938,17366,55276,33866,44223,53960,39964,29361,13411,49220,8975,30555,48198,5702,34136,4157,14725,21336,36778,58182,61196,7621,23587" masteryEffects="">
+		<Spec title="Default" treeVersion="0_5" classId="10" ascendClassId="2" classInternalId="10" ascendancyInternalId="Invoker" secondaryAscendClassId="0" nodes="44683,10364,52980,42857,55342,18970,44343,7576,20024,17248,11938,17366,55276,33866,44223,53960,39964,29361,13411,49220,8975,30555,48198,5702,34136,4157,14725,21336,36778,58182,61196,9994,17268,7621,25434,23587" masteryEffects="">
 			<Sockets/>
 			<Overrides>
 				<AttributeOverride strNodes="" dexNodes="" intNodes=""/>
