@@ -427,7 +427,13 @@ export function SidebarPanel({
         </div>
       ) : sidebarTab === 'items' ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <ItemsPanel itemsPack={itemsPack} />
+          <ItemsPanel
+            tree={tree}
+            skills={skills}
+            itemsPack={itemsPack}
+            snapshot={snapshot}
+            platform={platform}
+          />
         </div>
       ) : sidebarTab === 'config' ? (
         <div className="min-h-0 flex-1 overflow-y-auto">

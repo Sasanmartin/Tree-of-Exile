@@ -6,12 +6,12 @@
 
 - **Latest Release Tag:** `v0.3.0` (commit `42e2b32`; `release-desktop.yml` [run 47664255079](https://github.com/Sasanmartin/Tree-of-Exile/actions/runs/47664255079) `success`)
 - **Active Branch:** `main`
-- **Last Verified Engine/Parity Commit:** Feature `B1` (updating on commit)
+- **Last Verified Engine/Parity Commit:** Feature `B2` (updating on commit)
 - **Baseline Metrics:**
   - Golden Oracle Parity (`check-golden.test.ts`): **16 / 16** builds passing (`rung-01`–`rung-12` + `community-01`–`community-04`) at `< 0.1%` tolerance
-  - Full Test Suite (`npm test`): **28 / 28** files, **169 / 169** tests passing
+  - Full Test Suite (`npm test`): **29 / 29** files, **172 / 172** tests passing
   - `ModParser` `0_5` Tree Coverage: **71.7%** (`4,342 / 6,058` lines)
-  - Benchmarks (`npm run bench`): `packLoadMs = 93.4 ms`, `singleCalcP50Ms = 1.27 ms`, `powerReportMs = 253.7 ms`
+  - Benchmarks (`npm run bench`): `packLoadMs = 102.5 ms`, `singleCalcP50Ms = 1.48 ms`, `powerReportMs = 282.5 ms`
 
 ---
 
@@ -23,7 +23,7 @@
 - [x] **A2** — Passive Tree Jewels & Radius Rings (`jewelRadii × 1.2`, Special uniques, spatial radius engine, disconnected allocation, canvas rings)
 - [x] **A3** — Flasks & Charms (`ModFlask`/`ModCharm` affixes, `FlaskEffect`/`CharmEffect` scaling, Belt charm slot budget, breakdown strip)
 - [x] **B1** — Per-Skill Weapon Set Binding & Dual-Branch Canvas Polish (`Auto | Set I | Set II`, inactive dimming, `0/1/2/X` hotkeys)
-- [ ] **B2** — Live Item Upgrade Evaluator (paste/clipboard `Δ DPS` / `Δ EHP` diff preview & 1-click equip)
+- [x] **B2** — Live Item Upgrade Evaluator (paste/clipboard `Δ DPS` / `Δ EHP` diff preview & 1-click equip)
 - [ ] **B3** — Vite Bundle Code-Splitting (`< 500 kB` chunks) & Interactive Browser Visual QA
 - [ ] **C1** — Expanded `ModParser` (`71.7%` → `>= 85%`) & 12-Class Ascendancy Audit
 - [ ] **C2** — 4 New Endgame Community Builds (`community-05`–`community-08`) & **20 / 20** Live Oracle Parity
@@ -77,10 +77,17 @@
 - **Key Files:** [build.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/schema/build.ts), [types.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/types.ts), [codec.ts](file:///home/sasanmartin/projects/PoE/packages/pob2/src/codec.ts), [codec.test.ts](file:///home/sasanmartin/projects/PoE/packages/pob2/src/codec.test.ts), [calcSetup.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcSetup.ts), [calcPerform.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcPerform.ts), [weaponSetBinding.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/weaponSetBinding.test.ts), [SkillsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/SkillsPanel.tsx), [TopToolbar.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/TopToolbar.tsx), [PassiveTreeCanvas.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/PassiveTreeCanvas.tsx), [PlannerApp.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/PlannerApp.tsx).
 - **Verification:** `npm run typecheck` (0 errors), `npm run lint` (0 violations across 39 runtime + 22 test files), `npm test` (28/28 files, 169/169 tests, 16/16 golden parity), `npm run bench` (`packLoadMs: 93.4ms`, `singleCalcP50Ms: 1.27ms`), `npm --workspace=@poe2/desktop run build` (`1715` modules).
 
+### B2 — Live Item Upgrade Evaluator (2026-12-06)
+- **Summary:**
+  - Added pure item upgrade evaluation in `itemUpgrade.ts` (`getCandidateSlotsForItem`, `buildCandidateWithItemInSlot`, `evaluateItemUpgrade`) computing exact non-mutating before/after `Δ DPS`, `Δ Full DPS`, `Δ EHP`, pool deltas (`Life`/`ES`/`Mana`/`Spirit`), defences (`AR`/`EV`/`Block`/`Deflect`), resistances, and movement speed, exported from `packages/core/src/index.ts`.
+  - Passed `tree`, `skills`, `snapshot`, and `platform` from `SidebarPanel.tsx` into `ItemsPanel.tsx`, and added **Evaluate Clipboard**, Item Pool **Compare**, Paste-tab **Paste from Clipboard**, slot selector (`Ring 1/2`, `Weapon 1/2`), live **Upgrade Impact** badge breakdown, and 1-click **Equip** without duplicating existing pool items.
+- **Key Files:** [itemUpgrade.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/itemUpgrade.ts), [itemUpgrade.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/itemUpgrade.test.ts), [index.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/index.ts), [SidebarPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/SidebarPanel.tsx), [ItemsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/ItemsPanel.tsx).
+- **Verification:** `npm run typecheck` (0 errors), `npm run lint` (0 violations across 40 runtime + 23 test files), `npm test` (29/29 files, 172/172 tests, 16/16 golden parity), `npm run bench` (`packLoadMs: 102.5ms`, `singleCalcP50Ms: 1.48ms`), `npm --workspace=@poe2/desktop run build` (`1716` modules).
+
 ---
 
 ## Next Concrete Step
 
-- **Next Feature:** **B2 — Live Item Upgrade Evaluator**
-  1. Add a pure upgrade-diff evaluator helper (`packages/core/src/calc/itemUpgrade.ts` + tests) that computes exact baseline vs candidate item `Δ DPS`, `Δ Full DPS`, `Δ EHP`, `Δ Life`, `Δ Mana`, `Δ ES`, `Δ Spirit`, and resist changes for any target slot via `calculateBuild`.
-  2. Integrate live paste/clipboard + craft/unique preview upgrade diff badges (`+DPS` / `+EHP` / `Δ Res`) and 1-click **Equip & Compare** action into [ItemsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/ItemsPanel.tsx).
+- **Next Feature:** **B3 — Vite Bundle Code-Splitting (`< 500 kB` chunks) & Interactive Browser Visual QA**
+  1. Configure manual chunk splitting / lazy modal/panel loading in `apps/desktop/vite.config.ts` and `packages/planner/` so the main JS bundle (`index-*.js`, currently `839.03 kB`) splits cleanly below Vite's `500 kB` chunk threshold with zero runtime warnings.
+  2. Start `npm --workspace=@poe2/desktop run dev` and run an interactive browser walkthrough via the `browser` subagent verifying Unique Presets, Full DPS, Minion summaries, Deflection/Recovery breakdowns, Build Compare, Jewel Radius rings, Flask/Charm badges, Weapon Set I/II switching, and the Live Item Upgrade Evaluator.

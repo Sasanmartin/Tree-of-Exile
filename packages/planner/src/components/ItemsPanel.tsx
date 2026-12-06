@@ -3,21 +3,28 @@ import * as Dialog from '@radix-ui/react-dialog';
 import {
   buildItemRaw,
   EQUIPMENT_SLOTS,
+  evaluateItemUpgrade,
+  getCandidateSlotsForItem,
   getPrimarySlot,
   isItemValidForSlot,
   parseItem,
   updateItemRunesInRaw,
+  type CalcSnapshot,
   type ItemBaseDef,
   type ItemsPack,
   type ParsedItem,
+  type PassiveTreePack,
+  type SkillsPack,
   type UniqueItemDef,
 } from '@poe2/core';
 import {
   AlertTriangle,
   Check,
+  ClipboardPaste,
   Edit3,
   Package,
   Plus,
+  Scale,
   Search,
   Shield,
   Swords,
@@ -25,6 +32,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import type { Platform } from '../platform';
 import { useBuildStore } from '../store/buildStore';
 import {
   CRAFT_ARCHETYPE_PRESETS,
@@ -37,7 +45,31 @@ import {
 import { RuneSocketPicker } from './RuneSocketPicker';
 
 export interface ItemsPanelProps {
+  tree?: PassiveTreePack | null;
+  skills?: SkillsPack | null;
   itemsPack?: ItemsPack | null;
+  snapshot?: CalcSnapshot | null;
+  platform?: Platform;
+}
+
+function formatSignedDelta(val: number, unit = '', decimals = 1): string {
+  const prefix = val > 0 ? '+' : '';
+  const abs = Math.abs(val);
+  const body =
+    abs >= 1_000_000
+      ? `${(val / 1_000_000).toFixed(2)}M`
+      : abs >= 10_000
+        ? `${(val / 1_000).toFixed(1)}k`
+        : Number.isInteger(val)
+          ? val.toLocaleString()
+          : Number(val.toFixed(decimals)).toLocaleString();
+  return `${prefix}${body}${unit}`;
+}
+
+function deltaToneClass(val: number): string {
+  if (val > 0) return 'border-emerald-500/45 bg-emerald-950/35 text-emerald-200';
+  if (val < 0) return 'border-rose-500/45 bg-rose-950/35 text-rose-200';
+  return 'border-zinc-700 bg-zinc-900 text-zinc-400';
 }
 
 const RARITY_STYLES: Record<ParsedItem['rarity'], string> = {
@@ -185,7 +217,13 @@ function createEmptyAffixSlots(): [SelectedAffixSlot, SelectedAffixSlot, Selecte
   ];
 }
 
-export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
+export function ItemsPanel({
+  tree,
+  skills,
+  itemsPack,
+  snapshot,
+  platform,
+}: ItemsPanelProps) {
   const build = useBuildStore((s) => s.build);
   const setActiveWeaponSet = useBuildStore((s) => s.setActiveWeaponSet);
   const addItem = useBuildStore((s) => s.addItem);
@@ -197,6 +235,8 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorMode, setEditorMode] = useState<'paste' | 'craft' | 'unique'>('paste');
   const [editingItemId, setEditingItemId] = useState<number | null>(null);
+  const [comparingPoolItemId, setComparingPoolItemId] = useState<number | null>(null);
+  const [clipboardNotice, setClipboardNotice] = useState<string | null>(null);
   const [targetSlot, setTargetSlot] = useState<string>('Weapon 1');
   const [rawTextDraft, setRawTextDraft] = useState('');
 
@@ -376,24 +416,21 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
     };
   }, [itemsPack?.uniques, itemsPack?.itemBases, uniqueSearchQuery, uniqueShowAllSlots, targetSlot]);
 
-  const livePreviewItem = useMemo(() => {
-    const raw =
-      editorMode === 'paste'
-        ? rawTextDraft
-        : editorMode === 'unique'
-          ? selectedUnique
-            ? buildUniqueRaw(selectedUnique, selectedUniqueVariant, selectedUniqueVersion)
-            : ''
-          : buildItemRaw({
-              rarity: craftRarity,
-              title: craftTitle,
-              baseName: craftBaseName,
-              quality: craftQuality,
-              socketCount: craftSockets,
-              explicits: craftModsText.split(/\r?\n/),
-            });
-    if (!raw.trim()) return null;
-    return parseItem(raw, itemsPack ?? undefined, targetSlot);
+  const liveDraftRaw = useMemo(() => {
+    return editorMode === 'paste'
+      ? rawTextDraft
+      : editorMode === 'unique'
+        ? selectedUnique
+          ? buildUniqueRaw(selectedUnique, selectedUniqueVariant, selectedUniqueVersion)
+          : ''
+        : buildItemRaw({
+            rarity: craftRarity,
+            title: craftTitle,
+            baseName: craftBaseName,
+            quality: craftQuality,
+            socketCount: craftSockets,
+            explicits: craftModsText.split(/\r?\n/),
+          });
   }, [
     editorMode,
     rawTextDraft,
@@ -406,12 +443,54 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
     craftQuality,
     craftSockets,
     craftModsText,
-    itemsPack,
-    targetSlot,
   ]);
+
+  const livePreviewItem = useMemo(() => {
+    if (!liveDraftRaw.trim()) return null;
+    return parseItem(liveDraftRaw, itemsPack ?? undefined, targetSlot);
+  }, [liveDraftRaw, itemsPack, targetSlot]);
+
+  const candidateSlots = useMemo(
+    () =>
+      livePreviewItem
+        ? getCandidateSlotsForItem(livePreviewItem, activeWeaponSet)
+        : [],
+    [livePreviewItem, activeWeaponSet],
+  );
+
+  const effectiveCompareSlot = useMemo(() => {
+    if (!livePreviewItem) return targetSlot;
+    if (isItemValidForSlot(livePreviewItem, targetSlot)) {
+      if (
+        activeWeaponSet === 2 &&
+        (targetSlot === 'Weapon 1' || targetSlot === 'Weapon 2')
+      ) {
+        return `${targetSlot} Swap`;
+      }
+      return targetSlot;
+    }
+    return candidateSlots[0] ?? targetSlot;
+  }, [livePreviewItem, targetSlot, activeWeaponSet, candidateSlots]);
+
+  const upgradeDiff = useMemo(() => {
+    if (!editorOpen || !tree || !skills || !liveDraftRaw.trim()) {
+      return null;
+    }
+    return evaluateItemUpgrade({
+      build,
+      candidateRaw: liveDraftRaw,
+      slot: effectiveCompareSlot,
+      tree,
+      skills,
+      itemsPack: itemsPack ?? undefined,
+      baselineSnapshot: snapshot ?? undefined,
+    });
+  }, [editorOpen, tree, skills, liveDraftRaw, build, effectiveCompareSlot, itemsPack, snapshot]);
 
   const openCreateDialogForSlot = (slotName: string) => {
     setEditingItemId(null);
+    setComparingPoolItemId(null);
+    setClipboardNotice(null);
     setTargetSlot(slotName);
     setEditorMode('paste');
     setUniqueSearchQuery('');
@@ -550,48 +629,92 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
     const existing = build.items[String(itemId)];
     if (!existing) return;
     setEditingItemId(itemId);
+    setComparingPoolItemId(null);
+    setClipboardNotice(null);
     setTargetSlot(slotName);
     setEditorMode('paste');
     setRawTextDraft(existing.raw);
     setEditorOpen(true);
   };
 
-  const handleSelectUniquePreset = (u: UniqueItemDef) => {
-    setSelectedUniqueId(u.id);
-    setSelectedUniqueVariant(u.variants?.length ?? 1);
-    setSelectedUniqueVersion(u.versions?.length ?? 1);
+  const openCompareDialogForPoolItem = (itemId: number, raw: string, fallbackSlot: string) => {
+    const parsed = parseItem(raw, itemsPack ?? undefined, fallbackSlot);
+    const detectedSlot = getCandidateSlotsForItem(parsed, activeWeaponSet)[0] ?? fallbackSlot;
+    setEditingItemId(null);
+    setComparingPoolItemId(itemId);
+    setClipboardNotice(null);
+    setTargetSlot(detectedSlot);
+    setEditorMode('paste');
+    setRawTextDraft(raw);
+    setEditorOpen(true);
+  };
+
+  const readClipboardItemText = async (): Promise<string | null> => {
+    try {
+      if (platform?.clipboard?.readText) {
+        const text = await platform.clipboard.readText();
+        if (text.trim().length > 0) return text;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+        const text = await navigator.clipboard.readText();
+        if (text.trim().length > 0) return text;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  };
+
+  const handleEvaluateClipboard = async () => {
+    const clipText = await readClipboardItemText();
+    setEditingItemId(null);
+    setComparingPoolItemId(null);
+    setEditorMode('paste');
+    if (clipText) {
+      const parsed = parseItem(clipText, itemsPack ?? undefined);
+      const detectedSlot =
+        getCandidateSlotsForItem(parsed, activeWeaponSet)[0] ??
+        (activeWeaponSet === 2 ? 'Weapon 1 Swap' : 'Weapon 1');
+      setTargetSlot(detectedSlot);
+      setRawTextDraft(clipText);
+      setClipboardNotice(null);
+    } else {
+      setClipboardNotice('Clipboard empty or blocked — paste copied PoE 2 item text below.');
+    }
+    setEditorOpen(true);
   };
 
   const handleSaveEditor = () => {
-    const finalRaw =
-      editorMode === 'paste'
-        ? rawTextDraft.trim()
-        : editorMode === 'unique'
-          ? selectedUnique
-            ? buildUniqueRaw(selectedUnique, selectedUniqueVariant, selectedUniqueVersion).trim()
-            : ''
-          : buildItemRaw({
-              rarity: craftRarity,
-              title: craftTitle,
-              baseName: craftBaseName,
-              quality: craftQuality,
-              socketCount: craftSockets,
-              explicits: craftModsText.split(/\r?\n/),
-            });
-
+    const finalRaw = liveDraftRaw.trim();
     if (!finalRaw) return;
 
     if (editingItemId !== null) {
       updateItem(editingItemId, finalRaw);
+    } else if (
+      comparingPoolItemId !== null &&
+      build.items[String(comparingPoolItemId)]?.raw.trim() === finalRaw
+    ) {
+      const parsed = parseItem(finalRaw, itemsPack ?? undefined);
+      const resolvedSlot = isItemValidForSlot(parsed, effectiveCompareSlot)
+        ? effectiveCompareSlot
+        : getCandidateSlotsForItem(parsed, activeWeaponSet)[0] ?? getPrimarySlot(parsed);
+      equipItem(resolvedSlot, comparingPoolItemId);
     } else {
       const newId = addItem(finalRaw);
       const parsed = parseItem(finalRaw, itemsPack ?? undefined);
-      const resolvedSlot = isItemValidForSlot(parsed, targetSlot)
-        ? targetSlot
-        : getPrimarySlot(parsed);
+      const resolvedSlot = isItemValidForSlot(parsed, effectiveCompareSlot)
+        ? effectiveCompareSlot
+        : getCandidateSlotsForItem(parsed, activeWeaponSet)[0] ?? getPrimarySlot(parsed);
       equipItem(resolvedSlot, newId);
     }
+    setComparingPoolItemId(null);
     setEditorOpen(false);
+  };
+
+  const handleSelectUniquePreset = (u: UniqueItemDef) => {
+    setSelectedUniqueId(u.id);
+    setSelectedUniqueVariant(u.variants?.length ?? 1);
+    setSelectedUniqueVersion(u.versions?.length ?? 1);
   };
 
   const handleChangeSocketedRune = (
@@ -648,18 +771,29 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
 
       {/* Equipped Slots */}
       <div>
-        <div className="mb-1.5 flex items-center justify-between">
+        <div className="mb-1.5 flex items-center justify-between gap-1.5">
           <h2 className="text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
             Equipped Slots
           </h2>
-          <button
-            type="button"
-            onClick={() => openCreateDialogForSlot(activeWeaponSet === 2 ? 'Weapon 1 Swap' : 'Weapon 1')}
-            className="inline-flex min-h-6 items-center gap-1 rounded border border-amber-500/50 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25"
-          >
-            <Plus className="h-3 w-3" aria-hidden="true" />
-            <span>Paste / Craft Item</span>
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void handleEvaluateClipboard()}
+              title="Read copied PoE 2 item from clipboard and evaluate DPS / EHP upgrade diff"
+              className="inline-flex min-h-6 items-center gap-1 rounded border border-sky-500/50 bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/25"
+            >
+              <ClipboardPaste className="h-3 w-3" aria-hidden="true" />
+              <span>Evaluate Clipboard</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openCreateDialogForSlot(activeWeaponSet === 2 ? 'Weapon 1 Swap' : 'Weapon 1')}
+              className="inline-flex min-h-6 items-center gap-1 rounded border border-amber-500/50 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25"
+            >
+              <Plus className="h-3 w-3" aria-hidden="true" />
+              <span>Paste / Craft</span>
+            </button>
+          </div>
         </div>
 
         <div className="space-y-1.5">
@@ -846,6 +980,19 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
                     )}
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
+                    {parsed.type !== 'Jewel' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openCompareDialogForPoolItem(id, parsed.raw, targetEquipSlot)
+                        }
+                        title="Preview +DPS / +EHP upgrade impact before equipping"
+                        className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-950/40 px-1.5 py-0.5 text-[10px] text-sky-200 hover:bg-sky-900/50"
+                      >
+                        <Scale className="h-2.5 w-2.5" aria-hidden="true" />
+                        <span>Compare</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => equipItem(targetEquipSlot, id)}
@@ -936,14 +1083,44 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
 
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
               {editorMode === 'paste' ? (
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-zinc-300">
-                    Raw Item Text
-                  </label>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[11px] font-medium text-zinc-300">
+                      Raw Item Text
+                    </label>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const clipText = await readClipboardItemText();
+                        if (clipText) {
+                          setComparingPoolItemId(null);
+                          setRawTextDraft(clipText);
+                          setClipboardNotice(null);
+                          const parsed = parseItem(clipText, itemsPack ?? undefined);
+                          const detected = getCandidateSlotsForItem(parsed, activeWeaponSet)[0];
+                          if (detected) setTargetSlot(detected);
+                        } else {
+                          setClipboardNotice('Clipboard empty or blocked — paste manually with Ctrl+V.');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-950/40 px-2 py-0.5 text-[10px] font-medium text-sky-200 hover:bg-sky-900/50"
+                    >
+                      <ClipboardPaste className="h-3 w-3" aria-hidden="true" />
+                      <span>Paste from Clipboard</span>
+                    </button>
+                  </div>
+                  {clipboardNotice && (
+                    <p className="rounded border border-amber-500/35 bg-amber-950/30 px-2 py-1 text-[10px] text-amber-200">
+                      {clipboardNotice}
+                    </p>
+                  )}
                   <textarea
-                    rows={10}
+                    rows={8}
                     value={rawTextDraft}
-                    onChange={(e) => setRawTextDraft(e.target.value)}
+                    onChange={(e) => {
+                      setRawTextDraft(e.target.value);
+                      if (clipboardNotice) setClipboardNotice(null);
+                    }}
                     placeholder="Paste copied item text from Path of Exile 2 or Path of Building 2..."
                     className="w-full rounded border border-zinc-700 bg-zinc-950 p-2.5 font-mono text-[11px] text-zinc-100 focus:border-amber-500 focus:outline-none"
                   />
@@ -1381,6 +1558,94 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
                   )}
                 </div>
               )}
+
+              {/* Live Upgrade Diff Preview */}
+              {upgradeDiff && (
+                <div className="rounded border border-sky-500/35 bg-slate-950/90 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Scale className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                      <span className="font-semibold text-sky-200">Upgrade Impact</span>
+                      <span className="text-[11px] text-zinc-400">
+                        vs. {upgradeDiff.replacedItemName ?? `Empty ${upgradeDiff.slot}`}
+                      </span>
+                    </div>
+                    {candidateSlots.length > 1 ? (
+                      <select
+                        aria-label="Compare Slot"
+                        value={upgradeDiff.slot}
+                        onChange={(e) => setTargetSlot(e.target.value)}
+                        className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200"
+                      >
+                        {candidateSlots.map((slotOpt) => (
+                          <option key={slotOpt} value={slotOpt}>
+                            Slot: {slotOpt}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                        {upgradeDiff.slot}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <span
+                      className={`rounded border px-2 py-1 font-mono text-[11px] font-semibold ${deltaToneClass(upgradeDiff.dpsDelta)}`}
+                    >
+                      DPS {formatSignedDelta(upgradeDiff.dpsDelta)} (
+                      {formatSignedDelta(upgradeDiff.dpsPercent, '%', 1)})
+                    </span>
+                    {Math.abs(upgradeDiff.fullDpsDelta - upgradeDiff.dpsDelta) >= 0.1 && (
+                      <span
+                        className={`rounded border px-2 py-1 font-mono text-[11px] font-semibold ${deltaToneClass(upgradeDiff.fullDpsDelta)}`}
+                      >
+                        Full {formatSignedDelta(upgradeDiff.fullDpsDelta)} (
+                        {formatSignedDelta(upgradeDiff.fullDpsPercent, '%', 1)})
+                      </span>
+                    )}
+                    <span
+                      className={`rounded border px-2 py-1 font-mono text-[11px] font-semibold ${deltaToneClass(upgradeDiff.ehpDelta)}`}
+                    >
+                      EHP {formatSignedDelta(upgradeDiff.ehpDelta, '', 0)} (
+                      {formatSignedDelta(upgradeDiff.ehpPercent, '%', 1)})
+                    </span>
+                  </div>
+
+                  {(() => {
+                    const secondaryDeltas: Array<[string, number, string]> = [
+                      ['Life', upgradeDiff.lifeDelta, ''],
+                      ['ES', upgradeDiff.esDelta, ''],
+                      ['Mana', upgradeDiff.manaDelta, ''],
+                      ['Spirit', upgradeDiff.spiritDelta, ''],
+                      ['AR', upgradeDiff.armourDelta, ''],
+                      ['EV', upgradeDiff.evasionDelta, ''],
+                      ['Block', upgradeDiff.blockDelta, '%'],
+                      ['Deflect', upgradeDiff.deflectDelta, '%'],
+                      ['Fire', upgradeDiff.fireResDelta, '%'],
+                      ['Cold', upgradeDiff.coldResDelta, '%'],
+                      ['Light', upgradeDiff.lightningResDelta, '%'],
+                      ['Chaos', upgradeDiff.chaosResDelta, '%'],
+                      ['Move', upgradeDiff.moveSpeedDelta, '%'],
+                    ];
+                    const nonZero = secondaryDeltas.filter(([, val]) => Math.abs(val) >= 0.1);
+                    if (nonZero.length === 0) return null;
+                    return (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {nonZero.map(([label, val, unit]) => (
+                          <span
+                            key={label}
+                            className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${deltaToneClass(val)}`}
+                          >
+                            {label} {formatSignedDelta(val, unit, 1)}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 border-t border-zinc-800 bg-zinc-950 px-4 py-3">
@@ -1398,7 +1663,15 @@ export function ItemsPanel({ itemsPack }: ItemsPanelProps) {
                 className="inline-flex items-center gap-1.5 rounded border border-amber-500/60 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{editingItemId !== null ? 'Save Changes' : 'Create & Equip'}</span>
+                <span>
+                  {editingItemId !== null
+                    ? 'Save Changes'
+                    : comparingPoolItemId !== null &&
+                        build.items[String(comparingPoolItemId)]?.raw.trim() ===
+                          liveDraftRaw.trim()
+                      ? `Equip to ${effectiveCompareSlot}`
+                      : 'Create & Equip'}
+                </span>
               </button>
             </div>
           </Dialog.Content>

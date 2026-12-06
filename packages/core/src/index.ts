@@ -6,6 +6,7 @@ export * from './calc/types';
 export * from './calc/modStore';
 export * from './calc/modParser';
 export * from './calc/item';
+export * from './calc/itemUpgrade';
 export * from './calc/calcSetup';
 export * from './calc/calcActiveSkill';
 export * from './calc/calcPerform';
