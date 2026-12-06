@@ -12,6 +12,7 @@ import {
   allocatePath,
   createEmptyBuild,
   deallocateCascade,
+  getDisconnectedAllocatableSources,
   switchAttributeNode,
 } from '@poe2/core';
 
@@ -225,14 +226,26 @@ export const useBuildStore = create<BuildStoreState>()(
       allocateNode: (tree, targetNodeId, allocMode, defaultAttribute) =>
         set((state) => ({
           build: updateActiveSpec(state.build, (spec) =>
-            allocatePath(tree, spec, targetNodeId, allocMode, defaultAttribute),
+            allocatePath(
+              tree,
+              spec,
+              targetNodeId,
+              allocMode,
+              defaultAttribute,
+              getDisconnectedAllocatableSources(tree, spec, state.build.items),
+            ),
           ),
         })),
 
       refundNode: (tree, targetNodeId) =>
         set((state) => ({
           build: updateActiveSpec(state.build, (spec) =>
-            deallocateCascade(tree, spec, targetNodeId),
+            deallocateCascade(
+              tree,
+              spec,
+              targetNodeId,
+              getDisconnectedAllocatableSources(tree, spec, state.build.items),
+            ),
           ),
         })),
 

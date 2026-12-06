@@ -500,6 +500,14 @@ const ALLOWED_AFFIX_TAGS = new Set([
   'amulet',
   'ring',
   'belt',
+  'jewel',
+  'strjewel',
+  'dexjewel',
+  'intjewel',
+  'radius_jewel',
+  'str_radius_jewel',
+  'dex_radius_jewel',
+  'int_radius_jewel',
 ]);
 
 interface RawModItemEntry {
@@ -507,16 +515,13 @@ interface RawModItemEntry {
   affix?: string;
   group?: string;
   level?: number;
+  nodeType?: number;
   weightKey?: string[];
   weightVal?: number[];
   [key: string]: unknown;
 }
 
-function extractAffixes(modItemPath: string): ItemAffixDef[] {
-  if (!fs.existsSync(modItemPath)) {
-    return [];
-  }
-  const raw = JSON.parse(fs.readFileSync(modItemPath, 'utf8')) as Record<string, RawModItemEntry>;
+function extractAffixes(modPaths: string[]): ItemAffixDef[] {
   const grouped = new Map<
     string,
     {
@@ -528,58 +533,69 @@ function extractAffixes(modItemPath: string): ItemAffixDef[] {
     }
   >();
 
-  for (const [id, entry] of Object.entries(raw)) {
-    if (!entry || (entry.type !== 'Prefix' && entry.type !== 'Suffix')) continue;
-    if (
-      id.includes('Influence') ||
-      id.includes('Veiled') ||
-      id.includes('Delve') ||
-      id.includes('Essence')
-    ) {
-      continue;
-    }
+  for (const modItemPath of modPaths) {
+    if (!fs.existsSync(modItemPath)) continue;
+    const raw = JSON.parse(fs.readFileSync(modItemPath, 'utf8')) as Record<string, RawModItemEntry>;
 
-    const statLines: string[] = [];
-    for (let i = 1; i <= 10; i++) {
-      const line = entry[String(i)];
-      if (typeof line === 'string' && line.trim().length > 0) {
-        statLines.push(line.trim());
+    for (const [id, entry] of Object.entries(raw)) {
+      if (!entry || (entry.type !== 'Prefix' && entry.type !== 'Suffix')) continue;
+      if (
+        id.includes('Influence') ||
+        id.includes('Veiled') ||
+        id.includes('Delve') ||
+        id.includes('Essence')
+      ) {
+        continue;
       }
-    }
-    if (statLines.length === 0) continue;
 
-    const wk = Array.isArray(entry.weightKey) ? entry.weightKey : [];
-    const wv = Array.isArray(entry.weightVal) ? entry.weightVal : [];
-    const matchedTags: string[] = [];
-    for (let i = 0; i < wk.length; i++) {
-      const tag = wk[i];
-      if (tag && (wv[i] ?? 0) > 0 && ALLOWED_AFFIX_TAGS.has(tag)) {
-        matchedTags.push(tag);
+      const statLines: string[] = [];
+      const radiusPrefix =
+        entry.nodeType === 1
+          ? 'Small Passive Skills in Radius also grant '
+          : entry.nodeType === 2
+            ? 'Notable Passive Skills in Radius also grant '
+            : '';
+      for (let i = 1; i <= 10; i++) {
+        const line = entry[String(i)];
+        if (typeof line === 'string' && line.trim().length > 0) {
+          statLines.push(`${radiusPrefix}${line.trim()}`);
+        }
       }
-    }
-    if (matchedTags.length === 0) continue;
+      if (statLines.length === 0) continue;
 
-    const groupName = entry.group || id;
-    const key = `${entry.type}:${groupName}`;
-    let bucket = grouped.get(key);
-    if (!bucket) {
-      bucket = {
-        group: groupName,
-        affixName: entry.affix || groupName,
-        type: entry.type,
-        tags: new Set<string>(),
-        tiers: [],
-      };
-      grouped.set(key, bucket);
+      const wk = Array.isArray(entry.weightKey) ? entry.weightKey : [];
+      const wv = Array.isArray(entry.weightVal) ? entry.weightVal : [];
+      const matchedTags: string[] = [];
+      for (let i = 0; i < wk.length; i++) {
+        const tag = wk[i];
+        if (tag && (wv[i] ?? 0) > 0 && ALLOWED_AFFIX_TAGS.has(tag)) {
+          matchedTags.push(tag);
+        }
+      }
+      if (matchedTags.length === 0) continue;
+
+      const groupName = entry.group || id;
+      const key = `${entry.type}:${groupName}`;
+      let bucket = grouped.get(key);
+      if (!bucket) {
+        bucket = {
+          group: groupName,
+          affixName: entry.affix || groupName,
+          type: entry.type,
+          tags: new Set<string>(),
+          tiers: [],
+        };
+        grouped.set(key, bucket);
+      }
+      for (const tag of matchedTags) {
+        bucket.tags.add(tag);
+      }
+      bucket.tiers.push({
+        id,
+        level: typeof entry.level === 'number' ? entry.level : 1,
+        statLines,
+      });
     }
-    for (const tag of matchedTags) {
-      bucket.tags.add(tag);
-    }
-    bucket.tiers.push({
-      id,
-      level: typeof entry.level === 'number' ? entry.level : 1,
-      statLines,
-    });
   }
 
   const result: ItemAffixDef[] = [];
@@ -677,8 +693,169 @@ function extractUniques(
     }
   }
 
+  uniques.push(
+    ...extractSpecialUniqueJewels(
+      path.join(path.dirname(uniquesDir), 'ModItemExclusive.lua'),
+      path.join(path.dirname(path.dirname(uniquesDir)), 'TreeData', '0_5', 'tree.json'),
+    ),
+  );
+
   uniques.sort((a, b) => a.name.localeCompare(b.name) || a.baseName.localeCompare(b.baseName));
   return uniques;
+}
+
+function extractSpecialUniqueJewels(
+  modExclusivePath: string,
+  treeJsonPath: string,
+): UniqueItemDef[] {
+  const specials: UniqueItemDef[] = [];
+
+  // 1. Against the Darkness (Time-Lost Diamond, Generated.lua#L15-L53)
+  if (fs.existsSync(modExclusivePath)) {
+    const src = fs.readFileSync(modExclusivePath, 'utf8');
+    const entries: Array<{ name: string; nodeType: number; stat: string }> = [];
+    const re =
+      /\["UniqueJewelRadius([^"]+)"\]\s*=\s*\{[^\n]*?affix\s*=\s*"",\s*"([^"]+)"[^\n]*?\bnodeType\s*=\s*(\d+)/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(src)) !== null) {
+      const nodeType = Number(m[3] ?? 0);
+      if (nodeType !== 1 && nodeType !== 2) continue;
+      const prettyName = m[1]!.replace(/([a-z])([A-Z])/g, '$1 $2').replace('Strenth', 'Strength');
+      entries.push({ name: prettyName, nodeType, stat: m[2]! });
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    if (entries.length > 0) {
+      const variants = entries.map((e) => e.name);
+      const rawLines = [
+        'Rarity: UNIQUE',
+        'Against the Darkness',
+        'Time-Lost Diamond',
+        'Source: Drops from unique{Zarokh, the Temporal}',
+        'Limited to: 1',
+        'Has Alt Variant: true',
+        ...variants.map((v) => `Variant: ${v}`),
+        'Selected Variant: 2',
+        'Selected Alt Variant: 13',
+        'Radius: Small',
+        'Implicits: 0',
+        ...entries.map(
+          (e, idx) =>
+            `{variant:${idx + 1}}${
+              e.nodeType === 1
+                ? 'Small Passive Skills in Radius also grant '
+                : 'Notable Passive Skills in Radius also grant '
+            }${e.stat}`,
+        ),
+      ];
+      specials.push({
+        id: 'Against the Darkness::Time-Lost Diamond',
+        name: 'Against the Darkness',
+        baseName: 'Time-Lost Diamond',
+        type: 'Jewel',
+        subType: 'Radius',
+        slotCategory: 'Jewel',
+        source: 'Drops from unique{Zarokh, the Temporal}',
+        variants,
+        hasAltVariant: true,
+        raw: rawLines.join('\n'),
+      });
+    }
+  }
+
+  // 2. From Nothing (Diamond, Generated.lua#L55-L77)
+  if (fs.existsSync(treeJsonPath)) {
+    const rawTree = JSON.parse(fs.readFileSync(treeJsonPath, 'utf8')) as {
+      nodes: Record<string, { name?: string; isKeystone?: boolean }>;
+    };
+    const keystones = Array.from(
+      new Set(
+        Object.values(rawTree.nodes)
+          .filter((n) => n.isKeystone && n.name && n.name !== 'Acrobatics' && n.name !== 'Walker of the Wilds')
+          .map((n) => n.name!),
+      ),
+    ).sort((a, b) => a.localeCompare(b));
+    if (keystones.length > 0) {
+      const rawLines = [
+        'Rarity: UNIQUE',
+        'From Nothing',
+        'Diamond',
+        'Source: Drops from unique{The King in the Mists} in normal{Crux of Nothingness}',
+        'Limited to: 1',
+        'Radius: Small',
+        ...keystones.map((k) => `Variant: ${k}`),
+        'Selected Variant: 1',
+        'Implicits: 0',
+        ...keystones.map(
+          (k, idx) =>
+            `{variant:${idx + 1}}Passives in radius of ${k} can be Allocated without being connected to your tree`,
+        ),
+        'Corrupted',
+      ];
+      specials.push({
+        id: 'From Nothing::Diamond',
+        name: 'From Nothing',
+        baseName: 'Diamond',
+        type: 'Jewel',
+        slotCategory: 'Jewel',
+        source: 'Drops from unique{The King in the Mists} in normal{Crux of Nothingness}',
+        variants: keystones,
+        raw: rawLines.join('\n'),
+      });
+    }
+  }
+
+  // 3. Megalomaniac & Prism of Belief curated templates (Generated.lua#L79+)
+  specials.push({
+    id: 'Prism of Belief::Diamond',
+    name: 'Prism of Belief',
+    baseName: 'Diamond',
+    type: 'Jewel',
+    slotCategory: 'Jewel',
+    source: 'Drops from unique{The Arbiter of Ash}',
+    variants: ['Arc', 'Spark', 'Explosive Shot', 'Skeletal Arsonist', 'Leap Slam'],
+    raw: [
+      'Rarity: UNIQUE',
+      'Prism of Belief',
+      'Diamond',
+      'Source: Drops from unique{The Arbiter of Ash}',
+      'Limited to: 1',
+      'Variant: Arc',
+      'Variant: Spark',
+      'Variant: Explosive Shot',
+      'Variant: Skeletal Arsonist',
+      'Variant: Leap Slam',
+      'Selected Variant: 1',
+      'Implicits: 0',
+      '{variant:1}+(1-3) to Level of all Arc Skills',
+      '{variant:2}+(1-3) to Level of all Spark Skills',
+      '{variant:3}+(1-3) to Level of all Explosive Shot Skills',
+      '{variant:4}+(1-3) to Level of all Skeletal Arsonist Skills',
+      '{variant:5}+(1-3) to Level of all Leap Slam Skills',
+      'Corrupted',
+    ].join('\n'),
+  });
+
+  specials.push({
+    id: 'Megalomaniac::Diamond',
+    name: 'Megalomaniac',
+    baseName: 'Diamond',
+    type: 'Jewel',
+    slotCategory: 'Jewel',
+    source: 'Drops in The Simulacrum',
+    raw: [
+      'Rarity: UNIQUE',
+      'Megalomaniac',
+      'Diamond',
+      'Source: Drops in The Simulacrum',
+      'Limited to: 1',
+      'Implicits: 0',
+      'Allocates Pure Energy',
+      'Allocates Remorseless',
+      'Corrupted',
+    ].join('\n'),
+  });
+
+  return specials;
 }
 
 function main() {
@@ -690,6 +867,8 @@ function main() {
       : '/home/sasanmartin/.gemini/antigravity/brain/3b795627-b858-4850-8c9c-aa44b2ed665d/scratch/PathOfBuilding-PoE2/src';
   const modItemDumpPath =
     '/home/sasanmartin/.gemini/antigravity/brain/3b795627-b858-4850-8c9c-aa44b2ed665d/scratch/pob2-raw-dumps/mod_item.json';
+  const modJewelDumpPath =
+    '/home/sasanmartin/.gemini/antigravity/brain/3b795627-b858-4850-8c9c-aa44b2ed665d/scratch/pob2-raw-dumps/mod_jewel.json';
 
   const basesDir = path.join(pob2SrcDir, 'Data', 'Bases');
   const itemBases: Record<string, ItemBaseDef> = {};
@@ -709,7 +888,7 @@ function main() {
 
   const runesPath = path.join(pob2SrcDir, 'Data', 'ModRunes.lua');
   const runes = extractRunes(fs.readFileSync(runesPath, 'utf8'));
-  const affixes = extractAffixes(modItemDumpPath);
+  const affixes = extractAffixes([modItemDumpPath, modJewelDumpPath]);
   const uniques = extractUniques(path.join(pob2SrcDir, 'Data', 'Uniques'), itemBases);
 
   const miscSrc = fs.readFileSync(path.join(pob2SrcDir, 'Data', 'Misc.lua'), 'utf8');

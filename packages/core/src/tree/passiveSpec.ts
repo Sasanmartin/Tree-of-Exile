@@ -427,6 +427,26 @@ function buildAllocatedModeMap(
   return modeMap;
 }
 
+export type DisconnectedAllocatableInput =
+  | ReadonlySet<number>
+  | ReadonlyMap<number, ReadonlySet<number>>;
+
+function isNodeDisconnectedAllocatable(
+  disconnected: DisconnectedAllocatableInput | undefined,
+  nodeId: number,
+  excludedSources?: ReadonlySet<number>,
+): boolean {
+  if (!disconnected) return false;
+  if (disconnected instanceof Set) {
+    return (disconnected as ReadonlySet<number>).has(nodeId);
+  }
+  for (const [sourceSocketId, nodeSet] of (disconnected as ReadonlyMap<number, ReadonlySet<number>>).entries()) {
+    if (excludedSources?.has(sourceSocketId)) continue;
+    if (nodeSet.has(nodeId)) return true;
+  }
+  return false;
+}
+
 /**
  * Internal reachability helper operating on a precomputed `allocatedModes` map.
  *
@@ -438,6 +458,8 @@ function canNodeReachStartInMap(
   allocatedModes: ReadonlyMap<number, AllocMode>,
   nodeId: number,
   modeOverride?: AllocMode,
+  disconnectedAllocatable?: DisconnectedAllocatableInput,
+  excludedDisconnectedSources?: ReadonlySet<number>,
 ): boolean {
   const startNode = getNode(tree, nodeId);
   if (!startNode || startNode.type === 'OnlyImage' || startNode.isOnlyImage) {
@@ -518,6 +540,11 @@ function canNodeReachStartInMap(
   if (isClassStartNode(startNode)) {
     return classStartNodeId !== undefined && nodeId === classStartNodeId;
   }
+  if (
+    isNodeDisconnectedAllocatable(disconnectedAllocatable, nodeId, excludedDisconnectedSources)
+  ) {
+    return true;
+  }
 
   const visited = new Set<number>([nodeId]);
   const queue: number[] = [nodeId];
@@ -545,6 +572,11 @@ function canNodeReachStartInMap(
       const otherMode = allocatedModes.get(otherId)!;
       if (!canPathThroughAllocMode(mode, otherMode)) continue;
       if (!areUnlockConstraintsMet(allocatedSet, otherNode)) continue;
+      if (
+        isNodeDisconnectedAllocatable(disconnectedAllocatable, otherId, excludedDisconnectedSources)
+      ) {
+        return true;
+      }
 
       visited.add(otherId);
       queue.push(otherId);
@@ -566,12 +598,20 @@ export function findStartFromNode(
   spec: TreeSpec,
   nodeId: number,
   allocMode?: AllocMode,
+  disconnectedAllocatable?: DisconnectedAllocatableInput,
 ): boolean {
   const allocatedModes = buildAllocatedModeMap(tree, spec);
   if (!allocatedModes.has(nodeId) && allocMode === undefined) {
     return false;
   }
-  return canNodeReachStartInMap(tree, spec, allocatedModes, nodeId, allocMode);
+  return canNodeReachStartInMap(
+    tree,
+    spec,
+    allocatedModes,
+    nodeId,
+    allocMode,
+    disconnectedAllocatable,
+  );
 }
 
 /**
@@ -588,6 +628,7 @@ export function getAllocationPath(
   spec: TreeSpec,
   targetNodeId: number,
   allocMode: AllocMode,
+  disconnectedAllocatable?: DisconnectedAllocatableInput,
 ): number[] {
   const targetNode = getNode(tree, targetNodeId);
   if (!targetNode || targetNode.type === 'OnlyImage' || targetNode.isOnlyImage) {
@@ -629,8 +670,11 @@ export function getAllocationPath(
     }
   }
 
-  // Free-allocate nodes whose unlock constraints are met can be allocated directly without graph edges
-  if (targetNode.isFreeAllocate) {
+  // Free-allocate nodes or nodes within From Nothing / Controlled Metamorphosis radius can be allocated directly
+  if (
+    targetNode.isFreeAllocate ||
+    (!targetAscName && isNodeDisconnectedAllocatable(disconnectedAllocatable, targetNodeId))
+  ) {
     return [targetNodeId];
   }
 
@@ -729,6 +773,7 @@ export function getCascadeRefundNodes(
   tree: PassiveTreePack,
   spec: TreeSpec,
   targetNodeId: number,
+  disconnectedAllocatable?: DisconnectedAllocatableInput,
 ): number[] {
   if (!spec.nodes.includes(targetNodeId)) {
     return [];
@@ -751,12 +796,18 @@ export function getCascadeRefundNodes(
 
     if (effectiveMode !== 0) {
       initialSupportedModes.set(nodeId, [effectiveMode]);
-    } else if ( canNodeReachStartInMap(tree, spec, initialModes, nodeId, 0) ) {
+    } else if (
+      canNodeReachStartInMap(tree, spec, initialModes, nodeId, 0, disconnectedAllocatable)
+    ) {
       initialSupportedModes.set(nodeId, [0]);
     } else {
       const fallbackModes: AllocMode[] = [];
-      if (canNodeReachStartInMap(tree, spec, initialModes, nodeId, 1)) fallbackModes.push(1);
-      if (canNodeReachStartInMap(tree, spec, initialModes, nodeId, 2)) fallbackModes.push(2);
+      if (canNodeReachStartInMap(tree, spec, initialModes, nodeId, 1, disconnectedAllocatable)) {
+        fallbackModes.push(1);
+      }
+      if (canNodeReachStartInMap(tree, spec, initialModes, nodeId, 2, disconnectedAllocatable)) {
+        fallbackModes.push(2);
+      }
       initialSupportedModes.set(nodeId, fallbackModes.length > 0 ? fallbackModes : [0]);
     }
   }
@@ -782,7 +833,15 @@ export function getCascadeRefundNodes(
 
       const requiredModes = initialSupportedModes.get(nodeId) ?? [currentModes.get(nodeId) ?? 0];
       const stillReachable = requiredModes.some((m) =>
-        canNodeReachStartInMap(tree, spec, currentModes, nodeId, m),
+        canNodeReachStartInMap(
+          tree,
+          spec,
+          currentModes,
+          nodeId,
+          m,
+          disconnectedAllocatable,
+          removedIds,
+        ),
       );
 
       if (!stillReachable) {
@@ -910,8 +969,9 @@ export function allocatePath(
   targetNodeId: number,
   allocMode: AllocMode,
   defaultAttribute?: AttributeChoice,
+  disconnectedAllocatable?: DisconnectedAllocatableInput,
 ): TreeSpec {
-  const path = getAllocationPath(tree, spec, targetNodeId, allocMode);
+  const path = getAllocationPath(tree, spec, targetNodeId, allocMode, disconnectedAllocatable);
   if (path.length === 0) {
     return spec;
   }
@@ -981,8 +1041,9 @@ export function deallocateCascade(
   tree: PassiveTreePack,
   spec: TreeSpec,
   targetNodeId: number,
+  disconnectedAllocatable?: DisconnectedAllocatableInput,
 ): TreeSpec {
-  const refundNodes = getCascadeRefundNodes(tree, spec, targetNodeId);
+  const refundNodes = getCascadeRefundNodes(tree, spec, targetNodeId, disconnectedAllocatable);
   if (refundNodes.length === 0) {
     return spec;
   }

@@ -19,10 +19,15 @@ import {
   getAscendancyStartNodeId,
   getCascadeRefundNodes,
   getDefaultAttributeForClass,
+  getDisconnectedAllocatableSources,
   getEffectiveAllocMode,
   getNodeAllocMode,
   getNodeAttributeChoice,
+  getNodesInJewelRadius,
+  parseItem,
+  resolveJewelRadiusDef,
   resolveSwitchableNode,
+  type ResolvedJewelRadius,
 } from '@poe2/core';
 import type { Platform } from '../platform';
 import { useBuildStore } from '../store/buildStore';
@@ -43,6 +48,19 @@ export interface PassiveTreeCanvasProps {
   itemsPack?: ItemsPack | null;
   platform?: Platform;
   snapshot?: CalcSnapshot | null;
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length === 6) {
+    const r = Number.parseInt(clean.slice(0, 2), 16);
+    const g = Number.parseInt(clean.slice(2, 4), 16);
+    const b = Number.parseInt(clean.slice(4, 6), 16);
+    if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+  }
+  return `rgba(34, 211, 238, ${alpha})`;
 }
 
 function getMetricDelta(
@@ -194,6 +212,7 @@ export function PassiveTreeCanvas({
   const searchQuery = useUiStore((s) => s.searchQuery);
   const activeSearchMatchIndex = useUiStore((s) => s.activeSearchMatchIndex);
   const hoveredNodeId = useUiStore((s) => s.hoveredNodeId);
+  const jewelPopover = useUiStore((s) => s.jewelPopover);
   const cameraTarget = useUiStore((s) => s.cameraTarget);
   const pinnedComparison = useUiStore((s) => s.pinnedComparison);
   const powerHeatmapEnabled = useUiStore((s) => s.powerHeatmapEnabled);
@@ -388,6 +407,61 @@ export function PassiveTreeCanvas({
     return max;
   }, [powerHeatmapEnabled, powerNodeScores, powerReportMetric]);
 
+  const disconnectedSources = useMemo(
+    () => getDisconnectedAllocatableSources(tree, spec, build.items, itemsPack ?? undefined),
+    [tree, spec, build.items, itemsPack],
+  );
+
+  const activeRadiusOverlays = useMemo(() => {
+    const overlays: Array<{
+      resolved: ResolvedJewelRadius;
+      centerX: number;
+      centerY: number;
+      inRadiusIds: Set<number>;
+    }> = [];
+    for (const [socketIdStr, itemId] of Object.entries(spec.sockets ?? {})) {
+      const socketNodeId = Number(socketIdStr);
+      if (!Number.isFinite(socketNodeId) || !allocatedModeMap.has(socketNodeId)) continue;
+      if (!visibleNodeIdSet.has(socketNodeId)) continue;
+      const stored = build.items?.[String(itemId)];
+      if (!stored?.raw) continue;
+      const parsed = parseItem(stored.raw, itemsPack ?? undefined, `Jewel ${socketNodeId}`);
+      const resolved = resolveJewelRadiusDef(tree, socketNodeId, parsed);
+      if (!resolved) continue;
+      const centerNode = tree.nodes[String(resolved.centerNodeId)];
+      if (!centerNode) continue;
+      const nodesInRadius = getNodesInJewelRadius(tree, resolved.centerNodeId, resolved);
+      overlays.push({
+        resolved,
+        centerX: centerNode.x,
+        centerY: centerNode.y,
+        inRadiusIds: new Set(nodesInRadius.all.map((n) => n.id)),
+      });
+    }
+    return overlays;
+  }, [tree, spec.sockets, allocatedModeMap, visibleNodeIdSet, build.items, itemsPack]);
+
+  const focusedSocketId = useMemo(() => {
+    if (jewelPopover?.nodeId !== undefined && jewelPopover?.nodeId !== null) {
+      return jewelPopover.nodeId;
+    }
+    if (hoveredNodeId !== null && spec.sockets?.[String(hoveredNodeId)] !== undefined) {
+      return hoveredNodeId;
+    }
+    return null;
+  }, [jewelPopover, hoveredNodeId, spec.sockets]);
+
+  const highlightedRadiusColorByNodeId = useMemo(() => {
+    const map = new Map<number, string>();
+    if (focusedSocketId === null) return map;
+    const overlay = activeRadiusOverlays.find((o) => o.resolved.socketNodeId === focusedSocketId);
+    if (!overlay) return map;
+    for (const id of overlay.inRadiusIds) {
+      map.set(id, overlay.resolved.color);
+    }
+    return map;
+  }, [activeRadiusOverlays, focusedSocketId]);
+
   // Hover Path & Refund Previews (only recomputed when hoveredNodeId, spec, or allocMode changes)
   const { previewPathIds, previewRefundIds, previewPathSet, previewRefundSet } = useMemo(() => {
     if (hoveredNodeId === null) {
@@ -401,7 +475,12 @@ export function PassiveTreeCanvas({
 
     const isAllocated = getNodeAllocMode(spec, hoveredNodeId) !== null;
     if (isAllocated) {
-      const refundIds = getCascadeRefundNodes(tree, spec, hoveredNodeId);
+      const refundIds = getCascadeRefundNodes(
+        tree,
+        spec,
+        hoveredNodeId,
+        disconnectedSources,
+      );
       return {
         previewPathIds: [] as number[],
         previewRefundIds: refundIds,
@@ -409,7 +488,13 @@ export function PassiveTreeCanvas({
         previewRefundSet: new Set<number>(refundIds),
       };
     } else {
-      const pathIds = getAllocationPath(tree, spec, hoveredNodeId, allocMode);
+      const pathIds = getAllocationPath(
+        tree,
+        spec,
+        hoveredNodeId,
+        allocMode,
+        disconnectedSources,
+      );
       return {
         previewPathIds: pathIds,
         previewRefundIds: [] as number[],
@@ -417,7 +502,7 @@ export function PassiveTreeCanvas({
         previewRefundSet: new Set<number>(),
       };
     }
-  }, [tree, spec, hoveredNodeId, allocMode]);
+  }, [tree, spec, hoveredNodeId, allocMode, disconnectedSources]);
 
   // Lazy debounced hovered-node delta computation using worker-cached cloneCalcEnv
   useEffect(() => {
@@ -847,6 +932,47 @@ export function PassiveTreeCanvas({
 
     const firstPathNodeId = previewPathIds.length > 0 ? previewPathIds[0] : undefined;
 
+    // 0. Render Socketed Jewel Radius Circles & Annulus Rings
+    for (const overlay of activeRadiusOverlays) {
+      const { resolved, centerX, centerY } = overlay;
+      const isFocused = focusedSocketId === resolved.socketNodeId;
+      const dash = Math.max(18, 8 / camera.zoom);
+      const gap = Math.max(12, 5 / camera.zoom);
+      const lineW = Math.max(5, (isFocused ? 2.6 : 1.7) / camera.zoom);
+
+      ctx.save();
+      if (resolved.inner > 0) {
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, resolved.outer, 0, Math.PI * 2, false);
+        ctx.arc(centerX, centerY, resolved.inner, 0, Math.PI * 2, true);
+        ctx.fillStyle = hexToRgba(resolved.color, isFocused ? 0.14 : 0.07);
+        ctx.fill('evenodd');
+
+        ctx.setLineDash([dash, gap]);
+        ctx.strokeStyle = hexToRgba(resolved.color, isFocused ? 0.88 : 0.48);
+        ctx.lineWidth = lineW;
+
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, resolved.outer, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, resolved.inner, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, resolved.outer, 0, Math.PI * 2);
+        ctx.fillStyle = hexToRgba(resolved.color, isFocused ? 0.11 : 0.05);
+        ctx.fill();
+
+        ctx.setLineDash([dash, gap]);
+        ctx.strokeStyle = hexToRgba(resolved.color, isFocused ? 0.88 : 0.48);
+        ctx.lineWidth = lineW;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // 1. Render Connection Edges
     for (const nodeA of visibleNodes) {
       if (nodeA.type === 'ClassStart' || nodeA.type === 'OnlyImage' || nodeA.isOnlyImage) {
@@ -927,6 +1053,16 @@ export function PassiveTreeCanvas({
       const isAddedDiff = addedDiffSet.has(node.id);
       const isRemovedDiff = removedDiffSet.has(node.id);
       const isHovered = hoveredNodeId === node.id;
+      const highlightedRadiusColor = highlightedRadiusColorByNodeId.get(node.id);
+
+      // Socketed Jewel Radius affected-node halo when socket is hovered or open
+      if (highlightedRadiusColor) {
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r + Math.max(6, 2.6 / camera.zoom), 0, Math.PI * 2);
+        ctx.strokeStyle = hexToRgba(highlightedRadiusColor, 0.72);
+        ctx.lineWidth = Math.max(4, 1.8 / camera.zoom);
+        ctx.stroke();
+      }
 
       // Power Report Heatmap outer halo for unallocated scored nodes
       if (powerHeatmapEnabled && !isAllocated && maxHeatmapGain > 0) {
@@ -1147,6 +1283,9 @@ export function PassiveTreeCanvas({
     activeMatchNode,
     addedDiffSet,
     removedDiffSet,
+    activeRadiusOverlays,
+    focusedSocketId,
+    highlightedRadiusColorByNodeId,
     hoveredNodeId,
     allocMode,
     defaultAttribute,

@@ -4,14 +4,14 @@
 
 ## Current Status Banner
 
-- **Latest Release Tag:** `v0.3.0` (commit `42e2b32`; `release-desktop.yml` triggered)
+- **Latest Release Tag:** `v0.3.0` (commit `42e2b32`; `release-desktop.yml` [run 47664255079](https://github.com/Sasanmartin/Tree-of-Exile/actions/runs/47664255079) `success`)
 - **Active Branch:** `main`
-- **Last Verified Engine/Parity Commit:** Feature `A1` (updating on commit)
+- **Last Verified Engine/Parity Commit:** Feature `A2` (updating on commit)
 - **Baseline Metrics:**
   - Golden Oracle Parity (`check-golden.test.ts`): **16 / 16** builds passing (`rung-01`–`rung-12` + `community-01`–`community-04`) at `< 0.1%` tolerance
-  - Full Test Suite (`npm test`): **25 / 25** files, **158 / 158** tests passing
+  - Full Test Suite (`npm test`): **26 / 26** files, **162 / 162** tests passing
   - `ModParser` `0_5` Tree Coverage: **71.7%** (`4,342 / 6,058` lines)
-  - Benchmarks (`npm run bench`): `packLoadMs = 112.1 ms`, `singleCalcP50Ms = 1.37 ms`, `powerReportMs = 232 ms`
+  - Benchmarks (`npm run bench`): `packLoadMs = 99.3 ms`, `singleCalcP50Ms = 1.27 ms`, `powerReportMs = 281.6 ms`
 
 ---
 
@@ -20,7 +20,7 @@
 - [x] **M0A** — Ship `v0.3.0` (bump all 8 manifests + `package-lock.json`, CI/Web green on `main`, annotated tag `v0.3.0`)
 - [x] **M0B** — Create `Phase 4 Advance.md` & `.agents/skills/phase4-advance/SKILL.md`
 - [x] **A1** — Runes & Soul Cores (local vs. global mod routing, global rune effect, Soul Core limits, searchable picker UI)
-- [ ] **A2** — Passive Tree Jewels & Radius Rings (`jewelRadii × 1.2`, Special uniques, spatial radius engine, disconnected allocation, canvas rings)
+- [x] **A2** — Passive Tree Jewels & Radius Rings (`jewelRadii × 1.2`, Special uniques, spatial radius engine, disconnected allocation, canvas rings)
 - [ ] **A3** — Flasks & Charms (`ModFlask`/`ModCharm` affixes, `FlaskEffect`/`CharmEffect` scaling, Belt charm slot budget, breakdown strip)
 - [ ] **B1** — Per-Skill Weapon Set Binding & Dual-Branch Canvas Polish (`Auto | Set I | Set II`, inactive dimming, `0/1/2/X` hotkeys)
 - [ ] **B2** — Live Item Upgrade Evaluator (paste/clipboard `Δ DPS` / `Δ EHP` diff preview & 1-click equip)
@@ -52,12 +52,19 @@
 - **Key Files:** [types.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/types.ts), [extract-items.ts](file:///home/sasanmartin/projects/PoE/scripts/extract-items.ts), [items.json](file:///home/sasanmartin/projects/PoE/apps/desktop/public/packs/0_5/items.json), [modParser.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/modParser.ts), [item.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/item.ts), [calcSetup.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcSetup.ts), [runesAndSoulCores.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/runesAndSoulCores.test.ts), [RuneSocketPicker.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/RuneSocketPicker.tsx), [ItemsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/ItemsPanel.tsx).
 - **Verification:** `npm run typecheck` (0 errors), `npm run lint` (0 violations across 38 runtime + 19 test files), `npm test` (25/25 files, 158/158 tests, 16/16 golden parity), `npm run bench` (`packLoadMs: 112.1ms`, `singleCalcP50Ms: 1.37ms`), `npm --workspace=@poe2/desktop run build` (`1714` modules).
 
+### A2 — Passive Tree Jewels & Radius Rings (2026-12-06)
+- **Summary:**
+  - Exported all 12 upstream PoB 2 `jewelRadii` (`Small` `0..1200` through `Massive Ring` `2160..2520`) into `tree.json` and added `ModJewel.lua` crafting affixes plus special unique jewel templates (`Against the Darkness`, `From Nothing`, `Prism of Belief`, `Megalomaniac`) to `items.json` (`439` uniques total).
+  - Built spatial jewel radius resolution (`jewelRadius.ts`), `Radius:` / `Ring` / `From Nothing` / `Time-Lost` metadata parsing in `item.ts`, disconnected passive node allocation + cascade refund in `passiveSpec.ts` & `buildStore.ts`, and radius modifier evaluation (`also grant`, `% increased effect`, unallocated small passives, `Grand Spectrum`) in `calcSetup.ts`.
+  - Rendered translucent dashed solid circles and `evenodd` annulus rings on `PassiveTreeCanvas.tsx` with affected-node hover/popover halos, and added radius/affected-node counts and Unique/Time-Lost templates to `JewelSocketPopover.tsx`.
+- **Key Files:** [tree.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/schema/tree.ts), [extract-tree.ts](file:///home/sasanmartin/projects/PoE/scripts/extract-tree.ts), [extract-items.ts](file:///home/sasanmartin/projects/PoE/scripts/extract-items.ts), [jewelRadius.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/tree/jewelRadius.ts), [jewelRadius.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/tree/jewelRadius.test.ts), [passiveSpec.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/tree/passiveSpec.ts), [item.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/item.ts), [calcSetup.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcSetup.ts), [buildStore.ts](file:///home/sasanmartin/projects/PoE/packages/planner/src/store/buildStore.ts), [PassiveTreeCanvas.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/PassiveTreeCanvas.tsx), [JewelSocketPopover.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/JewelSocketPopover.tsx).
+- **Verification:** `npm run typecheck` (0 errors), `npm run lint` (0 violations across 39 runtime + 20 test files), `npm test` (26/26 files, 162/162 tests, 16/16 golden parity), `npm run bench` (`packLoadMs: 99.3ms`, `singleCalcP50Ms: 1.27ms`), `npm --workspace=@poe2/desktop run build` (`1715` modules).
+
 ---
 
 ## Next Concrete Step
 
-- **Next Feature:** **A2 — Passive Tree Jewels & Radius Rings**
-  1. Export upstream `jewelRadii` (`Small`/`Medium`/`Large`/`Very Large` + 8 `Controlled Metamorphosis` rings × `PassiveTreeJewelDistanceMultiplier = 1.2`) in [extract-tree.ts](file:///home/sasanmartin/projects/PoE/scripts/extract-tree.ts) and regenerate `tree.json`.
-  2. Extract `ModJewel.lua` affixes + curated templates from `Uniques/Special/Generated.lua` (`Against the Darkness`, `From Nothing`, `Megalomaniac`, `Prism of Belief`, `Controlled Metamorphosis`) in [extract-items.ts](file:///home/sasanmartin/projects/PoE/scripts/extract-items.ts).
-  3. Create `packages/core/src/tree/jewelRadius.ts` + `jewelRadius.test.ts`, wire radius parsing/effects and disconnected allocation (`From Nothing` / `Controlled Metamorphosis`) into [item.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/item.ts), [passiveSpec.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/tree/passiveSpec.ts), and [calcSetup.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcSetup.ts).
-  4. Render radius circles/rings and affected-node counts in [PassiveTreeCanvas.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/PassiveTreeCanvas.tsx) & [JewelSocketPopover.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/JewelSocketPopover.tsx).
+- **Next Feature:** **A3 — Flasks & Charms**
+  1. Extract PoE 2 Flask & Charm base stats (recovery, duration, charges, `ModFlask.lua` / `ModCharm.lua` crafting affixes, and unique flasks/charms) in [extract-items.ts](file:///home/sasanmartin/projects/PoE/scripts/extract-items.ts) -> `items.json`.
+  2. Parse Flask/Charm local stats (`Quality`, recovery, duration, charges) and support `FlaskEffect` / `CharmEffect` scaling + Belt charm slot budget (`+N Charm Slots`) in [item.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/item.ts), [modParser.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/modParser.ts), and [calcSetup.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcSetup.ts).
+  3. Add active toggle controls (`flask1Active`/`flask2Active`, `charm1Active`–`charm3Active`) and Flask/Charm slot management + effect breakdown in [ItemsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/ItemsPanel.tsx) (and [buildStore.ts](file:///home/sasanmartin/projects/PoE/packages/planner/src/store/buildStore.ts) config helpers if needed).

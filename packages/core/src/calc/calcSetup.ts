@@ -9,6 +9,7 @@ import {
   getNodeAttributeChoice,
   resolveSwitchableNode,
 } from '../tree/passiveSpec';
+import { evaluateRadiusJewelEffects } from '../tree/jewelRadius';
 import type {
   ItemsPack,
   Mod,
@@ -242,6 +243,7 @@ export function applyPassiveNodeToEnv(
   env: CalcEnv,
   nodeId: number,
   spec?: TreeSpec,
+  collectedJewels?: Array<{ socketNodeId: number; parsedJewel: ParsedItem }>,
 ): void {
   const { tree, build, itemsPack, modDB, unsupportedMods } = env;
   const rawNode = tree.nodes[String(nodeId)];
@@ -294,6 +296,7 @@ export function applyPassiveNodeToEnv(
     if (storedJewel?.raw) {
       const jewelSlot = `Jewel ${nodeId}`;
       const parsedJewel = parseItem(storedJewel.raw, itemsPack, jewelSlot);
+      collectedJewels?.push({ socketNodeId: nodeId, parsedJewel });
       const jewelSource = `Tree: Jewel (${parsedJewel.name})`;
       modDB.addList(parsedJewel.modList);
       if (parsedJewel.spiritValue > 0) {
@@ -591,6 +594,7 @@ export function prepareBaseEnv(
   };
 
   // Collect allocated passive tree nodes (respecting Weapon Set 1 / 2 and optional overrides)
+  const socketedJewels: Array<{ socketNodeId: number; parsedJewel: ParsedItem }> = [];
   if (!options?.skipPassives && activeSpec) {
     const ws1 = new Set(activeSpec.weaponSet1 ?? []);
     const ws2 = new Set(activeSpec.weaponSet2 ?? []);
@@ -605,7 +609,7 @@ export function prepareBaseEnv(
       if (!isActiveSet) continue;
 
       appliedNodeIds.add(nodeId);
-      applyPassiveNodeToEnv(env, nodeId, activeSpec);
+      applyPassiveNodeToEnv(env, nodeId, activeSpec, socketedJewels);
     }
   }
 
@@ -613,7 +617,19 @@ export function prepareBaseEnv(
     for (const nodeId of options.extraNodes) {
       if (appliedNodeIds.has(nodeId) || excludeSet?.has(nodeId)) continue;
       appliedNodeIds.add(nodeId);
-      applyPassiveNodeToEnv(env, nodeId, activeSpec);
+      applyPassiveNodeToEnv(env, nodeId, activeSpec, socketedJewels);
+    }
+  }
+
+  if (activeSpec && socketedJewels.length > 0) {
+    const radiusJewelMods = evaluateRadiusJewelEffects({
+      tree,
+      spec: activeSpec,
+      activeNodeIds: appliedNodeIds,
+      socketedJewels,
+    });
+    if (radiusJewelMods.length > 0) {
+      modDB.addList(radiusJewelMods);
     }
   }
 

@@ -345,6 +345,9 @@ export function parseItem(
   let mirrored = false;
   let rawSpirit: number | undefined;
   let rawCharmLimit: number | undefined;
+  let explicitRadiusLabel: string | undefined;
+  let jewelRingLabel: string | undefined;
+  let jewelUpgradedRadius: 'Large' | 'Very Large' | undefined;
 
   const rawArmourHeader: {
     Armour?: number;
@@ -422,6 +425,12 @@ export function parseItem(
 
     if (lower.startsWith('charm slots:')) {
       rawCharmLimit = parseLeadingNumber(line.slice('charm slots:'.length));
+      continue;
+    }
+
+    if (lower.startsWith('radius:')) {
+      const val = line.slice('radius:'.length).trim().replace(/\s*\([^)]*\)$/, '').trim();
+      if (val) explicitRadiusLabel = val;
       continue;
     }
 
@@ -618,7 +627,10 @@ export function parseItem(
   }
 
   const type =
-    base?.type ?? inferItemTypeFromNameOrHeaders(baseName, rawArmourHeader, rawLines);
+    base?.type ??
+    (slotName.startsWith('Jewel')
+      ? 'Jewel'
+      : inferItemTypeFromNameOrHeaders(baseName, rawArmourHeader, rawLines));
   const subType = base?.subType;
 
   const implicitModLines: ItemModLine[] = [];
@@ -710,6 +722,28 @@ export function parseItem(
     for (const sub of subLines) {
       if (/^grants skill:/i.test(sub)) {
         continue;
+      }
+      if (type === 'Jewel') {
+        const ringMatch = /^(?:only )?affects passives in (.+ ring)$/i.exec(sub);
+        if (ringMatch) {
+          jewelRingLabel = ringMatch[1]!.trim();
+          continue;
+        }
+        const upgMatch = /^upgrades? radius to (large|very large)$/i.exec(sub);
+        if (upgMatch) {
+          jewelUpgradedRadius = upgMatch[1]!.toLowerCase() === 'very large' ? 'Very Large' : 'Large';
+          continue;
+        }
+        if (
+          /^passives in radius (?:of .+ )?can be allocated without being connected to your tree$/i.test(sub) ||
+          /^(?:small|notable) passive skills in radius also grant .+$/i.test(sub) ||
+          /^(?:(?:small|notable|all)\s+)?passive skills in radius (?:also )?have \d+(?:\.\d+)?% (?:increased|reduced) effect$/i.test(sub) ||
+          /^grants all bonuses of unallocated small passive skills in radius$/i.test(sub) ||
+          /^allocated small passive skills in radius grant nothing$/i.test(sub) ||
+          /^.+ per socketed grand spectrum$/i.test(sub)
+        ) {
+          continue;
+        }
       }
       const res = parseModLine(sub, itemSource);
       if (res.supported) {
@@ -983,6 +1017,12 @@ export function parseItem(
     remainingMods.push(...nonLocalRuneMods);
   }
 
+  const effectiveRadiusLabel = jewelRingLabel
+    ? 'Variable'
+    : jewelUpgradedRadius ??
+      explicitRadiusLabel ??
+      (type === 'Jewel' && subType === 'Radius' ? 'Medium' : undefined);
+
   return {
     raw,
     rarity,
@@ -1009,6 +1049,15 @@ export function parseItem(
     ...(selectedAltVariant !== undefined ? { selectedAltVariant } : {}),
     ...(versions.length > 0 ? { versions } : {}),
     ...(selectedVersion !== undefined ? { selectedVersion } : {}),
+    ...(effectiveRadiusLabel
+      ? {
+          jewelRadius: {
+            label: effectiveRadiusLabel,
+            ...(jewelRingLabel ? { ringLabel: jewelRingLabel } : {}),
+            ...(jewelUpgradedRadius ? { upgradedTo: jewelUpgradedRadius } : {}),
+          },
+        }
+      : {}),
     implicitModLines,
     enchantModLines,
     runeModLines,

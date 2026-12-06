@@ -3,7 +3,9 @@ import * as Popover from '@radix-ui/react-popover';
 import {
   type ItemsPack,
   type PassiveTreePack,
+  getNodesInJewelRadius,
   parseItem,
+  resolveJewelRadiusDef,
 } from '@poe2/core';
 import { Gem, Plus, Trash2 } from 'lucide-react';
 import { useBuildStore } from '../store/buildStore';
@@ -31,6 +33,7 @@ export const JewelSocketPopover: React.FC<JewelSocketPopoverProps> = ({
   const [newJewelRaw, setNewJewelRaw] = useState(
     'Rarity: RARE\nCobalt Jewel\nSapphire\nImplicits: 0\n15% increased Lightning Damage\n+12 to maximum Energy Shield',
   );
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
 
   const spec = build.specs[build.activeSpec] ?? build.specs[0];
   const nodeId = jewelPopover?.nodeId ?? null;
@@ -63,12 +66,61 @@ export const JewelSocketPopover: React.FC<JewelSocketPopoverProps> = ({
     return out.sort((a, b) => a.id - b.id);
   }, [build.items, itemsPack]);
 
+  const jewelTemplates = useMemo(() => {
+    const out: Array<{ id: string; label: string; raw: string }> = [
+      {
+        id: 'sample-time-lost-ruby',
+        label: 'Time-Lost Ruby (Medium Radius)',
+        raw: 'Rarity: RARE\nTime-Lost Ruby\nRadius: Medium\nImplicits: 0\nSmall Passive Skills in Radius also grant +2% to Fire Resistance\nNotable Passive Skills in Radius also grant 8% increased Fire Damage',
+      },
+    ];
+    const uniqueJewels = (itemsPack?.uniques ?? [])
+      .filter((u) => u.type === 'Jewel')
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name));
+    for (const u of uniqueJewels) {
+      out.push({
+        id: u.id,
+        label: `${u.name} (${u.baseName})`,
+        raw: u.raw,
+      });
+    }
+    return out;
+  }, [itemsPack]);
+
+  const computeRadiusSummary = (rawText: string | undefined) => {
+    if (nodeId === null || !rawText?.trim()) return null;
+    const parsed = parseItem(rawText, itemsPack ?? undefined, `Jewel ${nodeId}`);
+    const resolved = resolveJewelRadiusDef(tree, nodeId, parsed);
+    if (!resolved) return null;
+    const counts = getNodesInJewelRadius(tree, resolved.centerNodeId, resolved);
+    return {
+      label: resolved.label,
+      color: resolved.color,
+      keystoneName: resolved.centerMode === 'keystone' ? resolved.keystoneName : undefined,
+      allowsDisconnectedAllocation: resolved.allowsDisconnectedAllocation,
+      smallCount: counts.small.length,
+      notableCount: counts.notables.length,
+      keystoneCount: counts.keystones.length,
+    };
+  };
+
   const socketedItemId =
     spec && nodeId !== null ? spec.sockets[String(nodeId)] : undefined;
   const socketedJewel =
     socketedItemId !== undefined
       ? jewelPool.find((j) => j.id === socketedItemId)
       : undefined;
+  const socketedRaw =
+    socketedItemId !== undefined ? build.items?.[String(socketedItemId)]?.raw : undefined;
+  const socketedRadiusSummary = useMemo(
+    () => computeRadiusSummary(socketedRaw),
+    [nodeId, socketedRaw, tree, itemsPack],
+  );
+  const draftRadiusSummary = useMemo(
+    () => computeRadiusSummary(newJewelRaw),
+    [nodeId, newJewelRaw, tree, itemsPack],
+  );
 
   const ensureAllocatedAndSocket = (itemId: number | null) => {
     if (nodeId === null || !spec) return;
@@ -144,6 +196,34 @@ export const JewelSocketPopover: React.FC<JewelSocketPopoverProps> = ({
                   ))}
                 </ul>
               )}
+              {socketedRadiusSummary && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-cyan-500/20 pt-1 text-[10px] text-slate-300">
+                  <span
+                    className="inline-block h-2 w-2 rounded-full"
+                    style={{ backgroundColor: socketedRadiusSummary.color }}
+                  />
+                  <span className="font-semibold text-cyan-200">
+                    {socketedRadiusSummary.label}
+                  </span>
+                  {socketedRadiusSummary.keystoneName && (
+                    <span className="text-amber-300">
+                      @ {socketedRadiusSummary.keystoneName}
+                    </span>
+                  )}
+                  <span className="text-slate-400">
+                    ({socketedRadiusSummary.smallCount}S / {socketedRadiusSummary.notableCount}N
+                    {socketedRadiusSummary.keystoneCount > 0
+                      ? ` / ${socketedRadiusSummary.keystoneCount}K`
+                      : ''}
+                    )
+                  </span>
+                  {socketedRadiusSummary.allowsDisconnectedAllocation && (
+                    <span className="rounded bg-amber-500/20 px-1 text-[9px] text-amber-200">
+                      Disconnected Alloc
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <p className="mb-2 text-[11px] text-slate-400">Empty jewel socket</p>
@@ -177,6 +257,26 @@ export const JewelSocketPopover: React.FC<JewelSocketPopoverProps> = ({
 
           <div className="space-y-1.5 border-t border-slate-800 pt-2">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              Unique / Time-Lost Templates
+            </div>
+            <select
+              value={selectedTemplateId}
+              onChange={(e) => {
+                const id = e.target.value;
+                setSelectedTemplateId(id);
+                const tpl = jewelTemplates.find((t) => t.id === id);
+                if (tpl) setNewJewelRaw(tpl.raw);
+              }}
+              className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[11px] text-slate-100"
+            >
+              <option value="">-- Choose a Jewel Template --</option>
+              {jewelTemplates.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.label}
+                </option>
+              ))}
+            </select>
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               Paste & Socket New Jewel
             </div>
             <textarea
@@ -185,6 +285,25 @@ export const JewelSocketPopover: React.FC<JewelSocketPopoverProps> = ({
               onChange={(e) => setNewJewelRaw(e.target.value)}
               className="w-full rounded border border-slate-700 bg-slate-900 p-1.5 font-mono text-[10px] text-slate-100"
             />
+            {draftRadiusSummary && (
+              <div className="flex flex-wrap items-center gap-1.5 rounded border border-slate-800 bg-slate-900/70 px-2 py-1 text-[10px] text-slate-300">
+                <span
+                  className="inline-block h-2 w-2 rounded-full"
+                  style={{ backgroundColor: draftRadiusSummary.color }}
+                />
+                <span className="font-semibold text-cyan-200">{draftRadiusSummary.label}</span>
+                {draftRadiusSummary.keystoneName && (
+                  <span className="text-amber-300">@ {draftRadiusSummary.keystoneName}</span>
+                )}
+                <span className="text-slate-400">
+                  ({draftRadiusSummary.smallCount}S / {draftRadiusSummary.notableCount}N
+                  {draftRadiusSummary.keystoneCount > 0
+                    ? ` / ${draftRadiusSummary.keystoneCount}K`
+                    : ''}
+                  )
+                </span>
+              </div>
+            )}
             <button
               type="button"
               onClick={handleAddAndSocket}

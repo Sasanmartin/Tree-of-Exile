@@ -1044,6 +1044,11 @@ export interface ParsedItem {
   selectedAltVariant?: number;
   versions?: string[];
   selectedVersion?: number;
+  jewelRadius?: {
+    label: string;
+    ringLabel?: string;
+    upgradedTo?: 'Large' | 'Very Large';
+  };
   implicitModLines: ItemModLine[];
   enchantModLines: ItemModLine[];
   runeModLines: ItemModLine[];

@@ -135,10 +135,20 @@ export const ClassDefSchema = z.object({
 });
 export type ClassDef = z.infer<typeof ClassDefSchema>;
 
+export const JewelRadiusDefSchema = z.object({
+  index: z.number().int(),
+  label: z.string(),
+  inner: z.number(),
+  outer: z.number(),
+  color: z.string(),
+});
+export type JewelRadiusDef = z.infer<typeof JewelRadiusDefSchema>;
+
 export const PassiveTreeConstantsSchema = z.object({
   orbitRadii: z.array(z.number()),
   skillsPerOrbit: z.array(z.number().int()),
   orbitAnglesByOrbit: z.array(z.array(z.number())),
+  jewelRadii: z.array(JewelRadiusDefSchema).optional(),
 });
 export type PassiveTreeConstants = z.infer<typeof PassiveTreeConstantsSchema>;
 
