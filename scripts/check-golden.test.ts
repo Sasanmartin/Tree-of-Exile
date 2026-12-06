@@ -250,6 +250,7 @@ const EXTENDED_V02_GOLDEN_METRICS = [
   'armour',
   'manaCost',
   'hitChance',
+  'accuracy',
   'spiritReserved',
   'spiritUnreserved',
 ] as const;
@@ -359,7 +360,8 @@ describe('oracle golden corpus parity suite', () => {
       }
       if (entry.id === 'rung-11-ci-mom-eb-defences') {
         expect(snap.life).toBe(1);
-        expect(snap.chaosResist).toBe(100);
+        expect(snap.chaosResist).toBe(0);
+        expect(snap.maxHitTaken.chaos).toBe(999999);
         expect(snap.energyShield).toBe(0);
       }
     }
@@ -377,9 +379,8 @@ describe('oracle golden corpus parity suite', () => {
       return hasBuildSource && existsSync(goldenPath);
     });
 
-    // At least the 7 baseline v0.1 rungs must always have committed PoB 2 golden snapshots;
-    // any additional rungs with golden JSON present (Rungs 08-12 once oracle.yml runs) are strictly checked.
-    expect(activeEntries.length).toBeGreaterThanOrEqual(7);
+    // All 12 ladder rungs must have committed PoB 2 golden snapshots.
+    expect(activeEntries.length).toBe(12);
 
     const gameData = loadPackBundle(manifest.treeVersion);
 

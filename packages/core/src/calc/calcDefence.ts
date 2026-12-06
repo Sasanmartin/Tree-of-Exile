@@ -432,12 +432,8 @@ export function calculateDefence(params: {
   }
 
   // Recompute Life / Mana pools cleanly (accounting for Life/Mana conversion, CI, and EB)
+  // In PoE 2, Chaos Inoculation sets Life = 1 and Chaos damage taken = 0 while leaving displayed ChaosResist unchanged.
   const chaosInoculation = modDB.flag(null, 'ChaosInoculation');
-  if (chaosInoculation) {
-    resists['Chaos'] = { val: 100, max: 100, overCap: 0 };
-    playerOutput['ChaosResist'] = 100;
-    playerOutput['ChaosResistMax'] = 100;
-  }
 
   const { val: lifeVal } = calcMods(modDB, null, 'Life');
   const lifeOverride = modDB.override(null, 'Life');
@@ -516,13 +512,6 @@ export function calculateDefence(params: {
       ? config['enemyPhysicalHitDamage']
       : defaultMonsterDmg;
 
-  const armourPdr = calcArmourReduction(armour, enemyPhysHitDamage, armourRatio);
-  const extraPdr = modDB.sum('BASE', null, 'PhysicalDamageReduction');
-  const physicalDamageReduction = Math.min(
-    dmgReductionCap,
-    Math.max(0, armourPdr + extraPdr),
-  );
-
   let evadeChance = 0;
   if (!modDB.flag(null, 'CannotEvade')) {
     const evadeBase = modDB.sum('BASE', null, 'EvadeChance');
@@ -531,6 +520,16 @@ export function calculateDefence(params: {
     const maxEvade = modDB.max(null, 'EvadeChanceMax') ?? evadeChanceCap;
     evadeChance = Math.max(0, Math.min(maxEvade, round(rawEvade)));
   }
+
+  // 5% monster crit chance weighted by hit chance (1 - evadeChance / 100) with +30% crit bonus
+  const monsterCritMult = 1 + 0.05 * (1 - evadeChance / 100) * 0.30;
+  const enemyPhysHitAfterCrit = enemyPhysHitDamage * monsterCritMult;
+  const armourPdr = calcArmourReduction(armour, enemyPhysHitAfterCrit, armourRatio);
+  const extraPdr = modDB.sum('BASE', null, 'PhysicalDamageReduction');
+  const physicalDamageReduction = Math.min(
+    dmgReductionCap,
+    Math.max(0, armourPdr + extraPdr),
+  );
 
   const shieldBaseBlock = equippedBySlot['Weapon 2']?.armourData?.blockChance ?? 0;
   const blockMax = Math.min(
@@ -593,7 +592,7 @@ export function calculateDefence(params: {
       const armourAppliesPct = modDB.sum('BASE', null, `ArmourAppliesTo${dmgType}DamageTaken`);
       if (armourAppliesPct > 0 && armour > 0) {
         const effectiveArmour = armour * (armourAppliesPct / 100);
-        const elemPdr = calcArmourReduction(effectiveArmour, enemyPhysHitDamage, armourRatio);
+        const elemPdr = calcArmourReduction(effectiveArmour, enemyPhysHitAfterCrit, armourRatio);
         mult *= 1 - elemPdr / 100;
       }
     }
@@ -602,20 +601,75 @@ export function calculateDefence(params: {
     return mult * damageTakenMore;
   };
 
-  const computeMaxHit = (dmgType: 'Physical' | 'Fire' | 'Cold' | 'Lightning' | 'Chaos'): number => {
-    if (dmgType === 'Chaos' && chaosInoculation) {
-      return 999999;
+  type DmgType = 'Physical' | 'Fire' | 'Cold' | 'Lightning' | 'Chaos';
+  const EHP_DMG_TYPES: readonly DmgType[] = ['Physical', 'Fire', 'Cold', 'Lightning', 'Chaos'];
+  const damageShiftTable: Record<DmgType, Record<DmgType, number>> = {
+    Physical: { Physical: 100, Fire: 0, Cold: 0, Lightning: 0, Chaos: 0 },
+    Fire: { Physical: 0, Fire: 100, Cold: 0, Lightning: 0, Chaos: 0 },
+    Cold: { Physical: 0, Fire: 0, Cold: 100, Lightning: 0, Chaos: 0 },
+    Lightning: { Physical: 0, Fire: 0, Cold: 0, Lightning: 100, Chaos: 0 },
+    Chaos: { Physical: 0, Fire: 0, Cold: 0, Lightning: 0, Chaos: 100 },
+  };
+  for (const srcType of EHP_DMG_TYPES) {
+    const isElem = srcType === 'Fire' || srcType === 'Cold' || srcType === 'Lightning';
+    let destTotal = 0;
+    for (const dstType of EHP_DMG_TYPES) {
+      if (dstType === srcType) continue;
+      const modNames = [
+        `${srcType}DamageTakenAs${dstType}`,
+        `${srcType}DamageFromHitsTakenAs${dstType}`,
+      ];
+      if (isElem) {
+        modNames.push(
+          `ElementalDamageTakenAs${dstType}`,
+          `ElementalDamageFromHitsTakenAs${dstType}`,
+        );
+      }
+      const pct = Math.max(0, modDB.sum('BASE', null, ...modNames));
+      damageShiftTable[srcType][dstType] = pct;
+      destTotal += pct;
     }
+    if (destTotal > 100) {
+      const scale = 100 / destTotal;
+      for (const dstType of EHP_DMG_TYPES) {
+        if (dstType !== srcType) {
+          damageShiftTable[srcType][dstType] *= scale;
+        }
+      }
+      damageShiftTable[srcType][srcType] = 0;
+    } else {
+      damageShiftTable[srcType][srcType] = Math.max(100 - destTotal, 0);
+    }
+  }
 
-    const mult = computeDamageTakenMult(dmgType);
-    if (mult <= 0) return 999999;
+  const takenMultByType: Record<DmgType, number> = {
+    Physical: computeDamageTakenMult('Physical'),
+    Fire: computeDamageTakenMult('Fire'),
+    Cold: computeDamageTakenMult('Cold'),
+    Lightning: computeDamageTakenMult('Lightning'),
+    Chaos: computeDamageTakenMult('Chaos'),
+  };
+
+  const computeMaxHit = (srcType: DmgType): number => {
+    let effMult = 0;
+    for (const dstType of EHP_DMG_TYPES) {
+      const share = damageShiftTable[srcType][dstType] / 100;
+      if (share > 0) {
+        effMult += share * takenMultByType[dstType];
+      }
+    }
+    if (effMult <= 0) return 999999;
 
     // In PoE 2, Chaos damage deals 2x damage to Energy Shield unless ChaosNotDoubleESDamage
+    const hasChaosPortion =
+      damageShiftTable[srcType].Chaos > 0 && takenMultByType.Chaos > 0;
     const esMult =
-      dmgType === 'Chaos' && !modDB.flag(null, 'ChaosNotDoubleESDamage') ? 2 : 1;
+      hasChaosPortion && !modDB.flag(null, 'ChaosNotDoubleESDamage') && !chaosInoculation
+        ? 2
+        : 1;
     const effectiveEs = energyShield / esMult;
     const rawPool = life + effectiveEs + momManaPool;
-    return Math.max(0, round(rawPool / mult));
+    return Math.max(0, round(rawPool / effMult));
   };
 
   const maxHitTaken = {
@@ -626,22 +680,42 @@ export function calculateDefence(params: {
     chaos: computeMaxHit('Chaos'),
   };
 
-  const mPhys = computeDamageTakenMult('Physical');
-  const mFire = computeDamageTakenMult('Fire');
-  const mCold = computeDamageTakenMult('Cold');
-  const mLight = computeDamageTakenMult('Lightning');
-  const mChaos = computeDamageTakenMult('Chaos');
   // PoB 2 TotalEHP incoming damage weights (Phys=1, Fire=1, Cold=1, Light=1, Chaos=0.4)
-  // and 5% monster crit chance weighted by hit chance (1 - evadeChance / 100) with +30% crit bonus
-  const monsterCritMult = 1 + 0.05 * (1 - evadeChance / 100) * 0.30;
+  // shifted via `damageShiftTable` ("Damage Taken as") and scaled by `monsterCritMult`.
+  const rawWeights: Record<DmgType, number> = {
+    Physical: 1,
+    Fire: 1,
+    Cold: 1,
+    Lightning: 1,
+    Chaos: 0.4,
+  };
+  const shiftedWeights: Record<DmgType, number> = {
+    Physical: 0,
+    Fire: 0,
+    Cold: 0,
+    Lightning: 0,
+    Chaos: 0,
+  };
+  for (const srcType of EHP_DMG_TYPES) {
+    for (const dstType of EHP_DMG_TYPES) {
+      shiftedWeights[dstType] +=
+        rawWeights[srcType] * (damageShiftTable[srcType][dstType] / 100);
+    }
+  }
   const weightedHitMult =
-    ((mPhys + mFire + mCold + mLight + 0.4 * mChaos) / 4.4) * monsterCritMult;
+    ((shiftedWeights.Physical * takenMultByType.Physical +
+      shiftedWeights.Fire * takenMultByType.Fire +
+      shiftedWeights.Cold * takenMultByType.Cold +
+      shiftedWeights.Lightning * takenMultByType.Lightning +
+      shiftedWeights.Chaos * takenMultByType.Chaos) /
+      4.4) *
+    monsterCritMult;
   const hitThroughChance = Math.max(
     0.05,
     (1 - evadeChance / 100) * (1 - blockChance / 100),
   );
   const ehpPool =
-    (chaosInoculation ? 0 : life) +
+    life +
     momManaPool +
     (chaosInoculation ? energyShield : energyShield * 0.5);
   const effectiveHealthPool =

@@ -285,7 +285,7 @@ describe('v0.2 Weapon Attacks, Ailments, Defence Keystones, and Minion Spirit', 
     const keystoneSnap = calculateBuild(ciBuild, tree, skills, items);
 
     expect(keystoneSnap.life).toBe(1);
-    expect(keystoneSnap.chaosResist).toBe(100);
+    expect(keystoneSnap.chaosResist).toBe(0);
     expect(keystoneSnap.maxHitTaken.chaos).toBe(999999);
     expect(keystoneSnap.energyShield).toBe(0);
     expect(keystoneSnap.mana).toBeGreaterThan(baselineArc.mana + 400);

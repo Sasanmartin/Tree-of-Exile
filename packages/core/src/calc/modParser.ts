@@ -945,6 +945,24 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
     const elem = ELEMENT_MAP[target]!;
     return [makeMod(`ArmourAppliesTo${elem}DamageTaken`, 'BASE', val, source, 0, 0, tags, originalLine)];
   }
+  if ((m = /^(\d+(?:\.\d+)?)% of (physical|fire|cold|lightning|chaos|elemental) damage( from hits)? taken as (physical|fire|cold|lightning|chaos) damage$/i.exec(coreText))) {
+    const rawSrc = m[2]!.toLowerCase();
+    const src = rawSrc === 'elemental' ? 'Elemental' : ELEMENT_MAP[rawSrc]!;
+    const fromHits = Boolean(m[3]);
+    const dst = ELEMENT_MAP[m[4]!.toLowerCase()]!;
+    return [
+      makeMod(
+        `${src}Damage${fromHits ? 'FromHits' : ''}TakenAs${dst}`,
+        'BASE',
+        Number(m[1]),
+        source,
+        0,
+        0,
+        tags,
+        originalLine,
+      ),
+    ];
+  }
   if ((m = /^(\d+(?:\.\d+)?)% (increased|reduced) effect of socketed (runes|soul cores|augments)$/i.exec(coreText))) {
     const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? -1 : 1);
     const kind = m[3]!.toLowerCase();

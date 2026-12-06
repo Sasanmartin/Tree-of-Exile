@@ -123,7 +123,7 @@ describe('CalcDefence & Phase 3 integration (Armour, Evasion, ES, Resist, Spirit
 
     const ciSnap = calculateBuild(build, treePack, skillsPack, itemsPack);
     expect(ciSnap.life).toBe(1);
-    expect(ciSnap.chaosResist).toBe(100);
+    expect(ciSnap.chaosResist).toBe(0);
     expect(ciSnap.lightningResistMax).toBe(78);
     expect(ciSnap.lightningResist).toBe(78); // -50 + 150 = 100 -> capped at 78, overcap = 22
     expect(ciSnap.lightningResistOverCap).toBe(22);
