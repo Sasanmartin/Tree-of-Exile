@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useId, useMemo, useState } from 'react';
 import {
   type AllocMode,
   type CalcSnapshot,
@@ -31,10 +31,17 @@ import type { Platform, SavedBuildSummary } from '../platform';
 import { useBuildStore } from '../store/buildStore';
 import { useUiStore } from '../store/uiStore';
 import { matchesNodeQuery, parseNodeQuery, sortMatchedNodes } from '../utils/nodeSearch';
-import { ConfigPanel } from './ConfigPanel';
-import { ItemsPanel } from './ItemsPanel';
 import { PowerReportPanel } from './PowerReportPanel';
-import { SkillsPanel } from './SkillsPanel';
+
+const ConfigPanel = React.lazy(() =>
+  import('./ConfigPanel').then((m) => ({ default: m.ConfigPanel })),
+);
+const ItemsPanel = React.lazy(() =>
+  import('./ItemsPanel').then((m) => ({ default: m.ItemsPanel })),
+);
+const SkillsPanel = React.lazy(() =>
+  import('./SkillsPanel').then((m) => ({ default: m.SkillsPanel })),
+);
 
 export interface SidebarPanelProps {
   tree: PassiveTreePack;
@@ -423,21 +430,27 @@ export function SidebarPanel({
 
       {sidebarTab === 'skills' && skills ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <SkillsPanel skills={skills} snapshot={snapshot} />
+          <Suspense fallback={<div className="p-4 text-xs text-zinc-400">Loading panel...</div>}>
+            <SkillsPanel skills={skills} snapshot={snapshot} />
+          </Suspense>
         </div>
       ) : sidebarTab === 'items' ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <ItemsPanel
-            tree={tree}
-            skills={skills}
-            itemsPack={itemsPack}
-            snapshot={snapshot}
-            platform={platform}
-          />
+          <Suspense fallback={<div className="p-4 text-xs text-zinc-400">Loading panel...</div>}>
+            <ItemsPanel
+              tree={tree}
+              skills={skills}
+              itemsPack={itemsPack}
+              snapshot={snapshot}
+              platform={platform}
+            />
+          </Suspense>
         </div>
       ) : sidebarTab === 'config' ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <ConfigPanel snapshot={snapshot} />
+          <Suspense fallback={<div className="p-4 text-xs text-zinc-400">Loading panel...</div>}>
+            <ConfigPanel snapshot={snapshot} />
+          </Suspense>
         </div>
       ) : sidebarTab === 'power' ? (
         <div className="min-h-0 flex-1 overflow-y-auto">

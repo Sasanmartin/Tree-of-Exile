@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   type CalcSnapshot,
   type ItemsPack,
@@ -19,8 +19,17 @@ import { TopToolbar } from './components/TopToolbar';
 import { SidebarPanel } from './components/SidebarPanel';
 import { PassiveTreeCanvas } from './components/PassiveTreeCanvas';
 import { StatsBreakdownBar } from './components/StatsBreakdownBar';
-import { ImportExportModal } from './components/ImportExportModal';
-import { BuildCompareModal } from './components/BuildCompareModal';
+
+const ImportExportModal = React.lazy(() =>
+  import('./components/ImportExportModal').then((m) => ({
+    default: m.ImportExportModal,
+  })),
+);
+const BuildCompareModal = React.lazy(() =>
+  import('./components/BuildCompareModal').then((m) => ({
+    default: m.BuildCompareModal,
+  })),
+);
 
 export interface PlannerAppProps {
   platform: Platform;
@@ -39,6 +48,8 @@ function isEditableElement(target: EventTarget | null): boolean {
 
 export function PlannerApp({ platform }: PlannerAppProps) {
   const build = useBuildStore((s) => s.build);
+  const importModalOpen = useUiStore((s) => s.importModalOpen);
+  const compareModalOpen = useUiStore((s) => s.compareModalOpen);
   const [tree, setTree] = useState<PassiveTreePack | null>(null);
   const [skills, setSkills] = useState<SkillsPack | null>(null);
   const [itemsPack, setItemsPack] = useState<ItemsPack | null>(null);
@@ -311,14 +322,22 @@ export function PlannerApp({ platform }: PlannerAppProps) {
         </main>
       </div>
       <StatsBreakdownBar snapshot={snapshot} isCalculating={isCalculating} />
-      <ImportExportModal platform={platform} />
-      <BuildCompareModal
-        tree={tree}
-        skills={skills}
-        itemsPack={itemsPack}
-        snapshot={snapshot}
-        platform={platform}
-      />
+      {importModalOpen && (
+        <Suspense fallback={null}>
+          <ImportExportModal platform={platform} />
+        </Suspense>
+      )}
+      {compareModalOpen && (
+        <Suspense fallback={null}>
+          <BuildCompareModal
+            tree={tree}
+            skills={skills}
+            itemsPack={itemsPack}
+            snapshot={snapshot}
+            platform={platform}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

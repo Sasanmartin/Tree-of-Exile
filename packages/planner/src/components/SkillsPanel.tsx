@@ -274,8 +274,8 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills, snapshot }) =>
               }`}
             >
               {/* Group Top Bar */}
-              <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 px-2.5 py-2">
-                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+              <div className="flex flex-col gap-1.5 border-b border-slate-800/80 px-2.5 py-2">
+                <div className="flex items-center justify-between gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -285,7 +285,7 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills, snapshot }) =>
                       }
                     }}
                     title={isMainGroup ? 'Main Active Skill Group' : 'Set as Main Skill Group'}
-                    className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider transition ${
+                    className={`flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider transition ${
                       isMainGroup
                         ? 'bg-amber-500/25 text-amber-200 border border-amber-500/50'
                         : 'bg-slate-800 text-slate-400 hover:text-slate-200'
@@ -304,11 +304,22 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills, snapshot }) =>
                     value={group.label ?? ''}
                     placeholder={`Socket Group ${groupIndex + 1}`}
                     onChange={(e) => updateSkillGroup(groupIndex, { label: e.target.value })}
-                    className="min-w-0 flex-1 rounded bg-transparent px-1 py-0.5 text-xs font-semibold text-slate-100 placeholder-slate-500 focus:bg-slate-950 focus:outline-none focus:ring-1 focus:ring-amber-500/50"
+                    className="min-w-0 flex-1 rounded bg-transparent px-1.5 py-0.5 text-xs font-semibold text-slate-100 placeholder-slate-500 focus:bg-slate-950 focus:outline-none focus:ring-1 focus:ring-amber-500/50"
                   />
+
+                  {groups.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeSkillGroup(groupIndex)}
+                      title="Delete Socket Group"
+                      className="shrink-0 rounded p-1 text-slate-500 transition hover:bg-rose-950/60 hover:text-rose-300"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <div
                     role="group"
                     aria-label={`${group.label || `Group ${groupIndex + 1}`} Weapon Set`}
@@ -348,60 +359,51 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills, snapshot }) =>
                     })}
                   </div>
 
-                  <label
-                    className="flex cursor-pointer items-center gap-1 text-[10px] text-emerald-300/90"
-                    title="Include this skill group in Multi-Skill Full DPS"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={Boolean(group.includeInFullDPS)}
-                      onChange={(e) =>
-                        updateSkillGroup(groupIndex, { includeInFullDPS: e.target.checked })
-                      }
-                      className="h-3.5 w-3.5 rounded border-slate-700 bg-slate-950 text-emerald-500 focus:ring-0"
-                    />
-                    Full
-                  </label>
-
-                  <input
-                    type="number"
-                    min={1}
-                    max={99}
-                    value={group.groupCount ?? 1}
-                    onChange={(e) => {
-                      const val = Math.max(1, Math.min(99, Number(e.target.value) || 1));
-                      updateSkillGroup(groupIndex, { groupCount: val });
-                    }}
-                    aria-label={`${group.label || `Group ${groupIndex + 1}`} Count`}
-                    title="Skill / Minion / Totem Count for Full DPS"
-                    className="w-10 rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-center font-mono text-[10px] text-slate-200 focus:border-amber-500 focus:outline-none"
-                  />
-
-                  <label
-                    className="flex cursor-pointer items-center gap-1 text-[10px] text-slate-400"
-                    title="Enable/Disable entire socket group"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={group.enabled}
-                      onChange={(e) =>
-                        updateSkillGroup(groupIndex, { enabled: e.target.checked })
-                      }
-                      className="h-3.5 w-3.5 rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-0"
-                    />
-                    On
-                  </label>
-
-                  {groups.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => removeSkillGroup(groupIndex)}
-                      title="Delete Socket Group"
-                      className="rounded p-1 text-slate-500 transition hover:bg-rose-950/60 hover:text-rose-300"
+                  <div className="flex items-center gap-2">
+                    <label
+                      className="flex cursor-pointer items-center gap-1 text-[10px] text-emerald-300/90"
+                      title="Include this skill group in Multi-Skill Full DPS"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
+                      <input
+                        type="checkbox"
+                        checked={Boolean(group.includeInFullDPS)}
+                        onChange={(e) =>
+                          updateSkillGroup(groupIndex, { includeInFullDPS: e.target.checked })
+                        }
+                        className="h-3.5 w-3.5 rounded border-slate-700 bg-slate-950 text-emerald-500 focus:ring-0"
+                      />
+                      Full
+                    </label>
+
+                    <input
+                      type="number"
+                      min={1}
+                      max={99}
+                      value={group.groupCount ?? 1}
+                      onChange={(e) => {
+                        const val = Math.max(1, Math.min(99, Number(e.target.value) || 1));
+                        updateSkillGroup(groupIndex, { groupCount: val });
+                      }}
+                      aria-label={`${group.label || `Group ${groupIndex + 1}`} Count`}
+                      title="Skill / Minion / Totem Count for Full DPS"
+                      className="w-10 rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-center font-mono text-[10px] text-slate-200 focus:border-amber-500 focus:outline-none"
+                    />
+
+                    <label
+                      className="flex cursor-pointer items-center gap-1 text-[10px] text-slate-400"
+                      title="Enable/Disable entire socket group"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={group.enabled}
+                        onChange={(e) =>
+                          updateSkillGroup(groupIndex, { enabled: e.target.checked })
+                        }
+                        className="h-3.5 w-3.5 rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-0"
+                      />
+                      On
+                    </label>
+                  </div>
                 </div>
               </div>
 

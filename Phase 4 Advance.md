@@ -6,12 +6,12 @@
 
 - **Latest Release Tag:** `v0.3.0` (commit `42e2b32`; `release-desktop.yml` [run 47664255079](https://github.com/Sasanmartin/Tree-of-Exile/actions/runs/47664255079) `success`)
 - **Active Branch:** `main`
-- **Last Verified Engine/Parity Commit:** Feature `B2` (updating on commit)
+- **Last Verified Engine/Parity Commit:** Feature `B3` (updating on commit)
 - **Baseline Metrics:**
   - Golden Oracle Parity (`check-golden.test.ts`): **16 / 16** builds passing (`rung-01`–`rung-12` + `community-01`–`community-04`) at `< 0.1%` tolerance
   - Full Test Suite (`npm test`): **29 / 29** files, **172 / 172** tests passing
   - `ModParser` `0_5` Tree Coverage: **71.7%** (`4,342 / 6,058` lines)
-  - Benchmarks (`npm run bench`): `packLoadMs = 102.5 ms`, `singleCalcP50Ms = 1.48 ms`, `powerReportMs = 282.5 ms`
+  - Benchmarks (`npm run bench`): `packLoadMs = 112.4 ms`, `singleCalcP50Ms = 1.52 ms`, `powerReportMs = 280.8 ms`
 
 ---
 
@@ -24,7 +24,7 @@
 - [x] **A3** — Flasks & Charms (`ModFlask`/`ModCharm` affixes, `FlaskEffect`/`CharmEffect` scaling, Belt charm slot budget, breakdown strip)
 - [x] **B1** — Per-Skill Weapon Set Binding & Dual-Branch Canvas Polish (`Auto | Set I | Set II`, inactive dimming, `0/1/2/X` hotkeys)
 - [x] **B2** — Live Item Upgrade Evaluator (paste/clipboard `Δ DPS` / `Δ EHP` diff preview & 1-click equip)
-- [ ] **B3** — Vite Bundle Code-Splitting (`< 500 kB` chunks) & Interactive Browser Visual QA
+- [x] **B3** — Vite Bundle Code-Splitting (`< 500 kB` chunks) & Interactive Browser Visual QA
 - [ ] **C1** — Expanded `ModParser` (`71.7%` → `>= 85%`) & 12-Class Ascendancy Audit
 - [ ] **C2** — 4 New Endgame Community Builds (`community-05`–`community-08`) & **20 / 20** Live Oracle Parity
 - [ ] *(Deferred Indefinitely)* **Power Report** — Excluded until the user explicitly requests it or another feature strictly requires it (stop and notify user if required).
@@ -84,10 +84,18 @@
 - **Key Files:** [itemUpgrade.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/itemUpgrade.ts), [itemUpgrade.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/itemUpgrade.test.ts), [index.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/index.ts), [SidebarPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/SidebarPanel.tsx), [ItemsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/ItemsPanel.tsx).
 - **Verification:** `npm run typecheck` (0 errors), `npm run lint` (0 violations across 40 runtime + 23 test files), `npm test` (29/29 files, 172/172 tests, 16/16 golden parity), `npm run bench` (`packLoadMs: 102.5ms`, `singleCalcP50Ms: 1.48ms`), `npm --workspace=@poe2/desktop run build` (`1716` modules).
 
+### B3 — Vite Bundle Code-Splitting & Interactive Browser Visual QA (2026-12-06)
+- **Summary:**
+  - Added `worker.format: 'es'` and Rollup `manualChunks` (`vendor-react`, `vendor-ui`, `vendor-codec`, `poe2-core`, `poe2-pob2`) in `apps/desktop/vite.config.ts`, reducing the main entry JS chunk from `839.03 kB` to `148.45 kB` (`38.53 kB` gzip) with zero `> 500 kB` Vite warnings (largest chunk `calcWorker` `366.52 kB`).
+  - Converted `ImportExportModal`, `BuildCompareModal`, `SkillsPanel`, `ItemsPanel`, and `ConfigPanel` to on-demand `React.lazy` + `Suspense` chunks (`9.45–45.70 kB`).
+  - Completed interactive browser QA against `vite preview` at `http://127.0.0.1:4173/`: verified initial canvas + stats load (`0` console/network errors), Weapon Set I/II toolbar switching, lazy `ItemsPanel` Quick Craft (`+15.4 DPS / +444.6%`), `Unique Presets` (`From Nothing`, `Blood of the Warrior`), `Stat Breakdown Inspector`, and `BuildCompareModal`. Fixed a visual clipping issue discovered in QA where `SkillsPanel`'s single-row header compressed the group name input to `9.78px` (`208.45px` after splitting into two compact rows, re-verified in browser).
+- **Key Files:** [vite.config.ts](file:///home/sasanmartin/projects/PoE/apps/desktop/vite.config.ts), [PlannerApp.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/PlannerApp.tsx), [SidebarPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/SidebarPanel.tsx), [SkillsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/SkillsPanel.tsx).
+- **Verification:** `npm run typecheck` (0 errors), `npm run lint` (0 violations across 40 runtime + 23 test files), `npm test` (29/29 files, 172/172 tests, 16/16 golden parity), `npm run bench` (`packLoadMs: 112.4ms`, `singleCalcP50Ms: 1.52ms`), `npm --workspace=@poe2/desktop run build` (`1717` modules, all chunks `< 500 kB`, `index` `148.45 kB`), interactive browser QA at `http://127.0.0.1:4173/`.
+
 ---
 
 ## Next Concrete Step
 
-- **Next Feature:** **B3 — Vite Bundle Code-Splitting (`< 500 kB` chunks) & Interactive Browser Visual QA**
-  1. Configure manual chunk splitting / lazy modal/panel loading in `apps/desktop/vite.config.ts` and `packages/planner/` so the main JS bundle (`index-*.js`, currently `839.03 kB`) splits cleanly below Vite's `500 kB` chunk threshold with zero runtime warnings.
-  2. Start `npm --workspace=@poe2/desktop run dev` and run an interactive browser walkthrough via the `browser` subagent verifying Unique Presets, Full DPS, Minion summaries, Deflection/Recovery breakdowns, Build Compare, Jewel Radius rings, Flask/Charm badges, Weapon Set I/II switching, and the Live Item Upgrade Evaluator.
+- **Next Feature:** **C1 — Expanded `ModParser` (`71.7%` → `>= 85%`) & 12-Class Ascendancy Audit**
+  1. Audit the top unsupported modifier lines in `0_5/tree.json` and `0_5/items.json` (`ModParser` coverage script/test) across PoE 2 mechanics (Ailments/Electrocute/Pin, Companion/Minion, Herald/Meta/Trigger, Warcry/Slam/Block/Deflection, Attribute/Energy Shield/Spirit conversions, and all 12 Ascendancy classes) and add coverage in [modParser.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/modParser.ts).
+  2. Audit all 12 classes & ascendancy notable nodes in [calcSetup.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcSetup.ts) / [calcPerform.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcPerform.ts) / [modParser.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/modParser.test.ts), verifying real `0_5` tree line support crosses `>= 85%` with zero golden regressions.
