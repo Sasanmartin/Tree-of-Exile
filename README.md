@@ -9,10 +9,12 @@ All core offence, defence, and pool math in `@poe2/core` is calibrated to **< 0.
 - **Live Web Planner (GitHub Pages):** https://sasanmartin.github.io/Tree-of-Exile/
 - **Windows Desktop Installer (NSIS `.exe`):** https://github.com/sasanmartin/Tree-of-Exile/releases
 
-## Key Features (v0.1)
+## Key Features (v0.2)
 
-- **60 FPS Interactive Passive Tree Canvas:** Smooth pan/zoom rendering across all 8 PoE 2 classes and 24 ascendancies, shortest-path allocation & refund previews, Weapon Set I / II split passive allocation, attribute switchable nodes, and jewel sockets.
-- **Pure TypeScript Calculation Engine (`@poe2/core`):** 53-bit `ModFlag` and `KeywordFlag` `ModDB`, damage conversion & gain-as-extra pipelines, hit/crit/chain/projectile/ailment scaling, Armour/Evasion/Energy Shield/Spirit reservations, Max Hit Taken, and EHP.
+- **60 FPS Interactive Passive Tree Canvas:** Smooth pan/zoom rendering across all 8 PoE 2 classes and 24 ascendancies, shortest-path allocation & refund previews, Weapon Set I / II split passive allocation, attribute switchable nodes, jewel sockets, zoomed-out search beacons with query syntax (`type:`, `alloc:`, `|`, phrases) and `Enter`/`Shift+Enter` cycling, plus pinned tree-diff overlays (`+Added` / `-Removed`).
+- **Pure TypeScript Calculation Engine (`@poe2/core`):** 53-bit `ModFlag` and `KeywordFlag` `ModDB`, spell & martial weapon attacks (`Bow`, `Mace`, `Quarterstaff`, accuracy/hit chance), damage conversion & gain-as-extra pipelines, PoE 2 damaging ailments (`Ignite`, `Bleed`, `Poison`), keystones (`Chaos Inoculation`, `Mind Over Matter`, `Eldritch Battery`, `Iron Reflexes`, `Resolute Technique`, `Giant's Blood`) & `DamageTakenAs`, Armour/Evasion/Energy Shield/Spirit reservations, Max Hit Taken, and EHP — verified across a **12-rung** headless PoB 2 golden parity suite (`< 0.1%` tolerance).
+- **Archetype Gear Presets & Affix Crafting:** Slot-appropriate item templates plus searchable Prefix/Suffix tier pickers and live roll sliders synced with raw modifier lines.
+- **Multi-Build & Multi-Spec Comparison Diff:** Side-by-side offence, defence, pool, and passive diff inspector comparing current vs alternate specs, saved builds, or pasted PoB 2 share codes/XML.
 - **Multi-Worker Calculation Pool:** Non-blocking Web Worker pool (`1–4` workers) powering instant interactive recalculation, hover node deltas, and full-tree **Power Report** heatmaps.
 - **Transparent Stat Breakdowns:** Clickable formula and modifier source inspector across Offence, Defence, Resources, Resistances, and Ailments.
 - **Path of Building 2 Interop (`@poe2/pob2`):** Lossless `base64url` + zlib PoB 2 share code and XML import/export, plus native `pobb.in` and `pastebin.com` link fetching in the desktop app.

@@ -1,6 +1,6 @@
 [package]
 name = "poe2-build-planner"
-version = "0.1.0"
+version = "0.2.0"
 description = "Path of Exile 2 offline build planner and calculation engine"
 authors = ["PoE 2 Build Planner Contributors"]
 license = "MIT"
