@@ -53,5 +53,17 @@
   "maxHitChaos": 1218,
   "activeSkillLevel": 20,
   "activeSkillName": "Lightning Arrow",
-  "activeSkillId": "LightningArrowPlayer"
+  "activeSkillId": "LightningArrowPlayer",
+  "deflectionRating": 0,
+  "deflectChance": 0,
+  "deflectEffect": 40,
+  "lifeRegen": 0,
+  "manaRegen": 16.1,
+  "energyShieldRegen": 0,
+  "movementSpeed": 4.8,
+  "stunThreshold": 1218,
+  "ailmentThreshold": 609,
+  "fullDps": 448.088489865,
+  "minionTotalDps": 0,
+  "minionLife": 0
 }

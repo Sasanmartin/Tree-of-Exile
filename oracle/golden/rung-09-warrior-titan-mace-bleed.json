@@ -53,5 +53,17 @@
   "maxHitChaos": 1480,
   "activeSkillLevel": 20,
   "activeSkillName": "Sunder",
-  "activeSkillId": "SunderPlayer"
+  "activeSkillId": "SunderPlayer",
+  "deflectionRating": 0,
+  "deflectChance": 0,
+  "deflectEffect": 40,
+  "lifeRegen": 20.7,
+  "manaRegen": 16.1,
+  "energyShieldRegen": 0,
+  "movementSpeed": -5,
+  "stunThreshold": 1835.2,
+  "ailmentThreshold": 740,
+  "fullDps": 2946.0451849193,
+  "minionTotalDps": 0,
+  "minionLife": 0
 }

@@ -53,5 +53,17 @@
   "maxHitChaos": 1309,
   "activeSkillLevel": 20,
   "activeSkillName": "Fireball",
-  "activeSkillId": "FireballPlayer"
+  "activeSkillId": "FireballPlayer",
+  "deflectionRating": 0,
+  "deflectChance": 0,
+  "deflectEffect": 40,
+  "lifeRegen": 0,
+  "manaRegen": 57.9,
+  "energyShieldRegen": 0,
+  "movementSpeed": -3,
+  "stunThreshold": 1242,
+  "ailmentThreshold": 621,
+  "fullDps": 418.53186820987,
+  "minionTotalDps": 0,
+  "minionLife": 0
 }

@@ -53,5 +53,17 @@
   "maxHitChaos": 1228,
   "activeSkillLevel": 20,
   "activeSkillName": "Ice Strike",
-  "activeSkillId": "IceStrikePlayer"
+  "activeSkillId": "IceStrikePlayer",
+  "deflectionRating": 0,
+  "deflectChance": 0,
+  "deflectEffect": 40,
+  "lifeRegen": 0,
+  "manaRegen": 23.4,
+  "energyShieldRegen": 0,
+  "movementSpeed": 0.89999999999999,
+  "stunThreshold": 1208,
+  "ailmentThreshold": 604,
+  "fullDps": 655.37838607395,
+  "minionTotalDps": 0,
+  "minionLife": 0
 }

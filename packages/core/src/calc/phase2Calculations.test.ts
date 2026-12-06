@@ -247,7 +247,7 @@ describe('v0.3 Phase 2 core PoE 2 calculations', () => {
 
     const snap = calculateBuild(build, tree, skills, items);
     expect(snap.evasion).toBeGreaterThan(0);
-    expect(snap.deflectionRating).toBe(Math.round(((snap.evasion * 50) / 100) * 1.4));
+    expect(snap.deflectionRating).toBe(((snap.evasion * 50) / 100) * 1.4);
     expect(snap.deflectChance).toBeGreaterThan(0);
     expect(snap.deflectEffect).toBe(40);
 

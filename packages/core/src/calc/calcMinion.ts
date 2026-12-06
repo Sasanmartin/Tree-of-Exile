@@ -348,10 +348,11 @@ export function calculateMinionGroups(
         (minionSkillModList.sum('BASE', skillCfg, 'CritMultiplier') / 100) *
         calcMod(minionSkillModList, skillCfg, 'CritMultiplier');
       const critMult = 1 + Math.max(0, critExtra);
-      const critEffect = 1 - critChance / 100 + (critChance / 100) * critMult;
+      const critFrac = critChance / 100;
 
       // Hit damage & enemy mitigation
-      let rawAvgHit = 0;
+      let nonCritHit = 0;
+      let critHit = 0;
       const armourRatio = itemsPack?.miscConstants.ArmourRatio ?? 10;
       const enemyPdrCap = itemsPack?.miscConstants.EnemyPhysicalDamageReductionCap ?? 75;
       for (const dmgType of DMG_TYPES) {
@@ -362,40 +363,52 @@ export function calculateMinionGroups(
         else modNames.push('AttackDamage');
 
         const mult = calcMod(minionSkillModList, skillCfg, ...modNames);
-        const preAvg = ((summedMin[dmgType] + summedMax[dmgType]) / 2) * mult * critEffect;
+        const hitMin = round(summedMin[dmgType] * mult);
+        const hitMax = round(summedMax[dmgType] * mult);
+        const preNonAvg = (hitMin + hitMax) / 2;
+        const preCritAvg = (hitMin * critMult + hitMax * critMult) / 2;
 
-        let effRes = 0;
-        if (dmgType === 'Physical') {
-          const basePdr = enemyDB.sum('BASE', skillCfg, 'PhysicalDamageReduction');
-          const enemyArmour = Math.max(0, calcVal(enemyDB, 'Armour', skillCfg));
-          const armourPdr =
-            enemyArmour > 0 && preAvg > 0
-              ? (enemyArmour / (enemyArmour + preAvg * armourRatio)) * 100
-              : 0;
-          effRes = Math.max(-100, Math.min(enemyPdrCap, basePdr + armourPdr));
-        } else {
-          const resNames = IS_ELEMENTAL[dmgType]
-            ? [`${dmgType}Resist`, 'ElementalResist']
-            : [`${dmgType}Resist`];
-          const res = Math.max(-200, Math.min(75, enemyDB.sum('BASE', skillCfg, ...resNames)));
-          const pen = IS_ELEMENTAL[dmgType]
-            ? minionSkillModList.sum('BASE', skillCfg, `${dmgType}Penetration`, 'ElementalPenetration')
-            : minionSkillModList.sum('BASE', skillCfg, 'ChaosPenetration');
-          effRes = pen > 0 && res > 0 ? Math.max(0, res - pen) : res - pen;
-        }
         const takenInc =
           enemyDB.sum('INC', skillCfg, 'DamageTaken', `${dmgType}DamageTaken`) +
           (IS_ELEMENTAL[dmgType] ? enemyDB.sum('INC', skillCfg, 'ElementalDamageTaken') : 0);
         const takenMore = enemyDB.more(skillCfg, 'DamageTaken', `${dmgType}DamageTaken`);
-        rawAvgHit += preAvg * (1 + takenInc / 100) * takenMore * (1 - effRes / 100);
+        const takenMult = (1 + takenInc / 100) * takenMore;
+
+        const calcMit = (preAvg: number): number => {
+          let effRes = 0;
+          if (dmgType === 'Physical') {
+            const basePdr = enemyDB.sum('BASE', skillCfg, 'PhysicalDamageReduction');
+            const enemyArmour = Math.max(0, calcVal(enemyDB, 'Armour', skillCfg));
+            const armourPdr =
+              enemyArmour > 0 && preAvg > 0
+                ? (enemyArmour / (enemyArmour + preAvg * armourRatio)) * 100
+                : 0;
+            effRes = Math.max(-100, Math.min(enemyPdrCap, basePdr + armourPdr));
+          } else {
+            const resNames = IS_ELEMENTAL[dmgType]
+              ? [`${dmgType}Resist`, 'ElementalResist']
+              : [`${dmgType}Resist`];
+            const res = Math.max(-200, Math.min(75, enemyDB.sum('BASE', skillCfg, ...resNames)));
+            const pen = IS_ELEMENTAL[dmgType]
+              ? minionSkillModList.sum('BASE', skillCfg, `${dmgType}Penetration`, 'ElementalPenetration')
+              : minionSkillModList.sum('BASE', skillCfg, 'ChaosPenetration');
+            effRes = pen > 0 && res > 0 ? Math.max(0, res - pen) : res - pen;
+          }
+          return preAvg * takenMult * (1 - effRes / 100);
+        };
+
+        nonCritHit += calcMit(preNonAvg);
+        critHit += calcMit(preCritAvg);
       }
+      const rawAvgHit = nonCritHit * (1 - critFrac) + critHit * critFrac;
 
       // Speed
       const baseTime = isSpellMinion
         ? (minionSkillDef?.castTime ?? 1)
         : (minionSkillLevelData?.attackTime ? minionSkillLevelData.attackTime / 1000 : (minionDef?.attackTime ?? 1.25));
       const speedMod = calcMod(minionSkillModList, skillCfg, 'Speed', isSpellMinion ? 'CastSpeed' : 'AttackSpeed');
-      const attackCastRate = baseTime > 0 ? round((1 / baseTime) * speedMod, 2) : 0;
+      const rawAttackCastRate = baseTime > 0 ? (1 / baseTime) * speedMod : 0;
+      const attackCastRate = round(rawAttackCastRate, 2);
 
       // Active minion count limit
       let maxCount = 0;
@@ -407,7 +420,7 @@ export function calculateMinionGroups(
       }
 
       const averageHit = round(rawAvgHit, 2);
-      const totalDps = round(averageHit * attackCastRate * maxCount, 2);
+      const totalDps = round(rawAvgHit * rawAttackCastRate * maxCount, 4);
 
       summaries.push({
         skillName: effectDef.name,

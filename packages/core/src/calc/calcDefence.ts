@@ -457,6 +457,7 @@ export function calculateDefence(params: {
   // In PoE 2, Chaos Inoculation sets Life = 1 and Chaos damage taken = 0 while leaving displayed ChaosResist unchanged.
   const chaosInoculation = modDB.flag(null, 'ChaosInoculation');
 
+  const lifeBase = chaosInoculation ? 0 : modDB.sum('BASE', null, 'Life');
   const { val: lifeVal } = calcMods(modDB, null, 'Life');
   const lifeOverride = modDB.override(null, 'Life');
   const life = chaosInoculation
@@ -476,13 +477,16 @@ export function calculateDefence(params: {
 
   const lifeGainAsExtraES = modDB.sum('BASE', null, 'LifeGainAsExtraES');
   const manaGainAsExtraES = modDB.sum('BASE', null, 'ManaGainAsExtraES');
-  const extraEsFromLifeMana =
-    (life * lifeGainAsExtraES) / 100 + (mana * manaGainAsExtraES) / 100;
-  if (extraEsFromLifeMana > 0 && esToManaPct < 100) {
+  const extraEsBase =
+    (lifeGainAsExtraES > 0 ? round((lifeBase * lifeGainAsExtraES) / 100) : 0) +
+    (manaGainAsExtraES > 0 ? round((manaBase * manaGainAsExtraES) / 100) : 0);
+  const extraEsTotal =
+    (lifeGainAsExtraES > 0 ? round((modDB.sum('BASE', null, 'LifeTotal') * lifeGainAsExtraES) / 100) : 0) +
+    (manaGainAsExtraES > 0 ? round((modDB.sum('BASE', null, 'ManaTotal') * manaGainAsExtraES) / 100) : 0);
+  if ((extraEsBase > 0 || extraEsTotal > 0) && esToManaPct < 100) {
     energyShield +=
-      extraEsFromLifeMana *
-      (1 - esToManaPct / 100) *
-      calcMod(modDB, null, 'EnergyShield', 'Defences');
+      extraEsBase * (1 - esToManaPct / 100) * calcMod(modDB, null, 'EnergyShield', 'Defences') +
+      extraEsTotal * (1 - esToManaPct / 100);
   }
 
   const esOverride = modDB.override(null, 'EnergyShield');
@@ -555,7 +559,12 @@ export function calculateDefence(params: {
   }
 
   // 5% monster crit chance weighted by hit chance (1 - evadeChance / 100) with +30% crit bonus
-  const monsterCritMult = 1 + 0.05 * (1 - evadeChance / 100) * 0.30;
+  const critExtraDamageReduction = Math.min(
+    100,
+    Math.max(0, modDB.sum('BASE', null, 'CritExtraDamageReduction')),
+  );
+  const monsterCritMult =
+    1 + 0.05 * (1 - evadeChance / 100) * 0.30 * (1 - critExtraDamageReduction / 100);
   const enemyPhysHitAfterCrit = enemyPhysHitDamage * monsterCritMult;
   const armourPdr = calcArmourReduction(armour, enemyPhysHitAfterCrit, armourRatio);
   const extraPdr = modDB.sum('BASE', null, 'PhysicalDamageReduction');
@@ -602,10 +611,8 @@ export function calculateDefence(params: {
   const deflectionMod = calcMod(modDB, null, 'DeflectionRating');
   const deflectionRating = Math.max(
     0,
-    round(
-      deflectionFlat +
-        ((evasion * evaAsDeflection) / 100 + (armour * armourAsDeflection) / 100) * deflectionMod,
-    ),
+    deflectionFlat +
+      ((evasion * evaAsDeflection) / 100 + (armour * armourAsDeflection) / 100) * deflectionMod,
   );
   let deflectChance = calcDeflectChance(deflectionRating, enemyAccuracy, deflectionCap);
   if (modDB.flag(null, 'DeflectIsLucky') && deflectChance > 0) {

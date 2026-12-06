@@ -13,7 +13,7 @@ import {
   type StatBreakdown,
   type WeaponData,
 } from './types';
-import { buildStatBreakdown, calcMod, type ModStore } from './modStore';
+import { buildStatBreakdown, calcMod, calcVal, type ModStore } from './modStore';
 import { getWeaponModFlags } from './calcActiveSkill';
 import { calcArmourReductionF, calcHitChance, type DefenceResult } from './calcDefence';
 import type { CalcEnv } from './calcSetup';
@@ -142,13 +142,15 @@ function calcEnemyDamageMultiplier(
   preMitHitAvg = 0,
   armourRatio = 10,
   enemyPdrCap = 75,
+  shockBonusInc = 0,
 ): number {
-  let takenInc = enemyDB.sum(
-    'INC',
-    skillCfg,
-    'DamageTaken',
-    `${dmgType}DamageTaken`,
-  );
+  let takenInc =
+    enemyDB.sum(
+      'INC',
+      skillCfg,
+      'DamageTaken',
+      `${dmgType}DamageTaken`,
+    ) + shockBonusInc;
   if (IS_ELEMENTAL[dmgType]) {
     takenInc += enemyDB.sum('INC', skillCfg, 'ElementalDamageTaken');
   }
@@ -287,9 +289,7 @@ export function calculateOffence(params: {
     100,
     Math.max(0, Math.floor(baseShock * (1 + shockInc / 100) * shockMore)),
   );
-  if (enemyDB.conditions['Shocked']) {
-    enemyDB.newMod('DamageTaken', 'INC', shockMagnitude, 'Shock');
-  }
+  const shockBonusInc = enemyDB.conditions['Shocked'] ? shockMagnitude : 0;
 
   // Mana Cost (CalcOffence.lua#L2215-L2358)
   let manaCost = 0;
@@ -458,9 +458,10 @@ export function calculateOffence(params: {
       passCastTime = passCastRate > 0 ? round(1 / passCastRate, 6) : 0;
     }
 
+    const handAccuracy = Math.max(0, round(calcVal(skillModList, 'Accuracy', handCfg)));
     const passHitChance =
       isAttackSkill && !skillModList.flag(handCfg, 'CannotBeEvaded')
-        ? calcHitChance(defence.enemyEvasion, defence.accuracy)
+        ? calcHitChance(defence.enemyEvasion, handAccuracy)
         : 100;
 
     let passCritChance = 0;
@@ -726,6 +727,7 @@ export function calculateOffence(params: {
           preMitAvg,
           armourRatio,
           enemyPdrCap,
+          shockBonusInc,
         );
         return {
           min: hitMin * effMult,
@@ -778,7 +780,22 @@ export function calculateOffence(params: {
     };
   };
 
-  const dpsMult = calcMod(skillModList, skillCfg, 'DPS');
+  const hasDualWieldDoubleHitStat =
+    activeSkill.activeStatSet?.constantStats?.some(
+      ([statName]) =>
+        statName === 'active_skill_damage_+%_final_while_dual_wielding' ||
+        statName === 'skill_double_hits_when_dual_wielding',
+    ) ||
+    activeSkill.activeStatSet?.stats?.some(
+      (statName) =>
+        statName === 'active_skill_damage_+%_final_while_dual_wielding' ||
+        statName === 'skill_double_hits_when_dual_wielding',
+    );
+  const doubleHitsWhenDualWielding =
+    isDualWielding &&
+    isAttackSkill &&
+    (skillModList.flag(skillCfg, 'DoubleHitsWhenDualWielding') || Boolean(hasDualWieldDoubleHitStat));
+  const dpsMult = calcMod(skillModList, skillCfg, 'DPS') * (doubleHitsWhenDualWielding ? 2 : 1);
   const mhPass = evaluateHandPass(weapon, isDualWielding ? 'Main Hand' : 'Skill');
   const ohPass = isDualWielding ? evaluateHandPass(offHandWeapon, 'Off Hand') : undefined;
 
@@ -1030,6 +1047,10 @@ export function calculateOffence(params: {
       0,
       opts.dotType,
       true,
+      0,
+      armourRatio,
+      enemyPdrCap,
+      shockBonusInc,
     );
     return round(baseSrc * opts.basePct * opts.magMod * activeAilments * effMult, 4);
   };

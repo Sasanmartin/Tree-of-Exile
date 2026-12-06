@@ -556,7 +556,7 @@ function scaleGlobalMod(mod: Mod, mult: number, source: string, stripGlobalTag =
   if (typeof scaled.value === 'number' && mult !== 1) {
     const raw = scaled.value;
     const isInt = Math.floor(raw) === raw;
-    scaled.value = isInt ? Math.trunc(round(raw * mult, 2)) : round(raw * mult, 4);
+    scaled.value = isInt ? Math.floor(round(raw * mult, 4)) : round(raw * mult, 4);
   }
   return scaled;
 }
@@ -725,11 +725,61 @@ export function applyGlobalEffectsAndBuffs(
         applySkillStatsToModList(supStats, sup.effectDef, supSs, skills, gemModList, `Support: ${supName}`);
       }
 
-      const addedLvl = gemModList.sum('BASE', { skillTypes }, 'GemLevel', 'AllGemLevel');
-      const effLvl = Math.max(1, Math.min(40, Math.round((gem.level ?? 1) + addedLvl)));
-      const effQual = Math.max(0, (gem.quality ?? 0) + gemModList.sum('BASE', null, 'GemQuality'));
-      const sourceLabel = `Skill: ${effectDef.name || gemDef?.name || effectDef.id}`;
-      const statSets = effectDef.statSets && effectDef.statSets.length > 0 ? effectDef.statSets : [undefined];
+  const statSets = effectDef.statSets && effectDef.statSets.length > 0 ? effectDef.statSets : [undefined];
+  const primaryBaseFlags = statSets[0]?.baseFlags ?? {};
+  let kwFlags: number = KeywordFlag.Hit;
+  if (skillTypes[SkillType.Spell] || primaryBaseFlags['spell']) {
+    kwFlags = or64(kwFlags, KeywordFlag.Spell);
+  }
+  if (skillTypes[SkillType.Attack] || primaryBaseFlags['attack']) {
+    kwFlags = or64(kwFlags, KeywordFlag.Attack);
+  }
+  if (skillTypes[SkillType.Minion] || primaryBaseFlags['minion']) {
+    kwFlags = or64(kwFlags, KeywordFlag.Minion);
+  }
+  if (skillTypes[SkillType.Lightning] || gemDef?.tags?.['lightning']) {
+    kwFlags = or64(kwFlags, KeywordFlag.Lightning);
+  }
+  if (skillTypes[SkillType.Fire] || gemDef?.tags?.['fire']) {
+    kwFlags = or64(kwFlags, KeywordFlag.Fire);
+  }
+  if (skillTypes[SkillType.Cold] || gemDef?.tags?.['cold']) {
+    kwFlags = or64(kwFlags, KeywordFlag.Cold);
+  }
+  if (skillTypes[SkillType.Physical] || gemDef?.tags?.['physical']) {
+    kwFlags = or64(kwFlags, KeywordFlag.Physical);
+  }
+  if (skillTypes[SkillType.Chaos] || gemDef?.tags?.['chaos']) {
+    kwFlags = or64(kwFlags, KeywordFlag.Chaos);
+  }
+  let mFlags: number = ModFlag.Hit;
+  if (primaryBaseFlags['attack'] || skillTypes[SkillType.Attack]) {
+    mFlags = or64(mFlags, ModFlag.Attack);
+  } else {
+    mFlags = or64(mFlags, ModFlag.Cast);
+    if (primaryBaseFlags['spell'] || skillTypes[SkillType.Spell]) {
+      mFlags = or64(mFlags, ModFlag.Spell);
+    }
+  }
+  if (primaryBaseFlags['projectile'] || skillTypes[SkillType.Projectile]) {
+    mFlags = or64(mFlags, ModFlag.Projectile);
+  }
+  if (primaryBaseFlags['area'] || skillTypes[SkillType.Area]) {
+    mFlags = or64(mFlags, ModFlag.Area);
+  }
+  const skillCfg: ModCfg = {
+    flags: mFlags,
+    keywordFlags: kwFlags,
+    skillName: effectDef.name,
+    skillId: effectDef.id,
+    skillTypes,
+    ...(gemDef?.tags ? { skillGem: { tagList: gemDef.tags } } : {}),
+  };
+
+  const addedLvl = gemModList.sum('BASE', skillCfg, 'GemLevel', 'AllGemLevel');
+  const effLvl = Math.max(1, Math.min(40, Math.round((gem.level ?? 1) + addedLvl)));
+  const effQual = Math.max(0, (gem.quality ?? 0) + gemModList.sum('BASE', null, 'GemQuality'));
+  const sourceLabel = `Skill: ${effectDef.name || gemDef?.name || effectDef.id}`;
 
       const isCurseSkill = Boolean(
         skillTypes[SkillType.AppliesCurse] ||
@@ -762,7 +812,6 @@ export function applyGlobalEffectsAndBuffs(
         }
       }
 
-      const skillCfg: ModCfg = { skillName: effectDef.name, skillId: effectDef.id, skillTypes };
       const skillMag = calcMod(gemModList, skillCfg, 'Magnitude');
       const effectName = effectDef.name || gemDef?.name || effectDef.id;
 

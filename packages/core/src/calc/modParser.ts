@@ -2047,6 +2047,12 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
     }
   }
 
+  if ((m = /^hits against you have (\d+(?:\.\d+)?)% (reduced|increased) critical damage bonus$/i.exec(coreText)) ||
+      (m = /^(?:you )?take (\d+(?:\.\d+)?)% (reduced|increased) extra damage from critical (?:strikes|hits)$/i.exec(coreText))) {
+    const val = Number(m[1]) * (m[2]!.toLowerCase() === 'reduced' ? 1 : -1);
+    return [makeMod('CritExtraDamageReduction', 'BASE', val, source, 0, 0, tags, originalLine)];
+  }
+
   return null;
 }
 

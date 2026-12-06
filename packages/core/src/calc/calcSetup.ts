@@ -525,6 +525,16 @@ export function prepareBaseEnv(
       ? cfgMap['enemyLevel']
       : 82;
   const clampedEnemyLevel = Math.max(1, Math.min(100, Math.round(enemyLevel)));
+  const bossSetting = cfgMap['enemyIsBoss'];
+  const isBossEnemy =
+    bossSetting === true ||
+    bossSetting === 'Boss' ||
+    bossSetting === 'Pinnacle' ||
+    ((bossSetting === undefined || bossSetting === '') && clampedEnemyLevel >= 82);
+  if (isBossEnemy) {
+    enemyDB.newMod('CurseEffectOnSelf', 'MORE', -50, 'Boss');
+    enemyDB.newMod('ExposureEffectOnSelf', 'MORE', -50, 'Boss');
+  }
   const enemyArmour =
     typeof cfgMap['enemyArmour'] === 'number'
       ? cfgMap['enemyArmour']

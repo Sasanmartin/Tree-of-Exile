@@ -276,6 +276,18 @@ const SKILL_STAT_MAP: Record<string, StatMapEntry[]> = {
   'base_resist_all_elements_%': [
     { mods: [{ name: 'ElementalResist', type: 'BASE', value: null }] },
   ],
+  'base_skill_buff_all_elements_resistance_%_to_apply': [
+    {
+      mods: [
+        {
+          name: 'ElementalResist',
+          type: 'BASE',
+          value: null,
+          tags: [{ type: 'GlobalEffect', effectType: 'Curse' }],
+        },
+      ],
+    },
+  ],
 
   // Gem Levels & Cost
   'supported_lightning_skill_gem_level_+': [
@@ -1943,6 +1955,7 @@ function mergeUpstreamSkillsAndGems(
     }
   }
 
+  const seedOverrideIds = new Set(['ElementalWeaknessPlayer']);
   const skillDeclRe = /^skills\["([^"]+)"\]\s*=\s*\{/gm;
   for (const file of SKILL_LUA_FILES) {
     const fullPath = path.join(skillsDir, file);
@@ -1951,7 +1964,7 @@ function mergeUpstreamSkillsAndGems(
     let match: RegExpExecArray | null;
     while ((match = skillDeclRe.exec(txt)) !== null) {
       const id = match[1]!;
-      if (!wanted.has(id) || skills[id]) continue;
+      if (!wanted.has(id) || (skills[id] && !seedOverrideIds.has(id))) continue;
       const braceStart = match.index + match[0].length - 1;
       const parser = new SkillLuaParser(txt.slice(braceStart));
       const tbl = parser.parseTable()._map;
@@ -2042,7 +2055,7 @@ function mergeUpstreamSkillsAndGems(
   for (const [gameId, g] of Object.entries(rawGems)) {
     if (!g || !wanted.has(g.grantedEffectId)) continue;
     const variantKey = g.variantId || g.id || g.grantedEffectId || gameId;
-    if (gems[variantKey]) continue;
+    if (gems[variantKey] && !seedOverrideIds.has(g.grantedEffectId)) continue;
     const def: GemDef = {
       id: variantKey,
       name: g.name,
@@ -2060,7 +2073,7 @@ function mergeUpstreamSkillsAndGems(
       ...(g.gemType ? { gemType: g.gemType } : {}),
     };
     gems[variantKey] = def;
-    if (!gems[g.grantedEffectId]) {
+    if (!gems[g.grantedEffectId] || seedOverrideIds.has(g.grantedEffectId)) {
       gems[g.grantedEffectId] = { ...def, id: g.grantedEffectId };
     }
   }
@@ -2315,6 +2328,7 @@ export function buildSkillsPack(pob2RepoPath?: string): SkillsPack {
     'SupportHeftPlayer',
     'SupportFirePenetrationPlayer',
     'SupportPiercePlayer',
+    'ElementalWeaknessPlayer',
   ];
   const defaultPob2Root =
     '/home/sasanmartin/.gemini/antigravity/brain/3b795627-b858-4850-8c9c-aa44b2ed665d/scratch/PathOfBuilding-PoE2';
