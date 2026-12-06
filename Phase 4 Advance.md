@@ -6,12 +6,12 @@
 
 - **Latest Release Tag:** `v0.3.0` (commit `42e2b32`; `release-desktop.yml` [run 47664255079](https://github.com/Sasanmartin/Tree-of-Exile/actions/runs/47664255079) `success`)
 - **Active Branch:** `main`
-- **Last Verified Engine/Parity Commit:** Feature `C1` (updating on commit)
+- **Last Verified Engine/Parity Commit:** Feature `C2` (updating on commit)
 - **Baseline Metrics:**
-  - Golden Oracle Parity (`check-golden.test.ts`): **16 / 16** builds passing (`rung-01`–`rung-12` + `community-01`–`community-04`) at `< 0.1%` tolerance
-  - Full Test Suite (`npm test`): **30 / 30** files, **177 / 177** tests passing
+  - Golden Oracle Parity (`check-golden.test.ts`): **20 / 20** builds passing (`rung-01`–`rung-12` + `community-01`–`community-08`) at `< 0.1%` tolerance
+  - Full Test Suite (`npm test`): **30 / 30** files, **178 / 178** tests passing
   - `ModParser` `0_5` Tree Coverage: **89.24%** single-line (`5,406 / 6,058` lines; **89.44%** / `5,418 / 6,058` via `parseModLines` wrap-join; **73.52%** / `411 / 559` across all 22 ascendancy trees)
-  - Benchmarks (`npm run bench`): `packLoadMs = 97.4 ms`, `singleCalcP50Ms = 1.72 ms`, `powerReportMs = 329.2 ms`
+  - Benchmarks (`npm run bench`): `packLoadMs = 99.4 ms`, `singleCalcP50Ms = 1.84 ms`, `powerReportMs = 397.8 ms`
 
 ---
 
@@ -26,7 +26,7 @@
 - [x] **B2** — Live Item Upgrade Evaluator (paste/clipboard `Δ DPS` / `Δ EHP` diff preview & 1-click equip)
 - [x] **B3** — Vite Bundle Code-Splitting (`< 500 kB` chunks) & Interactive Browser Visual QA
 - [x] **C1** — Expanded `ModParser` (`72.24%` → **`89.24%`**) & 12-Class Ascendancy Audit (`22` ascendancy trees, `73.52%` coverage, flagship mechanics wired)
-- [ ] **C2** — 4 New Endgame Community Builds (`community-05`–`community-08`) & **20 / 20** Live Oracle Parity
+- [x] **C2** — 4 New Endgame Community Builds (`community-05`–`community-08`) & **20 / 20** Live Oracle Parity
 - [ ] *(Deferred Indefinitely)* **Power Report** — Excluded until the user explicitly requests it or another feature strictly requires it (stop and notify user if required).
 
 ---
@@ -99,10 +99,23 @@
   - Updated [modParser.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/modParser.test.ts) (`>= 85%` real `0_5` coverage gate + new grammar tests) and added [ascendancyAudit.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/ascendancyAudit.test.ts) covering all 22 ascendancy trees and end-to-end `calculateBuild` mechanics across all 12 classes.
 - **Verification:** `npm run typecheck` (0 errors), `npm run lint` (0 violations across 40 runtime + 24 test files), `npm test` (30/30 files, 177/177 tests, 16/16 golden parity), `npm run bench` (`packLoadMs: 97.4ms`, `singleCalcP50Ms: 1.72ms`), `npm --workspace=@poe2/desktop run build` (`1717` modules, all chunks `< 500 kB`).
 
+### C2 — 4 New Endgame Community Builds & 20 / 20 Live Oracle Parity (2026-12-06)
+- **Summary:**
+  - Added 4 diverse Lv 85 PoE 2 `0_5` endgame community builds to [generate-oracle-corpus.ts](file:///home/sasanmartin/projects/PoE/scripts/generate-oracle-corpus.ts), `oracle/corpus/community/`, and [ladder.json](file:///home/sasanmartin/projects/PoE/oracle/corpus/ladder.json):
+    - `community-05-witch-blood-mage-crit-spell` (Witch `Blood Mage`: `Comet` + `Cold Mastery` + `Crimson Power` + `Sunder the Flesh` + `Grasping Wounds` + `Glacial Rune` / `Greater Iron Rune` sockets)
+    - `community-06-warrior-warbringer-shield-block` (Warrior `Warbringer`: `Rolling Slam` + `Renly's Training` + `Turtle Charm` + `Greater Iron Rune` weapon sockets + active `Thawing Charm`)
+    - `community-07-huntress-amazon-spear-crit` (Huntress `Amazon`: `Lightning Spear` + `Critical Strike` + `Stalking Panther` + passive tree socketed `Emerald` jewel)
+    - `community-08-ranger-pathfinder-poison-bow` (Ranger `Pathfinder`: `Poisonburst Arrow` + `Sustainable Practices` + `Overwhelming Toxicity` + active `Giant Life Flask`)
+  - Generated real live headless PoB 2 golden snapshots (`bb52d6b368307457eb9c54bb13f1829993d390b1`) via GitHub Actions `oracle.yml` ([run 47691200846](https://github.com/Sasanmartin/Tree-of-Exile/actions/runs/47691200846), `20 / 20` generated, `0` skipped) and committed `community-05`–`community-08` golden JSONs in `oracle/golden/`.
+  - Fixed genuine TS-vs-Lua parity gaps exposed by live oracle comparison:
+    - Added `<Slot active="true"/>` detection for native PoB 2 XML Flask/Charm activation in [calcSetup.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcSetup.ts).
+    - Mapped `supported_{fire,cold,physical,chaos,active}_skill_gem_level_+` and `supported_active_skill_gem_quality_%`, honored PoB 2's default `statSets[0]` + multi-statSet `base_deal_no_damage` handling, and mirrored the 9 skills whose local `statMap` clears `ShowAverage` (e.g., `CometPlayer`) in [calcActiveSkill.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcActiveSkill.ts).
+    - Parsed `LifeLossPrevented` (`Grasping Wounds`) in [modParser.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/modParser.ts) and implemented PoB 2's `LifeHitPool`, `EffectiveAverageBlockChance` + `BlockEffect` (`Turtle Charm`), and recursive `numberOfHitsToDie` EHP loop in [calcDefence.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcDefence.ts).
+  - Updated [check-golden.test.ts](file:///home/sasanmartin/projects/PoE/scripts/check-golden.test.ts) to verify **20 / 20** builds at `< 0.1%` tolerance and validate all 8 community XMLs/share codes have zero disconnected passive nodes.
+- **Verification:** `npm run typecheck` (0 errors), `npm run lint` (0 violations across 40 runtime + 24 test files), `npm test` (30/30 files, 178/178 tests, **20/20** live golden parity), `npm run bench` (`packLoadMs: 99.4ms`, `singleCalcP50Ms: 1.84ms`), `npm --workspace=@poe2/desktop run build` (`1717` modules, `index` `148.45 kB`, all chunks `< 500 kB`).
+
 ---
 
 ## Next Concrete Step
 
-- **Next Feature:** **C2 — 4 New Endgame Community Builds (`community-05`–`community-08`) & 20 / 20 Live Oracle Parity**
-  1. Add 4 diverse PoE 2 `0_5` endgame community builds (`community-05`–`community-08` covering underrepresented archetypes/ascendancies such as Warrior/Warbringer or Smith, Mercenary/Tactician or Gemling, Witch/Blood Mage or Lich, Huntress/Amazon or Druid/Shaman) to `oracle/corpus/community/` and [ladder.json](file:///home/sasanmartin/projects/PoE/oracle/corpus/ladder.json).
-  2. Run live headless PoB 2 Oracle generation via Docker (`oracle/run.lua`) and verify all **20 / 20** builds pass `scripts/check-golden.test.ts` within `< 0.1%` tolerance.
+- **Status:** All planned `v0.4` Track A/B/C features (`M0A`, `M0B`, `A1`–`A3`, `B1`–`B3`, `C1`–`C2`) are complete and verified at **20 / 20** live PoB 2 golden parity (`< 0.1%` tolerance). **Power Report** remains deferred indefinitely per user preference. Ready to cut `v0.4.0` whenever requested.

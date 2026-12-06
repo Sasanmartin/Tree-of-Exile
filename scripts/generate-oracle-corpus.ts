@@ -1206,11 +1206,442 @@ function buildCommunityBuilds(
     'Body Armour': 2,
   };
 
+  // Community 05: Witch Blood Mage Crit Spell (Crimson Power + Sunder the Flesh + Runes)
+  const bloodMage = getClassMeta('Witch', 'Blood Mage');
+  const bloodMageNodes = bloodMage.ascStartNodeId !== undefined
+    ? connectNodesViaBfs(tree, [bloodMage.ascStartNodeId], [8415, 26383, 56162, 31223], 'Blood Mage')
+    : [8415, 26383, 56162, 31223];
+  const community5 = createClassLadderBuild({
+    name: 'Community 05: Witch Blood Mage Crit Spell & Crimson Power',
+    level: 85,
+    className: 'Witch',
+    classId: bloodMage.classId,
+    treeVersion: version,
+    upstream: upstreamCommit,
+    nodes: [bloodMage.startNodeId, ...bloodMage.connected30, ...bloodMageNodes],
+    ascendancyId: 'Blood Mage',
+    ascendClassId: bloodMage.ascId,
+    groups: [
+      makeSkillGroup('Comet', [
+        makeGem(skills, 'Comet', 'Comet', 'CometPlayer', 20, 20),
+        makeGem(skills, 'Considered Casting', 'SupportConsideredCastingPlayer', 'SupportConsideredCastingPlayer', 1, 0),
+        makeGem(skills, 'Cold Mastery', 'ColdMasterySupport', 'SupportColdMasteryPlayer', 1, 0),
+      ]),
+    ],
+    mainSocketGroup: 1,
+  });
+  community5.items = {
+    '1': {
+      id: 1,
+      raw: [
+        'Rarity: RARE',
+        'Rime Rod',
+        'Attuned Wand',
+        'Sockets: S S',
+        'Rune: Glacial Rune',
+        'Rune: Glacial Rune',
+        'Implicits: 0',
+        '60% increased Spell Damage',
+        '40% increased Cold Damage',
+        '+2 to Level of all Cold Spell Skills',
+        '20% increased Cast Speed',
+        '+30 to Intelligence',
+      ].join('\n'),
+    },
+    '2': {
+      id: 2,
+      raw: [
+        'Rarity: RARE',
+        'Blood Prism',
+        'Crystal Focus',
+        'Energy Shield: 150',
+        'Implicits: 0',
+        '40% increased Spell Damage',
+        '35% increased Critical Hit Chance for Spells',
+        '25% increased Critical Damage Bonus',
+        '+50 to maximum Life',
+      ].join('\n'),
+    },
+    '3': {
+      id: 3,
+      raw: [
+        'Rarity: RARE',
+        'Crimson Shroud',
+        'Silk Robe',
+        'Quality: 20',
+        'Sockets: S S',
+        'Rune: Greater Iron Rune',
+        'Rune: Greater Iron Rune',
+        'Implicits: 0',
+        '120% increased Energy Shield',
+        '+100 to maximum Energy Shield',
+        '+40% to Fire Resistance',
+        '+40% to Cold Resistance',
+      ].join('\n'),
+    },
+    '4': {
+      id: 4,
+      raw: [
+        'Rarity: RARE',
+        'Frostheart Loop',
+        'Sapphire Ring',
+        'Implicits: 1',
+        '+25% to Cold Resistance',
+        '+70 to maximum Life',
+        '+35% to Lightning Resistance',
+        '+30% to Fire Resistance',
+      ].join('\n'),
+    },
+  };
+  community5.itemSets[0]!.slots = {
+    'Weapon 1': 1,
+    'Weapon 2': 2,
+    'Body Armour': 3,
+    'Ring 1': 4,
+  };
+
+  // Community 06: Warrior Warbringer Shield Block + Weapon Runes + Active Charm
+  const warbringer = getClassMeta('Warrior', 'Warbringer');
+  const warbringerNodes = warbringer.ascStartNodeId !== undefined
+    ? connectNodesViaBfs(tree, [warbringer.ascStartNodeId], [23005, 52068], 'Warbringer')
+    : [23005, 52068];
+  const community6 = createClassLadderBuild({
+    name: 'Community 06: Warrior Warbringer Shield Block & Armour',
+    level: 85,
+    className: 'Warrior',
+    classId: warbringer.classId,
+    treeVersion: version,
+    upstream: upstreamCommit,
+    nodes: [warbringer.startNodeId, ...warbringer.connected30, ...warbringerNodes],
+    ascendancyId: 'Warbringer',
+    ascendClassId: warbringer.ascId,
+    groups: [
+      makeSkillGroup('Rolling Slam', [
+        makeGem(skills, 'Rolling Slam', 'RollingSlam', 'RollingSlamPlayer', 20, 20),
+        makeGem(skills, 'Heavy Swing', 'MeleePhysicalDamageSupport', 'SupportMeleePhysicalDamagePlayer', 1, 0),
+        makeGem(skills, 'Brutality I', 'BrutalitySupport', 'SupportBrutalityPlayer', 1, 0),
+      ]),
+    ],
+    mainSocketGroup: 1,
+    config: {
+      charm1Active: true,
+    },
+  });
+  community6.items = {
+    '1': {
+      id: 1,
+      raw: [
+        'Rarity: RARE',
+        'Bastion Breaker',
+        'Slim Mace',
+        'Quality: 20',
+        'Sockets: S S',
+        'Rune: Greater Iron Rune',
+        'Rune: Greater Iron Rune',
+        'Implicits: 0',
+        '110% increased Physical Damage',
+        'Adds 20 to 40 Physical Damage',
+        '15% increased Attack Speed',
+        '+350 to Accuracy Rating',
+      ].join('\n'),
+    },
+    '2': {
+      id: 2,
+      raw: [
+        'Rarity: RARE',
+        'Bulwark Spire',
+        'Barricade Tower Shield',
+        'Quality: 20',
+        'Implicits: 0',
+        '35% increased Block chance',
+        '80% increased Armour',
+        '+80 to maximum Life',
+        '+35% to Fire Resistance',
+        '+35% to Cold Resistance',
+      ].join('\n'),
+    },
+    '3': {
+      id: 3,
+      raw: [
+        'Rarity: RARE',
+        'Warlord Plate',
+        'Full Plate',
+        'Quality: 20',
+        'Implicits: 0',
+        '90% increased Armour',
+        '+110 to maximum Life',
+        '+35% to Lightning Resistance',
+      ].join('\n'),
+    },
+    '4': {
+      id: 4,
+      raw: [
+        'Rarity: RARE',
+        'Ironbound Strap',
+        'Rawhide Belt',
+        'Implicits: 2',
+        '25% increased Life Recovery from Flasks',
+        'Has 2 Charm Slots',
+        '+70 to maximum Life',
+        '+30% to Fire Resistance',
+      ].join('\n'),
+    },
+    '5': {
+      id: 5,
+      raw: [
+        'Rarity: NORMAL',
+        'Thawing Charm',
+        'Implicits: 1',
+        'Used when you become Frozen',
+      ].join('\n'),
+    },
+  };
+  community6.itemSets[0]!.slots = {
+    'Weapon 1': 1,
+    'Weapon 2': 2,
+    'Body Armour': 3,
+    Belt: 4,
+    'Charm 1': 5,
+  };
+  community6.itemSets[0]!.unknown = {
+    children: [{ tag: 'Slot', attrs: { name: 'Charm 1', itemId: '5', active: 'true' } }],
+  };
+
+  // Community 07: Huntress Amazon Lightning Spear Crit + Stalking Panther + Tree Jewel
+  const amazon = getClassMeta('Huntress', 'Amazon');
+  const amazonMainNodes = connectNodesViaBfs(
+    tree,
+    [amazon.startNodeId, ...amazon.connected30],
+    [60735],
+    null,
+  );
+  const amazonNodes = amazon.ascStartNodeId !== undefined
+    ? connectNodesViaBfs(tree, [amazon.ascStartNodeId], [9294, 63254], 'Amazon')
+    : [9294, 63254];
+  const community7 = createClassLadderBuild({
+    name: 'Community 07: Huntress Amazon Spear Crit & Stalking Panther',
+    level: 85,
+    className: 'Huntress',
+    classId: amazon.classId,
+    treeVersion: version,
+    upstream: upstreamCommit,
+    nodes: [...amazonMainNodes, ...amazonNodes],
+    ascendancyId: 'Amazon',
+    ascendClassId: amazon.ascId,
+    groups: [
+      makeSkillGroup('Lightning Spear', [
+        makeGem(skills, 'Lightning Spear', 'LightningSpear', 'LightningSpearPlayer', 20, 20),
+        makeGem(skills, 'Rapid Attacks I', 'RapidAttacksSupport', 'SupportRapidAttacksPlayer', 1, 0),
+        makeGem(skills, 'Elemental Focus', 'ElementalFocusSupport', 'SupportElementalFocusPlayer', 1, 0),
+      ]),
+    ],
+    mainSocketGroup: 1,
+  });
+  community7.specs[0]!.sockets = { '60735': 6 };
+  community7.items = {
+    '1': {
+      id: 1,
+      raw: [
+        'Rarity: RARE',
+        'Stormlance',
+        'War Spear',
+        'Quality: 20',
+        'Implicits: 0',
+        '110% increased Physical Damage',
+        'Adds 15 to 45 Lightning Damage',
+        '18% increased Attack Speed',
+        '+450 to Accuracy Rating',
+      ].join('\n'),
+    },
+    '2': {
+      id: 2,
+      raw: [
+        'Rarity: RARE',
+        'Panther Crest',
+        'Swathed Cap',
+        'Quality: 20',
+        'Implicits: 0',
+        '80% increased Evasion Rating',
+        '+70 to maximum Life',
+        '+35% to Fire Resistance',
+      ].join('\n'),
+    },
+    '3': {
+      id: 3,
+      raw: [
+        'Rarity: RARE',
+        'Panther Grips',
+        'Sectioned Bracers',
+        'Quality: 20',
+        'Implicits: 0',
+        '60% increased Evasion Rating',
+        '12% increased Attack Speed',
+        '+250 to Accuracy Rating',
+      ].join('\n'),
+    },
+    '4': {
+      id: 4,
+      raw: [
+        'Rarity: RARE',
+        'Panther Treads',
+        'Steeltoe Boots',
+        'Quality: 20',
+        'Implicits: 0',
+        '70% increased Evasion Rating',
+        '25% increased Movement Speed',
+        '+65 to maximum Life',
+      ].join('\n'),
+    },
+    '5': {
+      id: 5,
+      raw: [
+        'Rarity: RARE',
+        'Stalker Mantle',
+        'Smuggler Coat',
+        'Quality: 20',
+        'Implicits: 0',
+        '80% increased Evasion Rating',
+        '+90 to maximum Life',
+        '+35% to Cold Resistance',
+        '+35% to Lightning Resistance',
+      ].join('\n'),
+    },
+    '6': {
+      id: 6,
+      raw: [
+        'Rarity: RARE',
+        'Eagle Eye',
+        'Emerald',
+        'Radius: Medium',
+        'Implicits: 0',
+        '15% increased Attack Damage',
+        '12% increased Critical Hit Chance',
+        '10% increased Evasion Rating',
+      ].join('\n'),
+    },
+  };
+  community7.itemSets[0]!.slots = {
+    'Weapon 1': 1,
+    Helmet: 2,
+    Gloves: 3,
+    Boots: 4,
+    'Body Armour': 5,
+  };
+
+  // Community 08: Ranger Pathfinder Poison Bow + Sustainable Practices + Active Flask
+  const pathfinder = getClassMeta('Ranger', 'Pathfinder');
+  const pathfinderNodes = pathfinder.ascStartNodeId !== undefined
+    ? connectNodesViaBfs(tree, [pathfinder.ascStartNodeId], [40, 29074], 'Pathfinder')
+    : [40, 29074];
+  const community8 = createClassLadderBuild({
+    name: 'Community 08: Ranger Pathfinder Poison Bow & Sustainable Practices',
+    level: 85,
+    className: 'Ranger',
+    classId: pathfinder.classId,
+    treeVersion: version,
+    upstream: upstreamCommit,
+    nodes: [pathfinder.startNodeId, ...pathfinder.connected30, ...pathfinderNodes],
+    ascendancyId: 'Pathfinder',
+    ascendClassId: pathfinder.ascId,
+    groups: [
+      makeSkillGroup('Poisonburst Arrow', [
+        makeGem(skills, 'Poisonburst Arrow', 'PoisonBurstArrow', 'PoisonBurstArrowPlayer', 20, 20),
+        makeGem(skills, 'Deadly Poison I', 'DeadlyPoisonSupport', 'SupportDeadlyPoisonPlayer', 1, 0),
+        makeGem(skills, 'Rapid Attacks I', 'RapidAttacksSupport', 'SupportRapidAttacksPlayer', 1, 0),
+      ]),
+    ],
+    mainSocketGroup: 1,
+    config: {
+      flask1Active: true,
+    },
+  });
+  community8.items = {
+    '1': {
+      id: 1,
+      raw: [
+        'Rarity: RARE',
+        'Venomspine Bow',
+        'Composite Bow',
+        'Quality: 20',
+        'Implicits: 0',
+        '110% increased Physical Damage',
+        'Adds 20 to 40 Physical Damage',
+        'Adds 15 to 35 Chaos Damage',
+        '16% increased Attack Speed',
+        '+300 to Accuracy Rating',
+      ].join('\n'),
+    },
+    '2': {
+      id: 2,
+      raw: [
+        'Rarity: RARE',
+        'Blight Fletching',
+        'Broadhead Quiver',
+        'Implicits: 0',
+        'Adds 12 to 24 Physical Damage to Attacks',
+        '25% increased Projectile Damage',
+        '10% increased Attack Speed',
+        '+25% to Chaos Resistance',
+      ].join('\n'),
+    },
+    '3': {
+      id: 3,
+      raw: [
+        'Rarity: RARE',
+        'Toxic Hide',
+        'Smuggler Coat',
+        'Quality: 20',
+        'Implicits: 0',
+        '100% increased Evasion Rating',
+        '+95 to maximum Life',
+        '+35% to Fire Resistance',
+        '+35% to Cold Resistance',
+        '+35% to Lightning Resistance',
+      ].join('\n'),
+    },
+    '4': {
+      id: 4,
+      raw: [
+        'Rarity: RARE',
+        'Elixir Strap',
+        'Rawhide Belt',
+        'Implicits: 2',
+        '25% increased Life Recovery from Flasks',
+        'Has 2 Charm Slots',
+        '+70 to maximum Life',
+        '+30% to Lightning Resistance',
+      ].join('\n'),
+    },
+    '5': {
+      id: 5,
+      raw: [
+        'Rarity: NORMAL',
+        'Giant Life Flask',
+        'Quality: 20',
+        'Implicits: 0',
+      ].join('\n'),
+    },
+  };
+  community8.itemSets[0]!.slots = {
+    'Weapon 1': 1,
+    'Weapon 2': 2,
+    'Body Armour': 3,
+    Belt: 4,
+    'Flask 1': 5,
+  };
+  community8.itemSets[0]!.unknown = {
+    children: [{ tag: 'Slot', attrs: { name: 'Flask 1', itemId: '5', active: 'true' } }],
+  };
+
   return {
     'community-01-mercenary-crossbow-reload': community1,
     'community-02-warrior-dual-wield-rage': community2,
     'community-03-stormweaver-curse-herald-fulldps': community3,
     'community-04-infernalist-minion-army': community4,
+    'community-05-witch-blood-mage-crit-spell': community5,
+    'community-06-warrior-warbringer-shield-block': community6,
+    'community-07-huntress-amazon-spear-crit': community7,
+    'community-08-ranger-pathfinder-poison-bow': community8,
   };
 }
 
@@ -1285,7 +1716,9 @@ function main(): void {
       xmlPath: relativeXmlPath,
       code,
       expectedTolerance: 0.001,
-      notes: 'Generated via scripts/generate-oracle-corpus.ts for v0.3 Phase 3 archetype coverage.',
+      notes: id.startsWith('community-01') || id.startsWith('community-02') || id.startsWith('community-03') || id.startsWith('community-04')
+        ? 'Generated via scripts/generate-oracle-corpus.ts for v0.3 Phase 3 archetype coverage.'
+        : 'Generated via scripts/generate-oracle-corpus.ts for v0.4 Phase 4 archetype & parity coverage.',
     };
   });
 

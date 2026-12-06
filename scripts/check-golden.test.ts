@@ -397,6 +397,48 @@ describe('oracle golden corpus parity suite', () => {
     }
   });
 
+  it('verifies all 8 populated community builds decode with zero disconnected nodes', () => {
+    const manifest = JSON.parse(
+      readFileSync(LADDER_MANIFEST_PATH, 'utf-8'),
+    ) as LadderManifest;
+
+    expect(manifest.communityBuilds.length).toBe(8);
+    const gameData = loadPackBundle(manifest.treeVersion);
+
+    for (const entry of manifest.communityBuilds) {
+      expect(entry.status).toBe('ready-for-oracle');
+      expect(entry.xmlPath).toBeTruthy();
+      expect(entry.code).toBeTruthy();
+
+      const resolvedXmlPath = resolveCorpusXmlPath(entry.xmlPath!);
+      expect(
+        existsSync(resolvedXmlPath),
+        `Missing XML file for "${entry.id}" at ${resolvedXmlPath}`,
+      ).toBe(true);
+
+      const xmlBuild = parsePob2Xml(readFileSync(resolvedXmlPath, 'utf-8'));
+      const codeBuild = decodePob2Build(entry.code!);
+      expect(codeBuild.level).toBe(xmlBuild.level);
+      expect(codeBuild.activeSpec).toBe(xmlBuild.activeSpec);
+      expect(codeBuild.mainSocketGroup).toBe(xmlBuild.mainSocketGroup);
+
+      const pruned = pruneDisconnectedNodesForGoldenParity(codeBuild, gameData.tree);
+      expect(
+        pruned.specs[pruned.activeSpec]!.nodes.length,
+        `Disconnected passive nodes found in "${entry.id}"`,
+      ).toBe(codeBuild.specs[codeBuild.activeSpec]!.nodes.length);
+
+      const snap = compute(codeBuild, gameData);
+      const effDps = Math.max(
+        snap.totalDps,
+        snap.fullDps,
+        snap.minionSummary?.totalDps ?? 0,
+      );
+      expect(Number.isFinite(effDps) && effDps > 0).toBe(true);
+      expect(Number.isFinite(snap.life) && snap.life > 0).toBe(true);
+    }
+  });
+
   it('asserts numeric parity for all populated golden corpus entries', () => {
     const manifest = JSON.parse(
       readFileSync(LADDER_MANIFEST_PATH, 'utf-8'),
@@ -409,8 +451,8 @@ describe('oracle golden corpus parity suite', () => {
       return hasBuildSource && existsSync(goldenPath);
     });
 
-    // All 12 ladder rungs + 4 community builds must have committed PoB 2 golden snapshots.
-    expect(activeEntries.length).toBe(16);
+    // All 12 ladder rungs + 8 community builds must have committed PoB 2 golden snapshots.
+    expect(activeEntries.length).toBe(20);
 
     const gameData = loadPackBundle(manifest.treeVersion);
 

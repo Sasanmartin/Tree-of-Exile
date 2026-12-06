@@ -1401,6 +1401,9 @@ function parseSingleClause(clause: string, source: string, originalLine: string)
   if ((m = /^you take (\d+(?:\.\d+)?)% of damage from blocked hits$/i.exec(coreText))) {
     return [makeMod('BlockedHitDamageTakenPct', 'OVERRIDE', Number(m[1]), source, 0, 0, tags, originalLine)];
   }
+  if ((m = /^(\d+)% of life loss from hits is prevented, then that much life is lost over 4 seconds instead$/i.exec(coreText))) {
+    return [makeMod('LifeLossPrevented', 'BASE', Number(m[1]), source, 0, 0, tags, originalLine)];
+  }
   if ((m = /^(\d+(?:\.\d+)?)% of evasion rating also grants elemental damage reduction$/i.exec(coreText))) {
     return [makeMod('EvasionAppliesToElementalDamageTaken', 'BASE', Number(m[1]), source, 0, 0, tags, originalLine)];
   }

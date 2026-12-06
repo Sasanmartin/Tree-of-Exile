@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="85" mainSocketGroup="1" name="Community 08: Ranger Pathfinder Poison Bow &amp; Sustainable Practices" targetVersion="0_1" className="Ranger" ascendClassName="Pathfinder" viewMode="TREE"/>
+	<Tree activeSpec="1">
+		<Spec title="Default" treeVersion="0_5" classId="2" ascendClassId="2" classInternalId="2" ascendancyInternalId="Pathfinder" secondaryAscendClassId="0" nodes="50459,13828,56651,1140,49691,35234,38143,15507,31409,61106,6789,35660,43746,48401,50437,59653,4313,18548,16460,10909,35987,61312,28992,6772,24825,16489,33053,19470,29582,29843,55397,1583,39292,40,14508,29074" masteryEffects="">
+			<Sockets/>
+			<Overrides>
+				<AttributeOverride strNodes="" dexNodes="" intNodes=""/>
+			</Overrides>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1">
+		<Item id="1">Rarity: RARE
+Venomspine Bow
+Composite Bow
+Quality: 20
+Implicits: 0
+110% increased Physical Damage
+Adds 20 to 40 Physical Damage
+Adds 15 to 35 Chaos Damage
+16% increased Attack Speed
++300 to Accuracy Rating</Item>
+		<Item id="2">Rarity: RARE
+Blight Fletching
+Broadhead Quiver
+Implicits: 0
+Adds 12 to 24 Physical Damage to Attacks
+25% increased Projectile Damage
+10% increased Attack Speed
++25% to Chaos Resistance</Item>
+		<Item id="3">Rarity: RARE
+Toxic Hide
+Smuggler Coat
+Quality: 20
+Implicits: 0
+100% increased Evasion Rating
++95 to maximum Life
++35% to Fire Resistance
++35% to Cold Resistance
++35% to Lightning Resistance</Item>
+		<Item id="4">Rarity: RARE
+Elixir Strap
+Rawhide Belt
+Implicits: 2
+25% increased Life Recovery from Flasks
+Has 2 Charm Slots
++70 to maximum Life
++30% to Lightning Resistance</Item>
+		<Item id="5">Rarity: NORMAL
+Giant Life Flask
+Quality: 20
+Implicits: 0</Item>
+		<ItemSet id="1" title="Default" useSecondWeaponSet="false">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Weapon 2" itemId="2"/>
+			<Slot name="Body Armour" itemId="3"/>
+			<Slot name="Belt" itemId="4"/>
+			<Slot name="Flask 1" itemId="5" active="true"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Default">
+			<Skill enabled="true" label="Poisonburst Arrow" mainActiveSkill="1" includeInFullDPS="true" mainActiveSkillCalcs="1">
+				<Gem gemId="Metadata/Items/Gems/SkillGemPoisonBurstArrow" skillId="PoisonBurstArrowPlayer" nameSpec="Poisonburst Arrow" level="20" quality="20" enabled="true" variantId="PoisonBurstArrow" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SkillGemDeadlyPoisonSupport" skillId="SupportDeadlyPoisonPlayer" nameSpec="Deadly Poison I" level="1" quality="0" enabled="true" variantId="DeadlyPoisonSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" skillId="SupportRapidAttacksPlayer" nameSpec="Rapid Attacks I" level="1" quality="0" enabled="true" variantId="RapidAttacksSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default">
+			<Input name="flask1Active" boolean="true"/>
+		</ConfigSet>
+	</Config>
+</PathOfBuilding2>

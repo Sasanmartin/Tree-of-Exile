@@ -316,6 +316,30 @@ export const FALLBACK_STAT_MAP: Record<string, StatMapEntry[]> = {
   global_cannot_crit: [
     { mods: [{ name: 'CannotCrit', type: 'FLAG', value: true }] },
   ],
+  'supported_fire_skill_gem_level_+': [
+    {
+      mods: [
+        {
+          name: 'GemLevel',
+          type: 'BASE',
+          value: null,
+          tags: [{ type: 'SkillType', skillType: SkillType.Fire }],
+        },
+      ],
+    },
+  ],
+  'supported_cold_skill_gem_level_+': [
+    {
+      mods: [
+        {
+          name: 'GemLevel',
+          type: 'BASE',
+          value: null,
+          tags: [{ type: 'SkillType', skillType: SkillType.Cold }],
+        },
+      ],
+    },
+  ],
   'supported_lightning_skill_gem_level_+': [
     {
       mods: [
@@ -326,6 +350,40 @@ export const FALLBACK_STAT_MAP: Record<string, StatMapEntry[]> = {
           tags: [{ type: 'SkillType', skillType: SkillType.Lightning }],
         },
       ],
+    },
+  ],
+  'supported_physical_skill_gem_level_+': [
+    {
+      mods: [
+        {
+          name: 'GemLevel',
+          type: 'BASE',
+          value: null,
+          tags: [{ type: 'SkillType', skillType: SkillType.Physical }],
+        },
+      ],
+    },
+  ],
+  'supported_chaos_skill_gem_level_+': [
+    {
+      mods: [
+        {
+          name: 'GemLevel',
+          type: 'BASE',
+          value: null,
+          tags: [{ type: 'SkillType', skillType: SkillType.Chaos }],
+        },
+      ],
+    },
+  ],
+  'supported_active_skill_gem_level_+': [
+    {
+      mods: [{ name: 'GemLevel', type: 'BASE', value: null }],
+    },
+  ],
+  'supported_active_skill_gem_quality_%': [
+    {
+      mods: [{ name: 'GemQuality', type: 'BASE', value: null }],
     },
   ],
   'base_reduce_enemy_lightning_resistance_%': [
@@ -471,6 +529,19 @@ export function getWeaponModFlags(weaponType: string | undefined): number {
   }
 }
 
+// Skills whose local `statMap["base_skill_show_average_damage_instead_of_dps"] = {}` overrides the global SkillStatMap ShowAverage flag.
+const SHOW_AVERAGE_CLEARED_BY_SKILL_STAT_MAP = new Set([
+  'ElementalSunderingPlayer',
+  'SpearfieldPlayer',
+  'CometPlayer',
+  'FlickerStrikePlayer',
+  'FrozenLocusPlayer',
+  'WhirlingAssaultPlayer',
+  'ExplosiveGrenadePlayer',
+  'ShieldChargePlayer',
+  'SuperchargedSlamPlayer',
+]);
+
 // Ported from src/Modules/CalcActiveSkill.lua#L80-L140 @ bb52d6b
 export function applySkillStatsToModList(
   stats: Record<string, number>,
@@ -503,10 +574,25 @@ export function applySkillStatsToModList(
 
   for (const [statName, statValue] of Object.entries(stats)) {
     if (statValue === 0) continue;
+    if (
+      statName === 'base_skill_show_average_damage_instead_of_dps' &&
+      SHOW_AVERAGE_CLEARED_BY_SKILL_STAT_MAP.has(grantedEffect.id)
+    ) {
+      continue;
+    }
+    if (
+      statName === 'base_deal_no_damage' &&
+      (grantedEffect.statSets?.length ?? 0) > 1
+    ) {
+      continue;
+    }
 
     const entries =
       statSetMap?.[statName] ??
       grantedEffect.statMap?.[statName] ??
+      (statName.startsWith('supported_') && FALLBACK_STAT_MAP[statName]
+        ? FALLBACK_STAT_MAP[statName]
+        : undefined) ??
       skills.skillStatMap?.[statName] ??
       FALLBACK_STAT_MAP[statName];
 
@@ -1100,8 +1186,7 @@ export function buildActiveSkillForGroup(
   const activeSkillId = activeEffectDef.id;
   const activeSkillName = activeEffectDef.name || activeGemDef?.name || 'Arc';
   const statSets = activeEffectDef.statSets ?? [];
-  const activeStatSet: SkillStatSet | undefined =
-    statSets.find((ss) => !ss.stats?.includes('base_deal_no_damage')) ?? statSets[0];
+  const activeStatSet: SkillStatSet | undefined = statSets[0];
   const baseFlags = activeStatSet?.baseFlags ?? {
     spell: true,
     projectile: true,

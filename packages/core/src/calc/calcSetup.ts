@@ -701,6 +701,31 @@ export function prepareBaseEnv(
     'Charm 3': 'charm3Active',
   };
 
+  const itemSetIndex = Math.min(
+    Math.max(0, build.activeItemSet ?? 0),
+    Math.max(0, (build.itemSets?.length ?? 1) - 1),
+  );
+  const activeItemSet = build.itemSets?.[itemSetIndex] ?? build.itemSets?.[0];
+  const xmlActiveSlots = new Set<string>();
+  if (Array.isArray(activeItemSet?.unknown?.children)) {
+    for (const rawChild of activeItemSet.unknown.children) {
+      if (rawChild && typeof rawChild === 'object') {
+        const elem = rawChild as { tag?: unknown; attrs?: Record<string, unknown> };
+        if (
+          elem.tag === 'Slot' &&
+          typeof elem.attrs?.name === 'string' &&
+          elem.attrs.active === 'true'
+        ) {
+          xmlActiveSlots.add(elem.attrs.name);
+        }
+      }
+    }
+  }
+  const isConsumableSlotActive = (slotName: string): boolean => {
+    const toggleKey = SLOT_ACTIVE_CONFIG_KEY[slotName];
+    return Boolean(toggleKey && cfgMap[toggleKey]) || xmlActiveSlots.has(slotName);
+  };
+
   const scaleModList = (mods: readonly Mod[] | undefined, mult: number): Mod[] => {
     if (!mods || mods.length === 0) return [];
     if (mult === 1) return [...mods];
@@ -720,11 +745,6 @@ export function prepareBaseEnv(
       equippedBySlot[normalizedSlot] = parsedItem;
     }
   } else {
-    const itemSetIndex = Math.min(
-      Math.max(0, build.activeItemSet ?? 0),
-      Math.max(0, (build.itemSets?.length ?? 1) - 1),
-    );
-    const activeItemSet = build.itemSets?.[itemSetIndex] ?? build.itemSets?.[0];
     const runeParseOptions = {
       globalRuneEffectInc: modDB.sum('INC', null, 'SocketedRuneEffect'),
       globalSoulCoreEffectInc: modDB.sum('INC', null, 'SocketedSoulCoreEffect'),
@@ -840,8 +860,7 @@ export function prepareBaseEnv(
   const activeFlasks: ActiveFlaskSummary[] = [];
   for (const slotName of ['Flask 1', 'Flask 2'] as const) {
     const parsedItem = equippedBySlot[slotName];
-    const toggleKey = SLOT_ACTIVE_CONFIG_KEY[slotName]!;
-    if (!parsedItem || !cfgMap[toggleKey]) continue;
+    if (!parsedItem || !isConsumableSlotActive(slotName)) continue;
 
     const source = `Item: ${slotName} (${parsedItem.name})`;
     const fd = parsedItem.flaskData;
@@ -931,8 +950,7 @@ export function prepareBaseEnv(
 
   const activeCharms: ActiveCharmSummary[] = [];
   equippedCharms.forEach(({ slot, item: parsedItem }, idx) => {
-    const toggleKey = SLOT_ACTIVE_CONFIG_KEY[slot]!;
-    if (!cfgMap[toggleKey]) return;
+    if (!isConsumableSlotActive(slot)) return;
 
     const lockedByBudget = idx >= charmLimit;
     const cd = parsedItem.charmData;

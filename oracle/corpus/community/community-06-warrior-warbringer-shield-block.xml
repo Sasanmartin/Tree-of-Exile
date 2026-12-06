@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="85" mainSocketGroup="1" name="Community 06: Warrior Warbringer Shield Block &amp; Armour" targetVersion="0_1" className="Warrior" ascendClassName="Warbringer" viewMode="TREE"/>
+	<Tree activeSpec="1">
+		<Spec title="Default" treeVersion="0_5" classId="6" ascendClassId="2" classInternalId="6" ascendancyInternalId="Warbringer" secondaryAscendClassId="0" nodes="47175,3936,38646,13397,46325,1913,23570,1207,33556,39581,4665,36709,41031,38323,55473,6839,61534,63393,54232,5710,6015,22928,43164,7721,16168,44659,6529,53443,58528,35426,51248,33812,25935,23005,10072,52068" masteryEffects="">
+			<Sockets/>
+			<Overrides>
+				<AttributeOverride strNodes="" dexNodes="" intNodes=""/>
+			</Overrides>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1">
+		<Item id="1">Rarity: RARE
+Bastion Breaker
+Slim Mace
+Quality: 20
+Sockets: S S
+Rune: Greater Iron Rune
+Rune: Greater Iron Rune
+Implicits: 0
+110% increased Physical Damage
+Adds 20 to 40 Physical Damage
+15% increased Attack Speed
++350 to Accuracy Rating</Item>
+		<Item id="2">Rarity: RARE
+Bulwark Spire
+Barricade Tower Shield
+Quality: 20
+Implicits: 0
+35% increased Block chance
+80% increased Armour
++80 to maximum Life
++35% to Fire Resistance
++35% to Cold Resistance</Item>
+		<Item id="3">Rarity: RARE
+Warlord Plate
+Full Plate
+Quality: 20
+Implicits: 0
+90% increased Armour
++110 to maximum Life
++35% to Lightning Resistance</Item>
+		<Item id="4">Rarity: RARE
+Ironbound Strap
+Rawhide Belt
+Implicits: 2
+25% increased Life Recovery from Flasks
+Has 2 Charm Slots
++70 to maximum Life
++30% to Fire Resistance</Item>
+		<Item id="5">Rarity: NORMAL
+Thawing Charm
+Implicits: 1
+Used when you become Frozen</Item>
+		<ItemSet id="1" title="Default" useSecondWeaponSet="false">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Weapon 2" itemId="2"/>
+			<Slot name="Body Armour" itemId="3"/>
+			<Slot name="Belt" itemId="4"/>
+			<Slot name="Charm 1" itemId="5" active="true"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Default">
+			<Skill enabled="true" label="Rolling Slam" mainActiveSkill="1" includeInFullDPS="true" mainActiveSkillCalcs="1">
+				<Gem gemId="Metadata/Items/Gems/SkillGemRollingSlam" skillId="RollingSlamPlayer" nameSpec="Rolling Slam" level="20" quality="20" enabled="true" variantId="RollingSlam" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SkillGemMeleePhysicalDamageSupport" skillId="SupportMeleePhysicalDamagePlayer" nameSpec="Heavy Swing" level="1" quality="0" enabled="true" variantId="MeleePhysicalDamageSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SkillGemBrutalitySupport" skillId="SupportBrutalityPlayer" nameSpec="Brutality I" level="1" quality="0" enabled="true" variantId="BrutalitySupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default">
+			<Input name="charm1Active" boolean="true"/>
+		</ConfigSet>
+	</Config>
+</PathOfBuilding2>

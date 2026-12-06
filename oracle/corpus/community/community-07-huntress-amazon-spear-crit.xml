@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="85" mainSocketGroup="1" name="Community 07: Huntress Amazon Spear Crit &amp; Stalking Panther" targetVersion="0_1" className="Huntress" ascendClassName="Amazon" viewMode="TREE"/>
+	<Tree activeSpec="1">
+		<Spec title="Default" treeVersion="0_5" classId="8" ascendClassId="1" classInternalId="8" ascendancyInternalId="Amazon" secondaryAscendClassId="0" nodes="50459,13828,56651,1140,49691,35234,38143,15507,31409,61106,6789,35660,43746,48401,50437,59653,4313,18548,16460,10909,35987,61312,28992,6772,24825,16489,33053,19470,29582,29843,55397,21280,28050,63888,35901,60735,41736,46071,9294,6109,63254" masteryEffects="">
+			<Sockets>
+				<Socket nodeId="60735" itemId="6"/>
+			</Sockets>
+			<Overrides>
+				<AttributeOverride strNodes="" dexNodes="" intNodes=""/>
+			</Overrides>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1">
+		<Item id="1">Rarity: RARE
+Stormlance
+War Spear
+Quality: 20
+Implicits: 0
+110% increased Physical Damage
+Adds 15 to 45 Lightning Damage
+18% increased Attack Speed
++450 to Accuracy Rating</Item>
+		<Item id="2">Rarity: RARE
+Panther Crest
+Swathed Cap
+Quality: 20
+Implicits: 0
+80% increased Evasion Rating
++70 to maximum Life
++35% to Fire Resistance</Item>
+		<Item id="3">Rarity: RARE
+Panther Grips
+Sectioned Bracers
+Quality: 20
+Implicits: 0
+60% increased Evasion Rating
+12% increased Attack Speed
++250 to Accuracy Rating</Item>
+		<Item id="4">Rarity: RARE
+Panther Treads
+Steeltoe Boots
+Quality: 20
+Implicits: 0
+70% increased Evasion Rating
+25% increased Movement Speed
++65 to maximum Life</Item>
+		<Item id="5">Rarity: RARE
+Stalker Mantle
+Smuggler Coat
+Quality: 20
+Implicits: 0
+80% increased Evasion Rating
++90 to maximum Life
++35% to Cold Resistance
++35% to Lightning Resistance</Item>
+		<Item id="6">Rarity: RARE
+Eagle Eye
+Emerald
+Radius: Medium
+Implicits: 0
+15% increased Attack Damage
+12% increased Critical Hit Chance
+10% increased Evasion Rating</Item>
+		<ItemSet id="1" title="Default" useSecondWeaponSet="false">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Helmet" itemId="2"/>
+			<Slot name="Gloves" itemId="3"/>
+			<Slot name="Boots" itemId="4"/>
+			<Slot name="Body Armour" itemId="5"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Default">
+			<Skill enabled="true" label="Lightning Spear" mainActiveSkill="1" includeInFullDPS="true" mainActiveSkillCalcs="1">
+				<Gem gemId="Metadata/Items/Gems/SkillGemLightningSpear" skillId="LightningSpearPlayer" nameSpec="Lightning Spear" level="20" quality="20" enabled="true" variantId="LightningSpear" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" skillId="SupportRapidAttacksPlayer" nameSpec="Rapid Attacks I" level="1" quality="0" enabled="true" variantId="RapidAttacksSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SkillGemElementalFocusSupport" skillId="SupportElementalFocusPlayer" nameSpec="Elemental Focus" level="1" quality="0" enabled="true" variantId="ElementalFocusSupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default"/>
+	</Config>
+</PathOfBuilding2>

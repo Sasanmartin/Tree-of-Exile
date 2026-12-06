@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="85" mainSocketGroup="1" name="Community 05: Witch Blood Mage Crit Spell &amp; Crimson Power" targetVersion="0_1" className="Witch" ascendClassName="Blood Mage" viewMode="TREE"/>
+	<Tree activeSpec="1">
+		<Spec title="Default" treeVersion="0_5" classId="1" ascendClassId="2" classInternalId="1" ascendancyInternalId="Blood Mage" secondaryAscendClassId="0" nodes="54447,4739,44871,18845,22419,30346,56216,1755,55807,18407,29695,34006,9485,41965,6686,47555,43736,15408,60685,51184,39886,53697,2254,1826,42736,3242,22314,29502,56935,3041,4748,59822,8415,30117,26383,3165,56162,50192,31223" masteryEffects="">
+			<Sockets/>
+			<Overrides>
+				<AttributeOverride strNodes="" dexNodes="" intNodes=""/>
+			</Overrides>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1">
+		<Item id="1">Rarity: RARE
+Rime Rod
+Attuned Wand
+Sockets: S S
+Rune: Glacial Rune
+Rune: Glacial Rune
+Implicits: 0
+60% increased Spell Damage
+40% increased Cold Damage
++2 to Level of all Cold Spell Skills
+20% increased Cast Speed
++30 to Intelligence</Item>
+		<Item id="2">Rarity: RARE
+Blood Prism
+Crystal Focus
+Energy Shield: 150
+Implicits: 0
+40% increased Spell Damage
+35% increased Critical Hit Chance for Spells
+25% increased Critical Damage Bonus
++50 to maximum Life</Item>
+		<Item id="3">Rarity: RARE
+Crimson Shroud
+Silk Robe
+Quality: 20
+Sockets: S S
+Rune: Greater Iron Rune
+Rune: Greater Iron Rune
+Implicits: 0
+120% increased Energy Shield
++100 to maximum Energy Shield
++40% to Fire Resistance
++40% to Cold Resistance</Item>
+		<Item id="4">Rarity: RARE
+Frostheart Loop
+Sapphire Ring
+Implicits: 1
++25% to Cold Resistance
++70 to maximum Life
++35% to Lightning Resistance
++30% to Fire Resistance</Item>
+		<ItemSet id="1" title="Default" useSecondWeaponSet="false">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Weapon 2" itemId="2"/>
+			<Slot name="Body Armour" itemId="3"/>
+			<Slot name="Ring 1" itemId="4"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Default">
+			<Skill enabled="true" label="Comet" mainActiveSkill="1" includeInFullDPS="true" mainActiveSkillCalcs="1">
+				<Gem gemId="Metadata/Items/Gems/SkillGemComet" skillId="CometPlayer" nameSpec="Comet" level="20" quality="20" enabled="true" variantId="Comet" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SupportConsideredCastingPlayer" skillId="SupportConsideredCastingPlayer" nameSpec="Considered Casting" level="1" quality="0" enabled="true" variantId="SupportConsideredCastingPlayer" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SkillGemColdMasterySupport" skillId="SupportColdMasteryPlayer" nameSpec="Cold Mastery" level="1" quality="0" enabled="true" variantId="ColdMasterySupport" qualityId="Default" enableGlobal1="true" enableGlobal2="false" count="1"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default"/>
+	</Config>
+</PathOfBuilding2>

@@ -845,6 +845,12 @@ export function calculateDefence(params: {
   playerOutput['AilmentThreshold'] = ailmentThreshold;
 
   // 5. Max Hit Taken & Effective Health Pool (CalcDefence.lua#L588-L699)
+  const preventedLifeLoss = Math.min(
+    99,
+    Math.max(0, modDB.sum('BASE', null, 'LifeLossPrevented')),
+  );
+  const lifeHitPool =
+    preventedLifeLoss > 0 ? life / (1 - preventedLifeLoss / 100) : life;
   const momPct = Math.min(
     100,
     Math.max(0, modDB.sum('BASE', null, 'DamageTakenFromManaBeforeLife', 'MindOverMatter')),
@@ -852,7 +858,7 @@ export function calculateDefence(params: {
   const momFraction = momPct / 100;
   const momManaPool =
     momFraction > 0 && momFraction < 1
-      ? Math.min(life / (1 - momFraction) - life, mana)
+      ? Math.min(lifeHitPool / (1 - momFraction) - lifeHitPool, mana)
       : momFraction >= 1
         ? mana
         : 0;
@@ -965,7 +971,7 @@ export function calculateDefence(params: {
         ? 2
         : 1;
     const effectiveEs = energyShield / esMult;
-    const rawPool = life + effectiveEs + momManaPool;
+    const rawPool = lifeHitPool + effectiveEs + momManaPool;
     return Math.max(0, round(rawPool / effMult));
   };
 
@@ -977,16 +983,37 @@ export function calculateDefence(params: {
     chaos: computeMaxHit('Chaos'),
   };
 
-  // PoB 2 TotalEHP incoming damage weights (Phys=1, Fire=1, Cold=1, Light=1, Chaos=0.4)
-  // shifted via `damageShiftTable` ("Damage Taken as") and scaled by `monsterCritMult`.
-  const rawWeights: Record<DmgType, number> = {
-    Physical: 1,
-    Fire: 1,
-    Cold: 1,
-    Lightning: 1,
-    Chaos: 0.4,
+  const projectileBlockChance = blockChance;
+  const spellProjectileBlockChance = Math.max(spellBlockChance, projectileBlockChance, 0);
+  const effectiveAverageBlockChance =
+    (blockChance + projectileBlockChance + spellBlockChance + spellProjectileBlockChance) / 4;
+  const blockedHitDamageTakenPct =
+    modDB.override(null, 'BlockedHitDamageTakenPct') ?? modDB.sum('BASE', null, 'BlockEffect');
+  const blockEffectPct = Math.max(0, 100 - blockedHitDamageTakenPct);
+  const blockMitigationMult = 1 - (effectiveAverageBlockChance / 100) * (blockEffectPct / 100);
+
+  const effectiveDeflectMulti =
+    deflectChance > 0
+      ? deflectChance < 100
+        ? 1 - (deflectChance * deflectEffect) / 10000
+        : 1 - deflectEffect / 100
+      : 1;
+
+  // PoB 2 default enemy hit & numberOfHitsToDie EHP (CalcDefence.lua#L588-L635, #L2054-L2215)
+  const rawEnemyIn: Record<DmgType, number> = {
+    Physical: enemyPhysHitDamage,
+    Fire: defaultMonsterDmg,
+    Cold: defaultMonsterDmg,
+    Lightning: defaultMonsterDmg,
+    Chaos: Math.round(defaultMonsterDmg / 2.5),
   };
-  const shiftedWeights: Record<DmgType, number> = {
+  const totalEnemyDamageIn =
+    rawEnemyIn.Physical +
+    rawEnemyIn.Fire +
+    rawEnemyIn.Cold +
+    rawEnemyIn.Lightning +
+    rawEnemyIn.Chaos;
+  const shiftedEnemyIn: Record<DmgType, number> = {
     Physical: 0,
     Fire: 0,
     Cold: 0,
@@ -995,35 +1022,118 @@ export function calculateDefence(params: {
   };
   for (const srcType of EHP_DMG_TYPES) {
     for (const dstType of EHP_DMG_TYPES) {
-      shiftedWeights[dstType] +=
-        rawWeights[srcType] * (damageShiftTable[srcType][dstType] / 100);
+      shiftedEnemyIn[dstType] +=
+        rawEnemyIn[srcType] * (damageShiftTable[srcType][dstType] / 100);
     }
   }
-  const weightedHitMult =
-    ((shiftedWeights.Physical * takenMultByType.Physical +
-      shiftedWeights.Fire * takenMultByType.Fire +
-      shiftedWeights.Cold * takenMultByType.Cold +
-      shiftedWeights.Lightning * takenMultByType.Lightning +
-      shiftedWeights.Chaos * takenMultByType.Chaos) /
-      4.4) *
-    monsterCritMult;
-  const hitThroughChance = Math.max(
-    0.05,
-    (1 - evadeChance / 100) * (1 - blockChance / 100),
-  );
-  const effectiveDeflectMulti =
-    deflectChance > 0
-      ? deflectChance < 100
-        ? 1 - (deflectChance * deflectEffect) / 10000
-        : 1 - deflectEffect / 100
-      : 1;
-  const ehpPool =
-    life +
-    momManaPool +
-    (chaosInoculation ? energyShield : energyShield * 0.5);
+  const baseDamageIn: Record<DmgType, number> = {
+    Physical: shiftedEnemyIn.Physical * takenMultByType.Physical * monsterCritMult * blockMitigationMult * effectiveDeflectMulti,
+    Fire: shiftedEnemyIn.Fire * takenMultByType.Fire * monsterCritMult * blockMitigationMult * effectiveDeflectMulti,
+    Cold: shiftedEnemyIn.Cold * takenMultByType.Cold * monsterCritMult * blockMitigationMult * effectiveDeflectMulti,
+    Lightning: shiftedEnemyIn.Lightning * takenMultByType.Lightning * monsterCritMult * blockMitigationMult * effectiveDeflectMulti,
+    Chaos: shiftedEnemyIn.Chaos * takenMultByType.Chaos * monsterCritMult * blockMitigationMult * effectiveDeflectMulti,
+  };
+  const baseDamageTotal = EHP_DMG_TYPES.reduce((s, t) => s + baseDamageIn[t], 0);
+  const reverseDmgTypes: readonly DmgType[] = ['Chaos', 'Fire', 'Cold', 'Lightning', 'Physical'];
+  const chaosNotDoubleEs = modDB.flag(null, 'ChaosNotDoubleESDamage');
+  const eternalLife = modDB.flag(null, 'EternalLife');
+  const ehpSpeedUp = preventedLifeLoss > 0 || momFraction > 0 ? 4 : 8;
+
+  const reducePools = (
+    pool: { life: number; es: number; mana: number },
+    dmg: Record<DmgType, number>,
+  ): number => {
+    let overkill = 0;
+    for (const dmgType of reverseDmgTypes) {
+      let rem = dmg[dmgType];
+      if (rem <= 0) continue;
+      const esMult = dmgType === 'Chaos' && !chaosNotDoubleEs && !chaosInoculation ? 2 : 1;
+      if (eternalLife && pool.es > 0) {
+        const absorb = Math.min(rem, pool.es / esMult);
+        pool.es -= absorb * esMult;
+        rem -= absorb;
+      } else if (pool.es > 0) {
+        const absorb = Math.min(rem, pool.es / esMult);
+        pool.es -= absorb * esMult;
+        rem -= absorb;
+      }
+      if (momFraction > 0 && pool.mana > 0 && rem > 0) {
+        const lifePool = preventedLifeLoss > 0 ? pool.life / (1 - preventedLifeLoss / 100) : pool.life;
+        const momCap = momFraction < 1 ? Math.min(lifePool / (1 - momFraction) - lifePool, pool.mana) : pool.mana;
+        const absorb = Math.min(rem * momFraction, momCap);
+        pool.mana -= absorb;
+        rem -= absorb;
+      }
+      if (rem > 0) {
+        if (preventedLifeLoss > 0) {
+          const canTake = pool.life / (1 - preventedLifeLoss / 100);
+          if (canTake < rem) {
+            overkill += rem - canTake;
+            pool.life = 0;
+          } else {
+            pool.life -= rem * (1 - preventedLifeLoss / 100);
+          }
+        } else if (pool.life < rem) {
+          overkill += rem - pool.life;
+          pool.life = 0;
+        } else {
+          pool.life -= rem;
+        }
+      }
+    }
+    return overkill;
+  };
+
+  let iterations = 0;
+  const maxEhpIterations = 250;
+  const numberOfHitsToDie = (dmgIn: Record<DmgType, number>, cycles = 1): number => {
+    const dmgSum = EHP_DMG_TYPES.reduce((s, t) => s + dmgIn[t], 0);
+    if (dmgSum <= 0) return Infinity;
+    const pool = { life, es: energyShield, mana };
+    let numHits = 0;
+    let iterationMult = 1;
+    let cyclesRan = false;
+    let lastOverkill = 0;
+    while (pool.life > 0 && iterations < maxEhpIterations) {
+      iterations += 1;
+      const hitDmg: Record<DmgType, number> = {
+        Physical: dmgIn.Physical * iterationMult,
+        Fire: dmgIn.Fire * iterationMult,
+        Cold: dmgIn.Cold * iterationMult,
+        Lightning: dmgIn.Lightning * iterationMult,
+        Chaos: dmgIn.Chaos * iterationMult,
+      };
+      lastOverkill = reducePools(pool, hitDmg);
+      if (pool.life > 0 && dmgSum >= 1e9) return Infinity;
+      iterationMult = 1;
+      if (!cyclesRan && pool.life > 0 && iterations < maxEhpIterations) {
+        const scaledDmg: Record<DmgType, number> = {
+          Physical: dmgIn.Physical * ehpSpeedUp,
+          Fire: dmgIn.Fire * ehpSpeedUp,
+          Cold: dmgIn.Cold * ehpSpeedUp,
+          Lightning: dmgIn.Lightning * ehpSpeedUp,
+          Chaos: dmgIn.Chaos * ehpSpeedUp,
+        };
+        const subHits = numberOfHitsToDie(scaledDmg, cycles * ehpSpeedUp);
+        if (!Number.isFinite(subHits)) return Infinity;
+        iterationMult = Math.max((subHits - 1) * ehpSpeedUp - 1, 1);
+        cyclesRan = true;
+      }
+      numHits += iterationMult;
+    }
+    if (pool.life <= 0 && cycles === 1 && dmgSum > 0) {
+      numHits -= lastOverkill / dmgSum;
+    }
+    return numHits;
+  };
+
+  const numMitigatedHits = baseDamageTotal > 0 ? numberOfHitsToDie(baseDamageIn) : Infinity;
+  const totalNumberOfHits = Number.isFinite(numMitigatedHits)
+    ? numMitigatedHits / Math.max(0.05, 1 - evadeChance / 100)
+    : Infinity;
   const effectiveHealthPool =
-    weightedHitMult > 0
-      ? round(ehpPool / (weightedHitMult * hitThroughChance * effectiveDeflectMulti), 4)
+    baseDamageTotal > 0 && Number.isFinite(totalNumberOfHits)
+      ? round(totalNumberOfHits * totalEnemyDamageIn, 4)
       : 999999;
 
   // 6. Breakdowns
@@ -1088,6 +1198,7 @@ export function calculateDefence(params: {
     return bd;
   };
 
+  const hitThroughChance = Math.max(0.05, (1 - evadeChance / 100) * blockMitigationMult);
   const ehpBreakdown: StatBreakdown = {
     stat: 'EHP',
     label: 'Effective Hit Pool',
