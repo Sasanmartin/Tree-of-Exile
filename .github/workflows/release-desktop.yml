@@ -36,6 +36,15 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+      - name: Cache PoE 2 passive tree art pack
+        uses: actions/cache@v4
+        with:
+          path: apps/desktop/public/packs/0_5/art
+          key: tree-art-${{ hashFiles('scripts/art-pack-pin.json') }}
+
+      - name: Fetch pinned PoE 2 passive tree art pack
+        run: npm run fetch:art
+
       - name: Pre-build desktop frontend dist for Tauri context check
         run: npm --workspace=@poe2/desktop run build
 

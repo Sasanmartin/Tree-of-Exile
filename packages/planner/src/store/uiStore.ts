@@ -50,6 +50,7 @@ export interface UiStoreState {
   sidebarTab: SidebarTab;
   activeBreakdownStat: string | null;
   cameraTarget: CameraTarget | null;
+  treeArtEnabled: boolean;
   powerReportMetric: PowerReportMetric;
   powerHeatmapEnabled: boolean;
   powerNodeScores: Record<number, PowerNodeScore>;
@@ -69,10 +70,27 @@ export interface UiStoreState {
   setSidebarTab: (tab: SidebarTab) => void;
   setActiveBreakdownStat: (stat: string | null) => void;
   focusCameraOn: (x: number, y: number, zoom?: number) => void;
+  setTreeArtEnabled: (enabled: boolean) => void;
+  toggleTreeArt: () => void;
   setPowerReportMetric: (metric: PowerReportMetric) => void;
   setPowerHeatmapEnabled: (enabled: boolean) => void;
   setPowerNodeScores: (scores: Record<number, PowerNodeScore>) => void;
   clearPowerNodeScores: () => void;
+}
+
+const TREE_ART_STORAGE_KEY = 'poe2-planner:tree-art-enabled';
+
+function readInitialTreeArtEnabled(): boolean {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(TREE_ART_STORAGE_KEY);
+      if (raw === 'false') return false;
+      if (raw === 'true') return true;
+    }
+  } catch {
+    // ignore storage access failures
+  }
+  return true;
 }
 
 export const useUiStore = create<UiStoreState>((set) => ({
@@ -91,6 +109,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   sidebarTab: 'tree',
   activeBreakdownStat: null,
   cameraTarget: null,
+  treeArtEnabled: readInitialTreeArtEnabled(),
   powerReportMetric: 'dps',
   powerHeatmapEnabled: false,
   powerNodeScores: {},
@@ -118,6 +137,28 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set((state) => ({
       cameraTarget: { x, y, zoom, nonce: (state.cameraTarget?.nonce ?? 0) + 1 },
     })),
+  setTreeArtEnabled: (treeArtEnabled) => {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(TREE_ART_STORAGE_KEY, String(treeArtEnabled));
+      }
+    } catch {
+      // ignore storage access failures
+    }
+    set({ treeArtEnabled });
+  },
+  toggleTreeArt: () =>
+    set((state) => {
+      const next = !state.treeArtEnabled;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(TREE_ART_STORAGE_KEY, String(next));
+        }
+      } catch {
+        // ignore storage access failures
+      }
+      return { treeArtEnabled: next };
+    }),
   setPowerReportMetric: (powerReportMetric) => set({ powerReportMetric }),
   setPowerHeatmapEnabled: (powerHeatmapEnabled) => set({ powerHeatmapEnabled }),
   setPowerNodeScores: (powerNodeScores) => set({ powerNodeScores }),

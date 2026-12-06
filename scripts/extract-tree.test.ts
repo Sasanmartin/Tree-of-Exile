@@ -120,4 +120,36 @@ describe('extracted 0_5 passive tree pack', () => {
       }
     }
   });
+
+  it('preserves class/ascendancy backgrounds, Lich swap metadata, OnlyImage effects, and nodeOverlay', () => {
+    const classes = Object.values(pack.classes);
+    expect(classes.length).toBe(8);
+    for (const cls of classes) {
+      expect(cls.background).toBeDefined();
+      expect(cls.background?.image).toBeTruthy();
+      expect(cls.background?.width).toBeGreaterThan(0);
+      for (const asc of cls.ascendancies) {
+        expect(asc.background).toBeDefined();
+        expect(asc.background?.image).toBeTruthy();
+      }
+    }
+
+    const witch = classes.find((c) => c.name === 'Witch');
+    const lich = witch?.ascendancies.find((a) => a.name === 'Lich');
+    const abyssalLich = witch?.ascendancies.find((a) => a.name === 'Abyssal Lich');
+    expect(lich?.replaceBy).toBe('Abyssal Lich');
+    expect(abyssalLich?.replace).toBe('Lich');
+
+    expect(pack.nodeOverlay).toBeDefined();
+    expect(pack.nodeOverlay?.Normal).toBeDefined();
+    expect(pack.nodeOverlay?.Notable).toBeDefined();
+    expect(pack.nodeOverlay?.Keystone).toBeDefined();
+    expect(pack.nodeOverlay?.Socket).toBeDefined();
+
+    const onlyImageNodes = nodeValues.filter((n) => n.isOnlyImage);
+    expect(onlyImageNodes.length).toBeGreaterThan(0);
+    for (const node of onlyImageNodes) {
+      expect(node.activeEffectImage).toBeTruthy();
+    }
+  });
 });

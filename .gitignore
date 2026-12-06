@@ -18,5 +18,7 @@ apps/desktop/src-tauri/target/
 *.cer
 apps/desktop/msix-stage/
 apps/desktop/*.msix
+apps/desktop/public/packs/*/art/
+dist/tree-art-*.tar.gz
 poe2-build-planner@*
 *:Zone.Identifier

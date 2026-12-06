@@ -101,6 +101,17 @@ const PACK_BASE_URL = (() => {
   return base.endsWith('/') ? base : `${base}/`;
 })();
 
+const ART_CDN_BASE = (() => {
+  const cdn =
+    typeof import.meta !== 'undefined' &&
+    typeof (import.meta as unknown as { env?: { VITE_ART_CDN_BASE?: string } }).env
+      ?.VITE_ART_CDN_BASE === 'string'
+      ? (import.meta as unknown as { env: { VITE_ART_CDN_BASE: string } }).env
+          .VITE_ART_CDN_BASE.trim()
+      : '';
+  return cdn ? `${cdn.replace(/\/+$/, '')}/` : '';
+})();
+
 function packAssetUrl(version: string, filename: string): string {
   return `${PACK_BASE_URL}packs/${version}/${filename}`;
 }
@@ -326,7 +337,11 @@ export const browserDevPlatform = {
   calc: createBrowserCalcEngine(),
 
   getAssetUrl(relativePath: string): string {
-    return `${PACK_BASE_URL}${relativePath.replace(/^\/+/, '')}`;
+    const clean = relativePath.replace(/^\/+/, '');
+    if (ART_CDN_BASE && /^packs\/[^/]+\/art\//.test(clean)) {
+      return `${ART_CDN_BASE}${clean}`;
+    }
+    return `${PACK_BASE_URL}${clean}`;
   },
 
   openExternal(url: string): void {

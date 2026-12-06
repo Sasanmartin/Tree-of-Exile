@@ -46,6 +46,38 @@ export const UnlockConstraintSchema = z.object({
 });
 export type UnlockConstraint = z.infer<typeof UnlockConstraintSchema>;
 
+export const TreeImageAnchorSchema = z.object({
+  image: z.string(),
+  x: z.number(),
+  y: z.number(),
+  width: z.number(),
+  height: z.number(),
+});
+export type TreeImageAnchor = z.infer<typeof TreeImageAnchorSchema>;
+
+export const ClassBackgroundSchema = TreeImageAnchorSchema.extend({
+  bgWidth: z.number().optional(),
+  bgHeight: z.number().optional(),
+  activeWidth: z.number().optional(),
+  activeHeight: z.number().optional(),
+});
+export type ClassBackground = z.infer<typeof ClassBackgroundSchema>;
+
+export const GroupBackgroundSchema = z.object({
+  image: z.string(),
+  isHalfImage: z.boolean().optional(),
+  offsetX: z.number().optional(),
+  offsetY: z.number().optional(),
+});
+export type GroupBackground = z.infer<typeof GroupBackgroundSchema>;
+
+export const NodeOverlayDefSchema = z.object({
+  alloc: z.string(),
+  path: z.string(),
+  unalloc: z.string(),
+});
+export type NodeOverlayDef = z.infer<typeof NodeOverlayDefSchema>;
+
 /**
  * Raw connection entry from `tree.json` (`node.connections`).
  */
@@ -96,6 +128,8 @@ export const PassiveNodeSchema = z.object({
   isMultipleChoiceOption: z.boolean().optional(),
   isFreeAllocate: z.boolean().optional(),
   isOnlyImage: z.boolean().optional(),
+  activeEffectImage: z.string().optional(),
+  nodeOverlay: NodeOverlayDefSchema.optional(),
   attributeOptions: z.array(AttributeNodeOptionSchema).optional(),
   switchableOptions: z.record(z.string(), SwitchableNodeOptionSchema).optional(),
   unlockConstraint: UnlockConstraintSchema.optional(),
@@ -111,6 +145,7 @@ export const PassiveTreeGroupSchema = z.object({
   isProxy: z.boolean().optional(),
   ascendancyName: z.string().optional(),
   isAscendancyStart: z.boolean().optional(),
+  background: GroupBackgroundSchema.optional(),
 });
 export type PassiveTreeGroup = z.infer<typeof PassiveTreeGroupSchema>;
 
@@ -120,6 +155,9 @@ export const AscendancyDefSchema = z.object({
   name: z.string(),
   ascendClassId: z.number().int(),
   startNodeId: z.number().int().optional(),
+  background: TreeImageAnchorSchema.optional(),
+  replace: z.string().optional(),
+  replaceBy: z.string().optional(),
 });
 export type AscendancyDef = z.infer<typeof AscendancyDefSchema>;
 
@@ -132,6 +170,7 @@ export const ClassDefSchema = z.object({
   baseInt: z.number().int(),
   startNodeId: z.number().int(),
   ascendancies: z.array(AscendancyDefSchema),
+  background: ClassBackgroundSchema.optional(),
 });
 export type ClassDef = z.infer<typeof ClassDefSchema>;
 
@@ -167,6 +206,7 @@ export const PassiveTreePackSchema = z.object({
   jewelSlots: z.array(z.number().int()),
   groups: z.record(z.string(), PassiveTreeGroupSchema),
   nodes: z.record(z.string(), PassiveNodeSchema),
+  nodeOverlay: z.record(z.string(), NodeOverlayDefSchema).optional(),
   pointBudgets: z.object({
     maxLevelPoints: z.number().int().default(99),
     maxWeaponSetPoints: z.number().int().default(24),

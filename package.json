@@ -10,6 +10,8 @@
   ],
   "scripts": {
     "extract:tree": "tsx scripts/extract-tree.ts",
+    "extract:tree-art": "tsx scripts/extract-tree-art.ts",
+    "fetch:art": "tsx scripts/fetch-tree-art.ts",
     "extract:data": "tsx scripts/extract-data.ts",
     "extract:items": "tsx scripts/extract-items.ts",
     "generate:corpus": "tsx scripts/generate-oracle-corpus.ts",
@@ -22,6 +24,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "dds-ktx-parser": "^2.0.0",
+    "sharp": "^0.35.6",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"

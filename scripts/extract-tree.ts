@@ -5,13 +5,16 @@ import {
   PassiveTreePackSchema,
   type AscendancyDef,
   type AttributeNodeOption,
+  type ClassBackground,
   type ClassDef,
+  type NodeOverlayDef,
   type PassiveNode,
   type PassiveNodeType,
   type PassiveTreeGroup,
   type PassiveTreePack,
   type RawNodeConnection,
   type SwitchableNodeOption,
+  type TreeImageAnchor,
   type UnlockConstraint,
 } from '../packages/core/src/schema/tree';
 
@@ -26,6 +29,9 @@ interface RawAscendancy {
   id?: string;
   internalId: string;
   name: string;
+  background?: TreeImageAnchor;
+  replace?: string;
+  replaceBy?: string;
 }
 
 interface RawClass {
@@ -35,6 +41,15 @@ interface RawClass {
   base_dex: number;
   base_int: number;
   ascendancies: RawAscendancy[];
+  background?: {
+    image: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    bg?: { width: number; height: number };
+    active?: { width: number; height: number };
+  };
 }
 
 interface RawGroup {
@@ -43,6 +58,12 @@ interface RawGroup {
   orbits: number[];
   nodes: number[];
   isProxy?: boolean;
+  background?: {
+    image: string;
+    isHalfImage?: boolean;
+    offsetX?: number;
+    offsetY?: number;
+  };
 }
 
 interface RawNode {
@@ -71,6 +92,8 @@ interface RawNode {
   isMultipleChoiceOption?: boolean;
   isFreeAllocate?: boolean;
   isOnlyImage?: boolean;
+  activeEffectImage?: string;
+  nodeOverlay?: NodeOverlayDef;
   options?: AttributeNodeOption[] | Record<string, SwitchableNodeOption>;
   unlockConstraint?: UnlockConstraint;
 }
@@ -90,6 +113,7 @@ interface RawTreeData {
   groups: (RawGroup | null)[];
   nodes: Record<string, RawNode>;
   jewelSlots?: number[];
+  nodeOverlay?: Record<string, NodeOverlayDef>;
 }
 
 function resolvePob2RepoPath(rootDir: string, treeVersion: string): string {
@@ -160,11 +184,46 @@ export function extractTreePack(rootDir: string): PassiveTreePack {
         internalId: rawAsc.internalId,
         name: rawAsc.name,
         ascendClassId: idx + 1,
+        ...(rawAsc.background
+          ? {
+              background: {
+                image: rawAsc.background.image,
+                x: rawAsc.background.x,
+                y: rawAsc.background.y,
+                width: rawAsc.background.width,
+                height: rawAsc.background.height,
+              },
+            }
+          : {}),
+        ...(rawAsc.replace ? { replace: rawAsc.replace } : {}),
+        ...(rawAsc.replaceBy ? { replaceBy: rawAsc.replaceBy } : {}),
       };
       ascendancyByName.set(ascId, ascDef);
       ascendancyByName.set(rawAsc.name, ascDef);
       return ascDef;
     });
+
+    const classBg: ClassBackground | undefined = rawClass.background
+      ? {
+          image: rawClass.background.image,
+          x: rawClass.background.x,
+          y: rawClass.background.y,
+          width: rawClass.background.width,
+          height: rawClass.background.height,
+          ...(rawClass.background.bg
+            ? {
+                bgWidth: rawClass.background.bg.width,
+                bgHeight: rawClass.background.bg.height,
+              }
+            : {}),
+          ...(rawClass.background.active
+            ? {
+                activeWidth: rawClass.background.active.width,
+                activeHeight: rawClass.background.active.height,
+              }
+            : {}),
+        }
+      : undefined;
 
     const classDef: ClassDef = {
       classId: rawClass.integerId,
@@ -175,6 +234,7 @@ export function extractTreePack(rootDir: string): PassiveTreePack {
       baseInt: rawClass.base_int,
       startNodeId: -1,
       ascendancies,
+      ...(classBg ? { background: classBg } : {}),
     };
 
     classes[String(rawClass.integerId)] = classDef;
@@ -195,6 +255,7 @@ export function extractTreePack(rootDir: string): PassiveTreePack {
       orbits: rawGroup.orbits,
       nodes: rawGroup.nodes,
       ...(rawGroup.isProxy !== undefined ? { isProxy: rawGroup.isProxy } : {}),
+      ...(rawGroup.background !== undefined ? { background: rawGroup.background } : {}),
     };
     groups[String(groupId)] = group;
   });
@@ -330,6 +391,10 @@ export function extractTreePack(rootDir: string): PassiveTreePack {
         : {}),
       ...(rawNode.isFreeAllocate !== undefined ? { isFreeAllocate: rawNode.isFreeAllocate } : {}),
       ...(rawNode.isOnlyImage !== undefined ? { isOnlyImage: rawNode.isOnlyImage } : {}),
+      ...(rawNode.activeEffectImage !== undefined
+        ? { activeEffectImage: rawNode.activeEffectImage }
+        : {}),
+      ...(rawNode.nodeOverlay !== undefined ? { nodeOverlay: rawNode.nodeOverlay } : {}),
       ...(attributeOptions !== undefined ? { attributeOptions } : {}),
       ...(switchableOptions !== undefined ? { switchableOptions } : {}),
       ...(rawNode.unlockConstraint !== undefined
@@ -398,6 +463,7 @@ export function extractTreePack(rootDir: string): PassiveTreePack {
     jewelSlots: rawTree.jewelSlots ?? [],
     groups,
     nodes,
+    ...(rawTree.nodeOverlay !== undefined ? { nodeOverlay: rawTree.nodeOverlay } : {}),
     pointBudgets: {
       maxLevelPoints: 99,
       maxWeaponSetPoints: 24,

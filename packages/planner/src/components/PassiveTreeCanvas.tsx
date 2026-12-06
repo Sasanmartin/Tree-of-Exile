@@ -38,6 +38,7 @@ import {
 } from '../store/uiStore';
 import { matchesNodeQuery, parseNodeQuery, sortMatchedNodes } from '../utils/nodeSearch';
 import { computePassiveTreeDiff } from '../utils/buildCompare';
+import { createTreeArtStore, type TreeArtStore } from '../utils/treeArtLoader';
 import { type HoveredNodeDeltaState, NodeTooltip } from './NodeTooltip';
 import { AttributeNodePopover } from './AttributeNodePopover';
 import { JewelSocketPopover } from './JewelSocketPopover';
@@ -121,6 +122,44 @@ function getNodeRadius(node: PassiveNode): number {
   if (node.type === 'Socket' || node.isJewelSocket) return 24;
   if (node.isAttribute) return 18;
   return 15;
+}
+
+function getNodeArtSizes(node: PassiveNode): { icon: number; frame: number } {
+  if (node.type === 'AscendClassStart' || node.isAscendancyStart) {
+    return { icon: 0, frame: 50 };
+  }
+  if (node.type === 'ClassStart') {
+    return { icon: 0, frame: 0 };
+  }
+  if (node.type === 'Keystone' || node.isKeystone) {
+    return { icon: 82, frame: 120 };
+  }
+  if (node.type === 'Socket' || node.isJewelSocket) {
+    return { icon: 0, frame: 76 };
+  }
+  if (node.type === 'Notable' || node.isNotable) {
+    return { icon: 54, frame: node.ascendancyName ? 100 : 80 };
+  }
+  return { icon: 37, frame: node.ascendancyName ? 80 : 54 };
+}
+
+function resolveNodeFrameName(
+  tree: PassiveTreePack,
+  node: PassiveNode,
+  state: 'alloc' | 'path' | 'unalloc',
+): string | undefined {
+  if (node.type === 'AscendClassStart' || node.isAscendancyStart) {
+    return 'AscendancyMiddle';
+  }
+  const direct = node.nodeOverlay?.[state];
+  if (direct) return direct;
+  if (node.ascendancyName) {
+    const sizeKey = node.type === 'Notable' || node.isNotable ? 'Large' : 'Small';
+    const stateSuffix =
+      state === 'alloc' ? 'Allocated' : state === 'path' ? 'CanAllocate' : 'Normal';
+    return `${node.ascendancyName}Frame${sizeKey}${stateSuffix}`;
+  }
+  return tree.nodeOverlay?.[node.type]?.[state];
 }
 
 function getEffectiveAscendancyName(
@@ -215,6 +254,7 @@ export function PassiveTreeCanvas({
   const jewelPopover = useUiStore((s) => s.jewelPopover);
   const cameraTarget = useUiStore((s) => s.cameraTarget);
   const pinnedComparison = useUiStore((s) => s.pinnedComparison);
+  const treeArtEnabled = useUiStore((s) => s.treeArtEnabled);
   const powerHeatmapEnabled = useUiStore((s) => s.powerHeatmapEnabled);
   const powerReportMetric = useUiStore((s) => s.powerReportMetric);
   const powerNodeScores = useUiStore((s) => s.powerNodeScores);
@@ -226,6 +266,9 @@ export function PassiveTreeCanvas({
   const focusCameraOn = useUiStore((s) => s.focusCameraOn);
   const openAttributePopover = useUiStore((s) => s.openAttributePopover);
   const openJewelPopover = useUiStore((s) => s.openJewelPopover);
+
+  const artStoreRef = useRef<TreeArtStore | null>(null);
+  const [artRevision, setArtRevision] = useState(0);
 
   const [hoveredDelta, setHoveredDelta] = useState<HoveredNodeDeltaState | null>(null);
   const hoveredDeltaNonceRef = useRef(0);
@@ -398,6 +441,59 @@ export function PassiveTreeCanvas({
     () => new Set(visibleNodes.map((n) => n.id)),
     [visibleNodes],
   );
+
+  // Cluster-center OnlyImage nodes (mastery watermarks)
+  const onlyImageNodes = useMemo(
+    () =>
+      Object.values(tree.nodes).filter(
+        (n) => (n.type === 'OnlyImage' || n.isOnlyImage) && Boolean(n.activeEffectImage),
+      ),
+    [tree],
+  );
+
+  // Socketed jewel metadata for jewel art lookup
+  const socketedJewelsByNodeId = useMemo(() => {
+    const map = new Map<number, { name: string; baseName: string }>();
+    for (const [sockStr, itemId] of Object.entries(spec.sockets ?? {})) {
+      const nodeId = Number(sockStr);
+      if (!Number.isFinite(nodeId)) continue;
+      const stored = build.items?.[String(itemId)];
+      if (!stored?.raw) continue;
+      const parsed = parseItem(stored.raw, itemsPack ?? undefined, `Jewel ${nodeId}`);
+      map.set(nodeId, { name: parsed.name, baseName: parsed.baseName });
+    }
+    return map;
+  }, [spec.sockets, build.items, itemsPack]);
+
+  // Progressive tree art loader (Tier 1 core + on-demand splashes + Tier 2 icons)
+  useEffect(() => {
+    if (!treeArtEnabled || !platform) {
+      artStoreRef.current?.dispose();
+      artStoreRef.current = null;
+      return;
+    }
+    const store = createTreeArtStore(tree.treeVersion, (relPath) =>
+      platform.getAssetUrl(relPath),
+    );
+    artStoreRef.current = store;
+    let rafId: number | null = null;
+    const unsubscribe = store.subscribe(() => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        setArtRevision((n) => n + 1);
+      });
+    });
+    store.start();
+    return () => {
+      unsubscribe();
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      store.dispose();
+      if (artStoreRef.current === store) {
+        artStoreRef.current = null;
+      }
+    };
+  }, [tree.treeVersion, platform, treeArtEnabled]);
 
   const maxHeatmapGain = useMemo(() => {
     if (!powerHeatmapEnabled) return 0;
@@ -911,6 +1007,184 @@ export function PassiveTreeCanvas({
     const translateY = physHeight / 2 - camera.y * scaleY;
     ctx.setTransform(scaleX, 0, 0, scaleY, translateX, translateY);
 
+    // Viewport world AABB for fast frustum culling
+    const halfWorldW = physWidth / 2 / scaleX;
+    const halfWorldH = physHeight / 2 / scaleY;
+    const viewMinX = camera.x - halfWorldW;
+    const viewMaxX = camera.x + halfWorldW;
+    const viewMinY = camera.y - halfWorldH;
+    const viewMaxY = camera.y + halfWorldH;
+    const inView = (wx: number, wy: number, pad: number) =>
+      wx + pad >= viewMinX && wx - pad <= viewMaxX && wy + pad >= viewMinY && wy - pad <= viewMaxY;
+
+    const artStore = treeArtEnabled ? artStoreRef.current : null;
+    const useDetailedArt = Boolean(artStore && artStore.isReady() && camera.zoom >= 0.075);
+
+    // Layer 0: Tree Center Class Medallion & Compass (BGTreeActive / BGTree)
+    if (artStore && artStore.isReady() && activeClass?.background) {
+      const cbg = activeClass.background;
+      const bgRadius = Math.max(cbg.bgWidth ?? 2000, cbg.width) * 0.6;
+      if (inView(cbg.x, cbg.y, bgRadius)) {
+        const splashName = activeAsc?.background ? activeAsc.background.image : cbg.image;
+        const centerSplash = artStore.getSplash(splashName);
+        if (centerSplash) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cbg.x, cbg.y, Math.min(cbg.width, cbg.height) * 0.48, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(
+            centerSplash,
+            cbg.x - cbg.width / 2,
+            cbg.y - cbg.height / 2,
+            cbg.width,
+            cbg.height,
+          );
+          ctx.restore();
+        }
+
+        const startNode = tree.nodes[String(activeClass.startNodeId)];
+        const bgActiveSprite = artStore.getSprite('BGTreeActive');
+        if (bgActiveSprite && startNode) {
+          const aw = cbg.activeWidth ?? 2000;
+          const ah = cbg.activeHeight ?? 2000;
+          const angleRad = Math.PI / 2 + Math.atan2(startNode.y - cbg.y, startNode.x - cbg.x);
+          ctx.save();
+          ctx.translate(cbg.x, cbg.y);
+          ctx.rotate(angleRad);
+          ctx.drawImage(
+            bgActiveSprite.bitmap,
+            bgActiveSprite.x,
+            bgActiveSprite.y,
+            bgActiveSprite.w,
+            bgActiveSprite.h,
+            -aw / 2,
+            -ah / 2,
+            aw,
+            ah,
+          );
+          ctx.restore();
+        }
+
+        const bgTreeSprite = artStore.getSprite('BGTree');
+        if (bgTreeSprite) {
+          const bw = cbg.bgWidth ?? 2000;
+          const bh = cbg.bgHeight ?? 2000;
+          ctx.drawImage(
+            bgTreeSprite.bitmap,
+            bgTreeSprite.x,
+            bgTreeSprite.y,
+            bgTreeSprite.w,
+            bgTreeSprite.h,
+            cbg.x - bw / 2,
+            cbg.y - bh / 2,
+            bw,
+            bh,
+          );
+        }
+      }
+    }
+
+    // Layer 1: Ascendancy Splash Circles (on-demand viewport-culled splashes)
+    if (artStore && artStore.isReady()) {
+      for (const cls of Object.values(tree.classes)) {
+        for (const asc of cls.ascendancies) {
+          if (!asc.background) continue;
+          if (asc.replaceBy && asc.replaceBy === activeAsc?.name) continue;
+          if (asc.replace && asc.name !== activeAsc?.name) continue;
+          const abg = asc.background;
+          if (!inView(abg.x, abg.y, Math.max(abg.width, abg.height) * 0.6)) continue;
+
+          const splashBmp = artStore.getSplash(abg.image);
+          if (!splashBmp) continue;
+
+          const isCurrentAsc =
+            activeAsc !== undefined &&
+            (asc.id === activeAsc.id || asc.name === activeAsc.name);
+          ctx.save();
+          ctx.globalAlpha = isCurrentAsc ? 0.96 : 0.36;
+          ctx.beginPath();
+          ctx.arc(abg.x, abg.y, Math.min(abg.width, abg.height) * 0.49, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(
+            splashBmp,
+            abg.x - abg.width / 2,
+            abg.y - abg.height / 2,
+            abg.width,
+            abg.height,
+          );
+          ctx.restore();
+        }
+      }
+    }
+
+    // Layer 2: Group Cluster Backdrops & OnlyImage Mastery Watermarks
+    if (artStore && artStore.isReady() && camera.zoom >= 0.055) {
+      for (const group of Object.values(tree.groups)) {
+        if (group.isProxy || !group.background) continue;
+        if (!inView(group.x, group.y, 450)) continue;
+        const gSprite = artStore.getSprite(group.background.image);
+        if (!gSprite) continue;
+        const gx = group.x + (group.background.offsetX ?? 0);
+        const gy = group.y + (group.background.offsetY ?? 0);
+        ctx.drawImage(
+          gSprite.bitmap,
+          gSprite.x,
+          gSprite.y,
+          gSprite.w,
+          gSprite.h,
+          gx - gSprite.w / 2,
+          gy - (group.background.isHalfImage ? gSprite.h : gSprite.h / 2),
+          gSprite.w,
+          gSprite.h,
+        );
+        if (group.background.isHalfImage) {
+          ctx.save();
+          ctx.translate(gx, gy);
+          ctx.scale(1, -1);
+          ctx.drawImage(
+            gSprite.bitmap,
+            gSprite.x,
+            gSprite.y,
+            gSprite.w,
+            gSprite.h,
+            -gSprite.w / 2,
+            -gSprite.h,
+            gSprite.w,
+            gSprite.h,
+          );
+          ctx.restore();
+        }
+      }
+
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+      for (const mNode of onlyImageNodes) {
+        if (!mNode.activeEffectImage || !inView(mNode.x, mNode.y, 220)) continue;
+        if (
+          mNode.unlockConstraint &&
+          (!activeAsc || mNode.unlockConstraint.ascendancy !== activeAsc.name)
+        ) {
+          continue;
+        }
+        const mSprite = artStore.getSprite(mNode.activeEffectImage);
+        if (!mSprite) continue;
+        const mw = 380;
+        const mh = 380;
+        ctx.drawImage(
+          mSprite.bitmap,
+          mSprite.x,
+          mSprite.y,
+          mSprite.w,
+          mSprite.h,
+          mNode.x - mw / 2,
+          mNode.y - mh / 2,
+          mw,
+          mh,
+        );
+      }
+      ctx.restore();
+    }
+
     // Helper to stroke a single connection edge (arc or straight line)
     const traceEdgePath = (nodeA: PassiveNode, nodeB: PassiveNode) => {
       ctx.beginPath();
@@ -996,6 +1270,13 @@ export function PassiveTreeCanvas({
           continue;
         }
 
+        const midX = (nodeA.x + nodeB.x) / 2;
+        const midY = (nodeA.y + nodeB.y) / 2;
+        const span = Math.abs(nodeA.x - nodeB.x) + Math.abs(nodeA.y - nodeB.y) + 250;
+        if (!inView(midX, midY, span)) {
+          continue;
+        }
+
         const isRefundEdge =
           previewRefundSet.has(nodeA.id) && previewRefundSet.has(nodeB.id);
 
@@ -1066,6 +1347,7 @@ export function PassiveTreeCanvas({
     const fallbackClassAttr = getDefaultAttributeForClass(activeClass);
 
     for (const node of visibleNodes) {
+      if (!inView(node.x, node.y, 200)) continue;
       const r = getNodeRadius(node);
       const mode = allocatedModeMap.get(node.id);
       const isAllocated = mode !== undefined;
@@ -1167,14 +1449,183 @@ export function PassiveTreeCanvas({
         ctx.stroke();
       }
 
-      // Determine fill & stroke colors
+      const chosenAttr: AttributeChoice =
+        node.isAttribute
+          ? getNodeAttributeChoice(spec, node.id) ?? defaultAttribute ?? fallbackClassAttr
+          : fallbackClassAttr;
+      let nodeIconPath = node.icon;
+      if (node.isAttribute && node.attributeOptions) {
+        const attrName =
+          chosenAttr === 'str' ? 'Strength' : chosenAttr === 'dex' ? 'Dexterity' : 'Intelligence';
+        const opt = node.attributeOptions.find((o) => o.name === attrName);
+        if (opt?.icon) nodeIconPath = opt.icon;
+      }
+
+      const artState: 'alloc' | 'path' | 'unalloc' =
+        isAllocated || isHovered ? 'alloc' : isPathPreview ? 'path' : 'unalloc';
+      const artSizes = getNodeArtSizes(node);
+      const frameName = resolveNodeFrameName(tree, node, artState);
+      const iconSprite =
+        useDetailedArt && artStore && nodeIconPath && artSizes.icon > 0
+          ? artStore.getSprite(nodeIconPath)
+          : null;
+      const frameSprite =
+        useDetailedArt && artStore && frameName && artSizes.frame > 0
+          ? artStore.getSprite(frameName)
+          : null;
+
+      if (useDetailedArt && node.type !== 'ClassStart' && (iconSprite || frameSprite)) {
+        // Optional cluster halo behind allocated Notables/Keystones
+        if (isAllocated && node.activeEffectImage && artStore) {
+          const effSprite = artStore.getSprite(node.activeEffectImage);
+          if (effSprite) {
+            ctx.save();
+            ctx.globalAlpha = 0.42;
+            ctx.drawImage(
+              effSprite.bitmap,
+              effSprite.x,
+              effSprite.y,
+              effSprite.w,
+              effSprite.h,
+              node.x - 85,
+              node.y - 85,
+              170,
+              170,
+            );
+            ctx.restore();
+          }
+        }
+
+        // Circular-clipped passive icon with dark scrim for unallocated / inactive weapon-set nodes
+        if (iconSprite) {
+          const iw = artSizes.icon;
+          const clipR = iw * 0.48;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, clipR, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(
+            iconSprite.bitmap,
+            iconSprite.x,
+            iconSprite.y,
+            iconSprite.w,
+            iconSprite.h,
+            node.x - iw / 2,
+            node.y - iw / 2,
+            iw,
+            iw,
+          );
+          if (isRefundPreview) {
+            ctx.fillStyle = 'rgba(127, 29, 29, 0.52)';
+            ctx.fill();
+          } else if (!isAllocated && !isPathPreview && !isHovered) {
+            ctx.fillStyle = 'rgba(5, 8, 16, 0.56)';
+            ctx.fill();
+          } else if (
+            isAllocated &&
+            ((mode === 1 && activeWeaponSet !== 1) || (mode === 2 && activeWeaponSet !== 2))
+          ) {
+            ctx.fillStyle = 'rgba(5, 8, 16, 0.42)';
+            ctx.fill();
+          }
+          ctx.restore();
+        } else {
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = isAllocated ? '#1e293b' : '#090d16';
+          ctx.fill();
+        }
+
+        // Socketed jewel artwork (by unique name, then base name)
+        if ((node.type === 'Socket' || node.isJewelSocket) && artStore) {
+          const socketedMeta = socketedJewelsByNodeId.get(node.id);
+          if (socketedMeta) {
+            const jewelSprite =
+              artStore.getSprite(socketedMeta.name) ??
+              artStore.getSprite(socketedMeta.baseName);
+            if (jewelSprite) {
+              const jw = 72;
+              ctx.drawImage(
+                jewelSprite.bitmap,
+                jewelSprite.x,
+                jewelSprite.y,
+                jewelSprite.w,
+                jewelSprite.h,
+                node.x - jw / 2,
+                node.y - jw / 2,
+                jw,
+                jw,
+              );
+            } else {
+              const d = r * 0.48;
+              ctx.beginPath();
+              ctx.moveTo(node.x, node.y - d);
+              ctx.lineTo(node.x + d, node.y);
+              ctx.lineTo(node.x, node.y + d);
+              ctx.lineTo(node.x - d, node.y);
+              ctx.closePath();
+              ctx.fillStyle = '#22d3ee';
+              ctx.fill();
+            }
+          }
+        }
+
+        // Ornate node frame sprite
+        if (frameSprite) {
+          const fw = artSizes.frame;
+          const fh = Math.round((fw * frameSprite.h) / Math.max(1, frameSprite.w));
+          ctx.drawImage(
+            frameSprite.bitmap,
+            frameSprite.x,
+            frameSprite.y,
+            frameSprite.w,
+            frameSprite.h,
+            node.x - fw / 2,
+            node.y - fh / 2,
+            fw,
+            fh,
+          );
+        }
+
+        // Weapon Set / Hover Path / Refund accent ring so dual-branch states stay unmistakable
+        if (mode === 1 || mode === 2) {
+          const isCurrentSet = mode === activeWeaponSet;
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, artSizes.frame * 0.43, 0, Math.PI * 2);
+          ctx.strokeStyle =
+            mode === 1
+              ? isCurrentSet
+                ? '#ef4444'
+                : 'rgba(239, 68, 68, 0.45)'
+              : isCurrentSet
+                ? '#22c55e'
+                : 'rgba(34, 197, 94, 0.45)';
+          ctx.lineWidth = Math.max(4.5, (isCurrentSet ? 2.2 : 1.4) / camera.zoom);
+          ctx.stroke();
+        } else if (isPathPreview && allocMode > 0) {
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, artSizes.frame * 0.43, 0, Math.PI * 2);
+          ctx.strokeStyle = allocMode === 1 ? '#f87171' : '#4ade80';
+          ctx.lineWidth = Math.max(4, 1.8 / camera.zoom);
+          ctx.stroke();
+        } else if (isHovered && !isRefundPreview) {
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, artSizes.frame * 0.45, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.75)';
+          ctx.lineWidth = Math.max(4, 1.8 / camera.zoom);
+          ctx.stroke();
+        }
+        continue;
+      }
+
+      // Vector fallback (zoom < 0.075, ClassStart, Art disabled, or manifest unavailable)
       let fillStyle = '#0f172a';
       let strokeStyle = '#475569';
       let strokeWidth = Math.max(3, 1.5 / camera.zoom);
 
       if (node.type === 'ClassStart') {
         const isActiveStart = activeClass?.startNodeId === node.id;
-        fillStyle = isActiveStart ? '#422006' : '#090d16';
+        fillStyle = isActiveStart ? 'rgba(66, 32, 6, 0.85)' : '#090d16';
         strokeStyle = isActiveStart ? '#facc15' : '#334155';
         strokeWidth = Math.max(6, 2.5 / camera.zoom);
       } else if (node.type === 'AscendClassStart' || node.isAscendancyStart) {
@@ -1285,9 +1736,6 @@ export function PassiveTreeCanvas({
 
       // Attribute Node "S" / "D" / "I" indicator when zoomed in (zoom > 0.12)
       if (node.isAttribute && camera.zoom > 0.12) {
-        const chosenAttr: AttributeChoice =
-          getNodeAttributeChoice(spec, node.id) ?? defaultAttribute ?? fallbackClassAttr;
-
         let letter = 'I';
         let letterColor = isAllocated ? '#60a5fa' : '#93c5fd';
         if (chosenAttr === 'str') {
@@ -1309,8 +1757,13 @@ export function PassiveTreeCanvas({
     tree,
     spec,
     activeClass,
+    activeAsc,
     visibleNodes,
     visibleNodeIdSet,
+    onlyImageNodes,
+    socketedJewelsByNodeId,
+    treeArtEnabled,
+    artRevision,
     allocatedModeMap,
     previewPathIds,
     previewPathSet,

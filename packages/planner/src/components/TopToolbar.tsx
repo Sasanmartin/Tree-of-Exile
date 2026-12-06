@@ -13,6 +13,7 @@ import {
   Check,
   FileCode2,
   GitCompareArrows,
+  Image as ImageIcon,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -97,11 +98,13 @@ export function TopToolbar({ tree, platform }: TopToolbarProps) {
   const defaultAttribute = useUiStore((s) => s.defaultAttribute);
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const pinnedComparison = useUiStore((s) => s.pinnedComparison);
+  const treeArtEnabled = useUiStore((s) => s.treeArtEnabled);
   const setAllocMode = useUiStore((s) => s.setAllocMode);
   const setDefaultAttribute = useUiStore((s) => s.setDefaultAttribute);
   const setImportModalOpen = useUiStore((s) => s.setImportModalOpen);
   const setCompareModalOpen = useUiStore((s) => s.setCompareModalOpen);
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen);
+  const toggleTreeArt = useUiStore((s) => s.toggleTreeArt);
 
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
@@ -447,8 +450,26 @@ export function TopToolbar({ tree, platform }: TopToolbarProps) {
           </span>
         </div>
 
-        {/* Undo / Redo / Reset Tree */}
+        {/* Art / Vector Mode Toggle & Undo / Redo / Reset Tree */}
         <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            onClick={toggleTreeArt}
+            aria-pressed={treeArtEnabled}
+            title={
+              treeArtEnabled
+                ? 'Showing original PoE 2 tree & ascendancy artwork (click for schematic vector mode)'
+                : 'Showing schematic vector mode (click for original PoE 2 artwork)'
+            }
+            className={`inline-flex min-h-6 items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400 ${
+              treeArtEnabled
+                ? 'border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+            }`}
+          >
+            <ImageIcon className="h-3 w-3" aria-hidden="true" />
+            <span>{treeArtEnabled ? 'Art' : 'Vector'}</span>
+          </button>
           <button
             type="button"
             onClick={() => useBuildStore.temporal.getState().undo()}
