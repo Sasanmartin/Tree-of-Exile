@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import {
+  type AnointedNodeSource,
   type AttributeChoice,
   type CalcSnapshot,
   type NodeDeltaResult,
@@ -29,6 +30,7 @@ export interface NodeTooltipProps {
   previewPathIds: number[];
   previewRefundIds: number[];
   hoveredDelta?: HoveredNodeDeltaState | null;
+  anointedSource?: AnointedNodeSource | null;
 }
 
 function formatSignedDelta(value: number, fractionDigits = 0): string {
@@ -104,6 +106,7 @@ export const NodeTooltip: React.FC<NodeTooltipProps> = ({
   previewPathIds,
   previewRefundIds,
   hoveredDelta,
+  anointedSource,
 }) => {
   const hoveredNodeId = useUiStore((s) => s.hoveredNodeId);
   const hoverScreenPos = useUiStore((s) => s.hoverScreenPos);
@@ -194,7 +197,12 @@ export const NodeTooltip: React.FC<NodeTooltipProps> = ({
           >
             {typeBadge}
           </span>
-        </div>
+          {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
+          </div>
+        )}
+      </div>
 
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <span
@@ -202,13 +210,28 @@ export const NodeTooltip: React.FC<NodeTooltipProps> = ({
           >
             {allocLabel}
           </span>
+          {anointedSource && (
+            <span className="inline-flex items-center rounded border border-teal-400/50 bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-medium text-teal-200">
+              Anointed
+            </span>
+          )}
           {node.ascendancyName && (
             <span className="inline-flex items-center rounded border border-orange-500/30 bg-orange-950/40 px-1.5 py-0.5 text-[10px] text-orange-300">
               {node.ascendancyName}
             </span>
           )}
           <span className="ml-auto text-[10px] font-mono text-slate-500">#{node.id}</span>
-        </div>
+          {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
+          </div>
+        )}
+      </div>
+        {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
+          </div>
+        )}
       </div>
 
       {/* Body: Stats & Flavour */}
@@ -217,24 +240,54 @@ export const NodeTooltip: React.FC<NodeTooltipProps> = ({
           <div className="space-y-1.5">
             <div className={`text-xs ${getAttributeStatDisplay(effectiveAttrChoice).colorClass}`}>
               {getAttributeStatDisplay(effectiveAttrChoice).statText}
-            </div>
+              {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
+          </div>
+        )}
+      </div>
             <div className="text-[11px] text-slate-400">
               Right-click or Shift-click to switch attribute (+5 Str / Dex / Int)
-            </div>
+              {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
           </div>
+        )}
+      </div>
+            {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
+          </div>
+        )}
+      </div>
         ) : node.type === 'Socket' || node.isJewelSocket ? (
           <div className="space-y-1.5">
             {spec.sockets[String(node.id)] !== undefined ? (
               <div className="text-xs font-medium text-cyan-300">
                 Socketed Jewel #{spec.sockets[String(node.id)]}
-              </div>
+                {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
+          </div>
+        )}
+      </div>
             ) : (
               <div className="text-xs italic text-slate-400">Empty Jewel Socket</div>
             )}
             <div className="text-[11px] text-slate-400">
               Right-click to socket or unsocket a Jewel
-            </div>
+              {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
           </div>
+        )}
+      </div>
+            {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
+          </div>
+        )}
+      </div>
         ) : node.stats.length > 0 ? (
           <ul className="space-y-1">
             {node.stats.map((stat, idx) => {
@@ -272,7 +325,12 @@ export const NodeTooltip: React.FC<NodeTooltipProps> = ({
               {hoveredDelta.loading && (
                 <Loader2 className="h-3 w-3 animate-spin text-amber-400" aria-hidden="true" />
               )}
-            </div>
+              {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
+          </div>
+        )}
+      </div>
             {hoveredDelta.loading && !hoveredDelta.result ? (
               <p className="text-[11px] text-slate-400">Calculating impact...</p>
             ) : hoveredDelta.result ? (
@@ -331,12 +389,45 @@ export const NodeTooltip: React.FC<NodeTooltipProps> = ({
                             <span className="text-[10px] text-slate-400">{row.perPoint}</span>
                           )}
                         </span>
-                      </div>
+                        {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
+          </div>
+        )}
+      </div>
                     ))}
-                  </div>
+                    {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
+          </div>
+        )}
+      </div>
                 );
               })()
             ) : null}
+            {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
+          </div>
+        )}
+      </div>
+        )}
+
+        {node.recipe && node.recipe.length > 0 && (
+          <div className="border-t border-slate-800/80 pt-2">
+            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-teal-300/80">
+              Anoint Recipe (Distilled)
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {node.recipe.map((emotion, idx) => (
+                <span
+                  key={`${emotion}-${idx}`}
+                  className="rounded border border-teal-500/35 bg-teal-950/35 px-1.5 py-0.5 text-[10px] font-medium text-teal-200"
+                >
+                  {emotion}
+                </span>
+              ))}
+            </div>
           </div>
         )}
 
@@ -345,6 +436,16 @@ export const NodeTooltip: React.FC<NodeTooltipProps> = ({
             {node.flavourText.map((line, idx) => (
               <p key={idx}>{line}</p>
             ))}
+            {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
+          </div>
+        )}
+      </div>
+        )}
+        {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
           </div>
         )}
       </div>
@@ -353,14 +454,24 @@ export const NodeTooltip: React.FC<NodeTooltipProps> = ({
       {allocMode === null && previewPathIds.length > 0 && (
         <div className="border-t border-slate-800/90 bg-slate-900/90 px-3.5 py-2 text-[11px] font-medium text-amber-300">
           Click to allocate ({previewPathIds.length} point{previewPathIds.length === 1 ? '' : 's'})
-        </div>
+          {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
+          </div>
+        )}
+      </div>
       )}
 
       {allocMode !== null && previewRefundIds.length > 0 && (
         <div className="border-t border-red-900/50 bg-red-950/40 px-3.5 py-2 text-[11px] font-medium text-red-400">
           Click to refund ({previewRefundIds.length} node
           {previewRefundIds.length === 1 ? '' : 's'} including dependents)
-        </div>
+          {anointedSource && (
+          <div className="mt-1.5 text-[11px] text-teal-200/90">
+            Granted via <span className="font-medium text-teal-100">{anointedSource.itemName}</span> ({anointedSource.sourceSlot})
+          </div>
+        )}
+      </div>
       )}
     </div>
   );

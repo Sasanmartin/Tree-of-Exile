@@ -73,6 +73,7 @@ interface RawNode {
   icon?: string;
   stats?: string[];
   flavourText?: string | string[];
+  recipe?: string[];
   group?: number;
   orbit?: number;
   orbitIndex?: number;
@@ -362,6 +363,7 @@ export function extractTreePack(rootDir: string): PassiveTreePack {
       ...(rawNode.icon !== undefined ? { icon: rawNode.icon } : {}),
       stats: rawNode.stats ?? [],
       ...(flavourText !== undefined ? { flavourText } : {}),
+      ...(rawNode.recipe && rawNode.recipe.length > 0 ? { recipe: rawNode.recipe } : {}),
       group: groupId,
       orbit,
       orbitIndex,

@@ -1093,6 +1093,7 @@ export interface ParsedItem {
   enchantModLines: ItemModLine[];
   runeModLines: ItemModLine[];
   explicitModLines: ItemModLine[];
+  allocatedPassives: string[];
   weaponData?: WeaponData;
   armourData?: ArmourData;
   flaskData?: FlaskData;

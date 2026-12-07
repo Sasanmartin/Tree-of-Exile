@@ -8,10 +8,10 @@
 - **Active Branch:** `main`
 - **Last Verified Engine/Parity Commit:** `v0.4.0` (`M0` — release bump & docs)
 - **Baseline Metrics:**
-  - Golden Oracle Parity (`check-golden.test.ts`): **20 / 20** builds passing (`rung-01`–`rung-12` + `community-01`–`community-08`) at `< 0.1%` tolerance (+ **4 / 4** live PoB 2 multi-statSet checks via `oracle.yml` run `47761533491` matching within `< 0.0002%`)
-  - Full Test Suite (`npm test`): **33 / 33** files, **190 / 190** tests passing
+  - Golden Oracle Parity (`check-golden.test.ts`): **20 / 20** builds passing (`rung-01`–`rung-12` + `community-01`–`community-08`) at `< 0.1%` tolerance (+ live `oracle.yml` checks for multi-statSet & Amulet Anoints matching `< 0.0002%`)
+  - Full Test Suite (`npm test`): **34 / 34** files, **194 / 194** tests passing
   - `ModParser` `0_5` Tree Coverage: **89.24%** single-line (`5,406 / 6,058` lines; **89.44%** via `parseModLines` wrap-join; **73.52%** across all 22 ascendancies)
-  - Benchmarks (`npm run bench`): `packLoadMs = 101.9 ms`, `singleCalcP50Ms = 1.86 ms`, `singleCalcP95Ms = 3.42 ms`, `powerReportMs = 375.3 ms`
+  - Benchmarks (`npm run bench`): `packLoadMs = 127.1 ms`, `singleCalcP50Ms = 2.09 ms`, `singleCalcP95Ms = 3.89 ms`, `powerReportMs = 425.1 ms`
 
 ---
 
@@ -19,7 +19,7 @@
 
 - [x] **M0** — Ship `v0.4.0` (browser QA on `f3a3c6a` WebP tree art, [README.md](file:///home/sasanmartin/projects/PoE/README.md) refresh, `0.3.0` → `0.4.0` across 8 manifests + lockfile, `CI` + `Deploy Web` green on `main`, tag `v0.4.0`)
 - [x] **A1** — Skill StatSet / Part Selector (`statSetIndex` in [build.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/schema/build.ts), PoB 2 XML `<StatSetIndex>` + attr round-trip in [codec.ts](file:///home/sasanmartin/projects/PoE/packages/pob2/src/codec.ts), `statSets[statSetIndex - 1]` + `PoisonStacksMax`/`poison_duration_is_skill_duration` parity fixes in `@poe2/core`, part selector UI in [SkillsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/SkillsPanel.tsx))
-- [ ] **A2** — Amulet Anoints (`recipe` Distilled Emotions extracted into `0_5/tree.json`, `Allocates <Notable>` parsing & non-double-counting application in `@poe2/core`, searchable Anoint picker in `ItemsPanel.tsx`, canvas anointed halo + tooltip badge)
+- [x] **A2** — Amulet Anoints (`recipe` Distilled Emotions extracted into [tree.json](file:///home/sasanmartin/projects/PoE/apps/desktop/public/packs/0_5/tree.json), `Allocates <Notable>` parsing & non-double-counting application in `@poe2/core`, searchable Anoint picker in [ItemsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/ItemsPanel.tsx), canvas anointed halo in [PassiveTreeCanvas.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/PassiveTreeCanvas.tsx) + tooltip badge/recipe in [NodeTooltip.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/NodeTooltip.tsx))
 - [ ] **A3** — Attribute Travel Node Quick-Picker (`S`/`D`/`I` hover hotkeys + radial `S / D / I / Refund` popover in `AttributeNodePopover.tsx` with live `STR`/`DEX`/`INT` totals; keep Left-Click = allocate/refund)
 - [ ] **B1** — Config Depth (4-element Enemy Resists, Shock & Exposure magnitudes/stacks, PoE 2 Infusions / Combo / Banner Valor in `ConfigPanel.tsx` & `@poe2/core`)
 - [ ] **C1** — Upstream PoB 2 Sync (`bb52d6b3` → `97b8e1d3`, porting `#2609` passive spell block, `#1804` Baryanic Leylines, `#2607` `"they have Pierced"`, and regenerating live `20 / 20` golden snapshots via `oracle.yml`)
@@ -46,11 +46,20 @@
   - `Poisonburst Arrow` (`Poison Burst`, `statSetIndex=2`): `poisonDps` `623.9703` (`-0.0000%`), `combinedDps` `1238.4375` (`-0.0000%`), `fullDps` `1238.4375` (`-0.0000%`).
   - Checks: `npm run typecheck` (`0` errors), `npm run lint` (`42` runtime + `27` test files, `0` violations), `npm test` (`33 / 33` files, `190 / 190` tests), `npm run bench` (`singleCalcP50Ms = 1.86 ms`), `npm --workspace=@poe2/desktop run build` (`1719` modules, `index` `164.37 kB`).
 
+### A2 — Amulet Anoints (`Allocates <Notable>`) (2026-12-07)
+- **Summary:**
+  - Added optional `recipe: z.array(z.string()).optional()` to `PassiveNodeSchema` in [tree.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/schema/tree.ts) and updated [extract-tree.ts](file:///home/sasanmartin/projects/PoE/scripts/extract-tree.ts) to extract `875` Distilled Emotion recipes into [0_5/tree.json](file:///home/sasanmartin/projects/PoE/apps/desktop/public/packs/0_5/tree.json).
+  - Added `allocatedPassives: string[]` parsing on `Allocates <Notable>` item lines in [item.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/item.ts) / [types.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/types.ts), plus `resolveNotableByName`, `resolveAnointedNodes`, and deduplicated `grantedPassiveNodeIds` application in [calcSetup.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/calcSetup.ts).
+  - Added `getItemAnointName` and `setAmuletAnoint` in [itemCrafting.ts](file:///home/sasanmartin/projects/PoE/packages/planner/src/utils/itemCrafting.ts), a searchable Amulet Anoint picker in [ItemsPanel.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/ItemsPanel.tsx), teal-gold double halos on [PassiveTreeCanvas.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/PassiveTreeCanvas.tsx), and an `Anointed` badge + Distilled Emotion recipe row in [NodeTooltip.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/NodeTooltip.tsx).
+  - Added unit tests in [amuletAnoint.test.ts](file:///home/sasanmartin/projects/PoE/packages/core/src/calc/amuletAnoint.test.ts) and [itemCrafting.test.ts](file:///home/sasanmartin/projects/PoE/packages/planner/src/utils/itemCrafting.test.ts).
+- **Live Oracle & Verification (`oracle.yml` run `47763723573`):**
+  - `a2-anoint-insightfulness` & `a2-anoint-dedup`: **0.0000%** parity across `int` (`95`), `life` (`1941`), `mana` (`588`), `manaRegen` (`33.4`), `energyShield` (`984`), `ehp` (`3236.1812`), `averageHit` (`4469.1522`), `totalDps` (`2289.0774`).
+  - Checks: `npm run typecheck` (`0` errors), `npm run lint` (`42` runtime + `28` test files, `0` violations), `npm test` (`34 / 34` files, `194 / 194` tests), `npm run bench` (`singleCalcP50Ms = 2.09 ms`), `npm --workspace=@poe2/desktop run build` (`1719` modules, `index` `168.79 kB`).
+
 ---
 
 ## Next Concrete Step
 
-- **Next Feature:** **A2 — Amulet Anoints (`Allocates <Notable>`)**
-  1. Extract Distilled Emotion `recipe` data into `0_5/tree.json` (`scripts/extract-tree.ts` & `packages/core/src/schema/tree.ts`).
-  2. Parse & apply `Allocates <Notable>` item enchant lines cleanly in `@poe2/core` (`calcSetup.ts` / `item.ts`, without double-counting already allocated tree notables) with unit tests.
-  3. Add a searchable Anoint picker in `ItemsPanel.tsx` and highlight anointed notables on the passive tree canvas (`TreeCanvas.tsx`).
+- **Next Feature:** **A3 — Attribute Travel Node Quick-Picker**
+  1. Add `S` / `D` / `I` keyboard hotkeys when hovering any `+5 to any Attribute` travel node in [PassiveTreeCanvas.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/PassiveTreeCanvas.tsx) (auto-allocating or switching `<AttributeOverride>` cleanly while keeping Left-Click = allocate/refund).
+  2. Upgrade [AttributeNodePopover.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/AttributeNodePopover.tsx) (Right-Click / Shift+Click) into a compact radial `S / D / I / Refund` ring displaying live `STR` / `DEX` / `INT` totals and updating `<AttributeOverride>` XML cleanly.

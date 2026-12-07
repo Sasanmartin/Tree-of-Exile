@@ -100,6 +100,7 @@ export const PassiveNodeSchema = z.object({
   icon: z.string().optional(),
   stats: z.array(z.string()),
   flavourText: z.array(z.string()).optional(),
+  recipe: z.array(z.string()).optional(),
   group: z.number().int(),
   orbit: z.number().int(),
   orbitIndex: z.number().int(),

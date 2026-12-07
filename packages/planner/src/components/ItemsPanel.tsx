@@ -8,11 +8,13 @@ import {
   getPrimarySlot,
   isItemValidForSlot,
   parseItem,
+  resolveNotableByName,
   updateItemRunesInRaw,
   type CalcSnapshot,
   type ItemBaseDef,
   type ItemsPack,
   type ParsedItem,
+  type PassiveNode,
   type PassiveTreePack,
   type SkillsPack,
   type UniqueItemDef,
@@ -39,8 +41,10 @@ import {
   type SelectedAffixSlot,
   affixLineHasRange,
   filterAffixesForBase,
+  getItemAnointName,
   partitionPresetsForSlot,
   resolveSelectedAffixLines,
+  setAmuletAnoint,
 } from '../utils/itemCrafting';
 import { RuneSocketPicker } from './RuneSocketPicker';
 
@@ -239,6 +243,8 @@ export function ItemsPanel({
   const [clipboardNotice, setClipboardNotice] = useState<string | null>(null);
   const [targetSlot, setTargetSlot] = useState<string>('Weapon 1');
   const [rawTextDraft, setRawTextDraft] = useState('');
+  const [anointPickerOpen, setAnointPickerOpen] = useState(false);
+  const [anointQuery, setAnointQuery] = useState('');
 
   // Unique preset browser state
   const [uniqueSearchQuery, setUniqueSearchQuery] = useState('');
@@ -387,6 +393,31 @@ export function ItemsPanel({
       ),
     [itemsPack?.affixes, activeCraftBase, affixFilterQuery],
   );
+
+  const anointableNotables = useMemo<PassiveNode[]>(() => {
+    if (!tree) return [];
+    return Object.values(tree.nodes)
+      .filter(
+        (n) =>
+          n.type === 'Notable' &&
+          !n.ascendancyName &&
+          Array.isArray(n.recipe) &&
+          n.recipe.length > 0 &&
+          Boolean(n.name),
+      )
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [tree]);
+
+  const filteredAnointNotables = useMemo(() => {
+    const q = anointQuery.trim().toLowerCase();
+    if (!q) return anointableNotables;
+    return anointableNotables.filter(
+      (n) =>
+        n.name.toLowerCase().includes(q) ||
+        n.stats.some((s) => s.toLowerCase().includes(q)) ||
+        (n.recipe ?? []).some((r) => r.toLowerCase().includes(q)),
+    );
+  }, [anointableNotables, anointQuery]);
 
   const selectedUnique = useMemo(
     () => (itemsPack?.uniques ?? []).find((u) => u.id === selectedUniqueId) ?? null,
@@ -731,6 +762,16 @@ export function ItemsPanel({
     updateItem(itemId, updatedRaw);
   };
 
+  const handleChangeAmuletAnoint = (
+    itemId: number,
+    parsed: ParsedItem,
+    notableName: string | null,
+  ) => {
+    const updatedRaw = setAmuletAnoint(parsed.raw, notableName);
+    updateItem(itemId, updatedRaw);
+    setAnointPickerOpen(false);
+  };
+
   return (
     <div className="flex flex-col gap-3 p-3 text-xs text-zinc-200">
       {/* Weapon Set Toggle */}
@@ -907,6 +948,132 @@ export function ItemsPanel({
                           />
                         ))}
                       </div>
+                    )}
+
+                    {slotName === 'Amulet' && tree && anointableNotables.length > 0 && (
+                      (() => {
+                        const currentAnoint =
+                          parsed.allocatedPassives[0] ?? getItemAnointName(parsed.raw);
+                        const resolvedAnoint = currentAnoint
+                          ? resolveNotableByName(tree, currentAnoint)
+                          : undefined;
+                        return (
+                          <div className="mt-1 space-y-1 rounded border border-teal-500/25 bg-teal-950/20 px-2 py-1.5">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[10px] font-semibold uppercase tracking-wider text-teal-300/90">
+                                    Anoint
+                                  </span>
+                                  <span
+                                    className={`truncate text-[11px] font-medium ${
+                                      currentAnoint ? 'text-teal-200' : 'text-zinc-500'
+                                    }`}
+                                  >
+                                    {resolvedAnoint?.name ?? currentAnoint ?? 'None'}
+                                  </span>
+                                </div>
+                                {resolvedAnoint?.recipe && resolvedAnoint.recipe.length > 0 && (
+                                  <div className="mt-0.5 flex flex-wrap gap-1">
+                                    {resolvedAnoint.recipe.map((emotion, idx) => (
+                                      <span
+                                        key={`${emotion}-${idx}`}
+                                        className="rounded border border-teal-500/30 bg-zinc-950/70 px-1 py-0 text-[9px] text-teal-300/90"
+                                      >
+                                        {emotion}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setAnointPickerOpen((open) => !open)}
+                                  className="rounded border border-teal-500/40 bg-zinc-950 px-1.5 py-0.5 text-[10px] font-medium text-teal-200 hover:border-teal-400 hover:bg-teal-950/60"
+                                >
+                                  {anointPickerOpen
+                                    ? 'Close'
+                                    : currentAnoint
+                                      ? 'Change'
+                                      : 'Anoint'}
+                                </button>
+                                {currentAnoint && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleChangeAmuletAnoint(itemId, parsed, null)}
+                                    title="Clear Amulet Anoint"
+                                    className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:border-rose-500/40 hover:text-rose-300"
+                                  >
+                                    Clear
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {anointPickerOpen && (
+                              <div className="space-y-1.5 border-t border-teal-500/20 pt-1.5">
+                                <div className="relative">
+                                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-zinc-500" />
+                                  <input
+                                    type="text"
+                                    value={anointQuery}
+                                    onChange={(e) => setAnointQuery(e.target.value)}
+                                    placeholder="Search notable, stat, or Distilled Emotion..."
+                                    aria-label="Search Amulet Anoint Notable"
+                                    className="w-full rounded border border-zinc-800 bg-zinc-950 py-1 pl-6 pr-2 text-[11px] text-zinc-200 placeholder-zinc-500 focus:border-teal-500 focus:outline-none"
+                                  />
+                                </div>
+                                <div className="max-h-48 overflow-y-auto space-y-1 pr-0.5">
+                                  {filteredAnointNotables.length === 0 ? (
+                                    <div className="py-2 text-center text-[10px] text-zinc-500">
+                                      No matching notables found.
+                                    </div>
+                                  ) : (
+                                    filteredAnointNotables.slice(0, 60).map((node) => {
+                                      const isSelected =
+                                        currentAnoint?.toLowerCase() === node.name.toLowerCase();
+                                      return (
+                                        <button
+                                          key={node.id}
+                                          type="button"
+                                          onClick={() =>
+                                            handleChangeAmuletAnoint(itemId, parsed, node.name)
+                                          }
+                                          className={`flex w-full flex-col gap-0.5 rounded border px-2 py-1 text-left transition ${
+                                            isSelected
+                                              ? 'border-teal-500/60 bg-teal-950/50 text-teal-100'
+                                              : 'border-zinc-800/80 bg-zinc-950/70 text-zinc-200 hover:border-teal-500/40 hover:bg-zinc-900'
+                                          }`}
+                                        >
+                                          <div className="flex items-center justify-between gap-1.5">
+                                            <span className="truncate text-[11px] font-semibold text-amber-200">
+                                              {node.name}
+                                            </span>
+                                            <span className="shrink-0 text-[9px] text-teal-300/90">
+                                              {(node.recipe ?? []).join(' · ')}
+                                            </span>
+                                          </div>
+                                          {node.stats.length > 0 && (
+                                            <div className="truncate text-[10px] text-sky-200/80">
+                                              {node.stats.join('; ')}
+                                            </div>
+                                          )}
+                                        </button>
+                                      );
+                                    })
+                                  )}
+                                  {filteredAnointNotables.length > 60 && (
+                                    <div className="pt-0.5 text-center text-[9px] text-zinc-500">
+                                      Showing first 60 of {filteredAnointNotables.length} notables — type to narrow
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()
                     )}
 
                     {parsed.unsupportedLines.length > 0 && (

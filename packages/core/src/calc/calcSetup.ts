@@ -1,8 +1,7 @@
 // Ported from src/Modules/CalcSetup.lua#L956-L1150 @ bb52d6b
 
 import type { AttributeChoice, Build, SkillGroup, TreeSpec } from '../schema/build';
-import type { PassiveTreePack } from '../schema/tree';
-import type { AscendancyDef, ClassDef } from '../schema/tree';
+import type { AscendancyDef, ClassDef, PassiveNode, PassiveTreePack } from '../schema/tree';
 import {
   getActiveClass,
   getDefaultAttributeForClass,
@@ -175,7 +174,138 @@ export interface CalcEnv {
   config: Record<string, number | boolean | string>;
   unsupportedMods: UnsupportedModLine[];
   appliedNodeIds: Set<number>;
+  grantedPassiveNodeIds: Set<number>;
   flaskCharmSummary?: FlaskCharmSummary;
+}
+
+export interface AnointedNodeSource {
+  sourceSlot: string;
+  itemName: string;
+  notableName: string;
+}
+
+const notableByNameCache = new WeakMap<Record<string, PassiveNode>, Map<string, PassiveNode>>();
+
+function getNotableIndex(tree: PassiveTreePack): Map<string, PassiveNode> {
+  const cached = notableByNameCache.get(tree.nodes);
+  if (cached) return cached;
+
+  const index = new Map<string, PassiveNode>();
+  const rank = (node: PassiveNode): number => {
+    if (node.type === 'Notable' && !node.ascendancyName && node.recipe?.length) return 4;
+    if (node.type === 'Notable' && !node.ascendancyName) return 3;
+    if (node.type === 'Notable' || node.isNotable) return 2;
+    if (node.type === 'Keystone' || node.isKeystone) return 1;
+    return 0;
+  };
+
+  for (const node of Object.values(tree.nodes)) {
+    if (!node.name) continue;
+    const nodeRank = rank(node);
+    if (nodeRank === 0) continue;
+    const key = node.name.trim().toLowerCase();
+    const existing = index.get(key);
+    if (!existing || nodeRank > rank(existing)) {
+      index.set(key, node);
+    }
+  }
+  notableByNameCache.set(tree.nodes, index);
+  return index;
+}
+
+/**
+ * Resolves a tree Notable (or Keystone) by case-insensitive display name,
+ * matching PoB 2's `PassiveTree.lua` notable lookup for `Allocates <Notable>` anoints.
+ */
+export function resolveNotableByName(
+  tree: PassiveTreePack,
+  name: string,
+): PassiveNode | undefined {
+  const key = name.trim().replace(/\.+$/, '').toLowerCase();
+  if (!key) return undefined;
+  return getNotableIndex(tree).get(key);
+}
+
+/**
+ * Inspects equipped items in the active ItemSet (and socketed jewels in the active TreeSpec)
+ * to resolve every passive tree node granted by `Allocates <Notable>` lines.
+ */
+export function resolveAnointedNodes(
+  build: Build,
+  tree: PassiveTreePack,
+  itemsPack?: ItemsPack,
+): Map<number, AnointedNodeSource> {
+  const result = new Map<number, AnointedNodeSource>();
+  const itemSetIndex = Math.min(
+    Math.max(0, build.activeItemSet ?? 0),
+    Math.max(0, (build.itemSets?.length ?? 1) - 1),
+  );
+  const activeItemSet = build.itemSets?.[itemSetIndex] ?? build.itemSets?.[0];
+  const activeWeaponSet = build.activeWeaponSet ?? 1;
+
+  if (activeItemSet?.slots) {
+    for (const [slotName, itemId] of Object.entries(activeItemSet.slots)) {
+      if (
+        slotName === 'Flask 1' ||
+        slotName === 'Flask 2' ||
+        slotName === 'Charm 1' ||
+        slotName === 'Charm 2' ||
+        slotName === 'Charm 3'
+      ) {
+        continue;
+      }
+      const isSwapSlot =
+        slotName === 'Weapon 1 Swap' ||
+        slotName === 'Weapon 2 Swap' ||
+        slotName.endsWith('Swap') ||
+        slotName.includes('Weapon Set 2');
+      const isPrimaryWeaponSlot = slotName === 'Weapon 1' || slotName === 'Weapon 2';
+      if (activeWeaponSet === 1 && isSwapSlot) continue;
+      if (activeWeaponSet === 2 && isPrimaryWeaponSlot) continue;
+
+      const stored = build.items?.[String(itemId)];
+      if (!stored?.raw || !/allocates\s+/i.test(stored.raw)) continue;
+      const normalizedSlot =
+        activeWeaponSet === 2 && isSwapSlot
+          ? slotName.replace(' Swap', '').replace(' Weapon Set 2', '').trim()
+          : slotName;
+      const parsed = parseItem(stored.raw, itemsPack, normalizedSlot);
+      for (const notableName of parsed.allocatedPassives) {
+        const node = resolveNotableByName(tree, notableName);
+        if (node && !result.has(node.id)) {
+          result.set(node.id, {
+            sourceSlot: normalizedSlot,
+            itemName: parsed.name,
+            notableName: node.name,
+          });
+        }
+      }
+    }
+  }
+
+  const activeSpec = build.specs[build.activeSpec] ?? build.specs[0];
+  if (activeSpec?.sockets) {
+    const allocatedSet = new Set(activeSpec.nodes);
+    for (const [sockIdStr, jewelItemId] of Object.entries(activeSpec.sockets)) {
+      const sockId = Number.parseInt(sockIdStr, 10);
+      if (!Number.isFinite(sockId) || !allocatedSet.has(sockId) || jewelItemId <= 0) continue;
+      const stored = build.items?.[String(jewelItemId)];
+      if (!stored?.raw || !/allocates\s+/i.test(stored.raw)) continue;
+      const parsed = parseItem(stored.raw, itemsPack, 'Jewel');
+      for (const notableName of parsed.allocatedPassives) {
+        const node = resolveNotableByName(tree, notableName);
+        if (node && !result.has(node.id)) {
+          result.set(node.id, {
+            sourceSlot: 'Jewel Socket',
+            itemName: parsed.name,
+            notableName: node.name,
+          });
+        }
+      }
+    }
+  }
+
+  return result;
 }
 
 export interface InitEnvOptions {
@@ -239,6 +369,7 @@ export function cloneCalcEnv(env: CalcEnv): CalcEnv {
     enemyOutput,
     unsupportedMods: [...env.unsupportedMods],
     appliedNodeIds: new Set(env.appliedNodeIds),
+    grantedPassiveNodeIds: new Set(env.grantedPassiveNodeIds),
   };
 }
 
@@ -606,6 +737,7 @@ export function prepareBaseEnv(
       : new Set(options.excludeNodes)
     : undefined;
   const appliedNodeIds = new Set<number>();
+  const grantedPassiveNodeIds = new Set<number>();
 
   const env: CalcEnv = {
     build,
@@ -632,6 +764,7 @@ export function prepareBaseEnv(
     config: cfgMap,
     unsupportedMods,
     appliedNodeIds,
+    grantedPassiveNodeIds,
   };
 
   // Collect allocated passive tree nodes (respecting Weapon Set 1 / 2 and optional overrides)
@@ -820,6 +953,28 @@ export function prepareBaseEnv(
       for (const uLine of parsedItem.unsupportedLines) {
         unsupportedMods.push({ line: uLine, source });
       }
+    }
+  }
+
+  // Apply passives granted by `Allocates <Notable>` (e.g., Amulet anoints / unique jewels) without double-counting
+  const grantPassiveByName = (notableName: string) => {
+    const node = resolveNotableByName(tree, notableName);
+    if (!node) return;
+    grantedPassiveNodeIds.add(node.id);
+    if (appliedNodeIds.has(node.id)) return;
+    appliedNodeIds.add(node.id);
+    applyPassiveNodeToEnv(env, node.id, activeSpec, socketedJewels, smallPassiveMods);
+  };
+
+  for (const [normalizedSlot, parsedItem] of Object.entries(equippedBySlot)) {
+    if (SLOT_ACTIVE_CONFIG_KEY[normalizedSlot]) continue;
+    for (const notableName of parsedItem.allocatedPassives) {
+      grantPassiveByName(notableName);
+    }
+  }
+  for (const { parsedJewel } of socketedJewels) {
+    for (const notableName of parsedJewel.allocatedPassives) {
+      grantPassiveByName(notableName);
     }
   }
 

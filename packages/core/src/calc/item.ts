@@ -699,6 +699,8 @@ export function parseItem(
   const itemSource = `Item: ${slotName} (${name})`;
   const baseModArray: Mod[] = [];
   const unsupportedLines: string[] = [];
+  const allocatedPassives: string[] = [];
+  const allocatedPassivesSeen = new Set<string>();
 
   const allModEntries: ItemModLine[] = [
     ...enchantModLines,
@@ -723,6 +725,16 @@ export function parseItem(
     const parsedForEntry: Mod[] = [];
     for (const sub of subLines) {
       if (/^grants skill:/i.test(sub)) {
+        continue;
+      }
+      const allocatesMatch = /^allocates\s+(.+)$/i.exec(sub);
+      if (allocatesMatch && !/\s+(?:if|when|in\s+radius)\b/i.test(allocatesMatch[1]!)) {
+        const notableName = allocatesMatch[1]!.replace(/\.+$/, '').trim();
+        const notableKey = notableName.toLowerCase();
+        if (notableName.length > 0 && !allocatedPassivesSeen.has(notableKey)) {
+          allocatedPassivesSeen.add(notableKey);
+          allocatedPassives.push(notableName);
+        }
         continue;
       }
       if (type === 'Charm' && /^used when /i.test(sub)) {
@@ -1216,6 +1228,7 @@ export function parseItem(
     enchantModLines,
     runeModLines,
     explicitModLines,
+    allocatedPassives,
     ...(weaponData ? { weaponData } : {}),
     ...(armourData ? { armourData } : {}),
     ...(flaskData ? { flaskData } : {}),

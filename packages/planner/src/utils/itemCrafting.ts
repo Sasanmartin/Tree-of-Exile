@@ -303,3 +303,114 @@ export function resolveSelectedAffixLines(
   }
   return lines;
 }
+
+const ALLOCATES_LINE_RE = /^(?:\{[^}]+\}\s*)*Allocates\s+(.+?)(?:\s*\([^)]*\))?\.?$/i;
+
+function isAllocatesEnchantLine(line: string): boolean {
+  const m = ALLOCATES_LINE_RE.exec(line.trim());
+  if (!m) return false;
+  return !/\s+(?:if|when|in\s+radius)\b/i.test(m[1]!);
+}
+
+/**
+ * Extracts the current `Allocates <Notable>` anoint name from raw PoB 2 item text, if any.
+ */
+export function getItemAnointName(rawItem: string): string | null {
+  for (const line of rawItem.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const m = ALLOCATES_LINE_RE.exec(trimmed);
+    if (m && !/\s+(?:if|when|in\s+radius)\b/i.test(m[1]!)) {
+      const cleaned = m[1]!.replace(/\.+$/, '').trim();
+      if (cleaned.length > 0) return cleaned;
+    }
+  }
+  return null;
+}
+
+/**
+ * Inserts, replaces, or clears `{enchant}Allocates <Notable>` in PoB 2 raw item text,
+ * keeping `Implicits: N` synchronized cleanly so PoB 2 XML / share-code round-trips work losslessly.
+ */
+export function setAmuletAnoint(rawItem: string, notableName: string | null): string {
+  const normalizedTarget = notableName?.replace(/\.+$/, '').trim() || null;
+  const lines = rawItem.replace(/\r\n/g, '\n').split('\n');
+
+  let implicitsLineIdx = -1;
+  let implicitsCount = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const impMatch = /^Implicits:\s*(\d+)/i.exec(lines[i]!.trim());
+    if (impMatch) {
+      implicitsLineIdx = i;
+      implicitsCount = Number.parseInt(impMatch[1]!, 10) || 0;
+      break;
+    }
+  }
+
+  let removedFromImplicitBlock = 0;
+  const filteredLines: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i]!.trim();
+    if (trimmed && isAllocatesEnchantLine(trimmed)) {
+      const wasExplicitNonImplicitTag =
+        /\{enchant\}/i.test(trimmed) || /\(enchant\)/i.test(trimmed);
+      if (
+        implicitsLineIdx !== -1 &&
+        i > implicitsLineIdx &&
+        (i <= implicitsLineIdx + implicitsCount || wasExplicitNonImplicitTag)
+      ) {
+        if (i <= implicitsLineIdx + implicitsCount) {
+          removedFromImplicitBlock++;
+        }
+      }
+      continue;
+    }
+    filteredLines.push(lines[i]!);
+  }
+
+  // Re-locate `Implicits:` in filteredLines
+  implicitsLineIdx = -1;
+  for (let i = 0; i < filteredLines.length; i++) {
+    const impMatch = /^Implicits:\s*(\d+)/i.exec(filteredLines[i]!.trim());
+    if (impMatch) {
+      implicitsLineIdx = i;
+      implicitsCount = Math.max(0, (Number.parseInt(impMatch[1]!, 10) || 0) - removedFromImplicitBlock);
+      filteredLines[i] = `Implicits: ${implicitsCount}`;
+      break;
+    }
+  }
+
+  if (!normalizedTarget) {
+    return filteredLines.join('\n');
+  }
+
+  const enchantLine = `{enchant}Allocates ${normalizedTarget}`;
+  if (implicitsLineIdx !== -1) {
+    filteredLines[implicitsLineIdx] = `Implicits: ${implicitsCount + 1}`;
+    filteredLines.splice(implicitsLineIdx + 1, 0, enchantLine);
+    return filteredLines.join('\n');
+  }
+
+  // No `Implicits:` metadata header yet: find end of header metadata block
+  const HEADER_META_RE =
+    /^(?:Item Class:|Rarity:|Unique ID:|Item Level:|Quality:|LevelReq:|Requires|Sockets:|Rune:|Radius:|Limited To:|Variant:|Selected Variant:|Base Variant:|Selected Base Variant:|Version:|Selected Version:|Has Alt Variant|Selected Alt Variant|League:|Source:|Crafted:|Implicit:|Prefix:|Suffix:|Catalyst:|CatalystQuality:|Talisman Tier:|Charm Slots:|Spirit:)/i;
+  let insertIdx = 0;
+  let nonMetaSeen = 0;
+  for (let i = 0; i < filteredLines.length; i++) {
+    const trimmed = filteredLines[i]!.trim();
+    if (!trimmed) continue;
+    if (HEADER_META_RE.test(trimmed)) {
+      insertIdx = i + 1;
+      continue;
+    }
+    if (nonMetaSeen < 2 && !trimmed.startsWith('{') && !/[\d%+]/.test(trimmed)) {
+      nonMetaSeen++;
+      insertIdx = i + 1;
+      continue;
+    }
+    break;
+  }
+
+  filteredLines.splice(insertIdx, 0, 'Implicits: 1', enchantLine);
+  return filteredLines.join('\n');
+}

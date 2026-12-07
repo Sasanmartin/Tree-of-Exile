@@ -25,6 +25,7 @@ import {
   getNodeAttributeChoice,
   getNodesInJewelRadius,
   parseItem,
+  resolveAnointedNodes,
   resolveJewelRadiusDef,
   resolveSwitchableNode,
   type ResolvedJewelRadius,
@@ -588,6 +589,11 @@ export function PassiveTreeCanvas({
     }
     return map;
   }, [activeRadiusOverlays, focusedSocketId]);
+
+  const anointedNodes = useMemo(
+    () => resolveAnointedNodes(build, tree, itemsPack ?? undefined),
+    [build, tree, itemsPack],
+  );
 
   // Hover Path & Refund Previews (only recomputed when hoveredNodeId, spec, or allocMode changes)
   const { previewPathIds, previewRefundIds, previewPathSet, previewRefundSet } = useMemo(() => {
@@ -1480,6 +1486,7 @@ export function PassiveTreeCanvas({
       const isSearchMatch = searchMatchSet.has(node.id);
       const isAddedDiff = addedDiffSet.has(node.id);
       const isRemovedDiff = removedDiffSet.has(node.id);
+      const isAnointed = anointedNodes.has(node.id);
       const isHovered = hoveredNodeId === node.id;
       const highlightedRadiusColor = highlightedRadiusColorByNodeId.get(node.id);
 
@@ -1580,6 +1587,27 @@ export function PassiveTreeCanvas({
         ctx.stroke();
       }
 
+      // Amulet / Item Anointed Notable outer teal-gold double halo ring
+      if (isAnointed) {
+        const anointR = r + Math.max(16, 11 / camera.zoom);
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, anointR + Math.max(3, 2 / camera.zoom), 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(20, 184, 166, 0.16)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, anointR, 0, Math.PI * 2);
+        ctx.strokeStyle = '#14b8a6';
+        ctx.lineWidth = Math.max(7, 2.8 / camera.zoom);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, anointR - Math.max(6, 2.5 / camera.zoom), 0, Math.PI * 2);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = Math.max(3, 1.3 / camera.zoom);
+        ctx.stroke();
+      }
+
       const chosenAttr: AttributeChoice =
         node.isAttribute
           ? getNodeAttributeChoice(spec, node.id) ?? defaultAttribute ?? fallbackClassAttr
@@ -1593,7 +1621,7 @@ export function PassiveTreeCanvas({
       }
 
       const artState: 'alloc' | 'path' | 'unalloc' =
-        isAllocated || isHovered ? 'alloc' : isPathPreview ? 'path' : 'unalloc';
+        isAllocated || isAnointed || isHovered ? 'alloc' : isPathPreview ? 'path' : 'unalloc';
       const artSizes = getNodeArtSizes(node);
       const frameNode =
         effectiveAscName !== node.ascendancyName
@@ -1922,6 +1950,7 @@ export function PassiveTreeCanvas({
     activeRadiusOverlays,
     focusedSocketId,
     highlightedRadiusColorByNodeId,
+    anointedNodes,
     hoveredNodeId,
     allocMode,
     activeWeaponSet,
@@ -2082,6 +2111,7 @@ export function PassiveTreeCanvas({
         previewPathIds={previewPathIds}
         previewRefundIds={previewRefundIds}
         hoveredDelta={hoveredDelta}
+        anointedSource={hoveredNodeId !== null ? anointedNodes.get(hoveredNodeId) ?? null : null}
       />
 
       {/* Attribute Override Popover */}

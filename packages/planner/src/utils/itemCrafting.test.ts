@@ -6,9 +6,11 @@ import { buildItemRaw, parseItem, type ItemsPack } from '@poe2/core';
 import {
   CRAFT_ARCHETYPE_PRESETS,
   filterAffixesForBase,
+  getItemAnointName,
   partitionPresetsForSlot,
   resolveSelectedAffixLines,
   rollAffixStatLine,
+  setAmuletAnoint,
 } from './itemCrafting';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
@@ -92,5 +94,37 @@ describe('itemCrafting', () => {
         (parsed.buffModList?.length ?? 0) > 0;
       expect(hasEffectiveStats, `Preset "${preset.id}" produced no stats`).toBe(true);
     }
+  });
+
+  it('gets, sets, replaces, and clears Amulet {enchant}Allocates lines cleanly', () => {
+    const baseAmulet = [
+      'Rarity: RARE',
+      'Tempest Charm',
+      'Lapis Amulet',
+      'Implicits: 1',
+      '+25 to Intelligence',
+      '+55 to maximum Life',
+    ].join('\n');
+
+    expect(getItemAnointName(baseAmulet)).toBeNull();
+
+    const anointed = setAmuletAnoint(baseAmulet, 'Insightfulness');
+    expect(getItemAnointName(anointed)).toBe('Insightfulness');
+    expect(anointed).toContain('Implicits: 2');
+    expect(anointed).toContain('{enchant}Allocates Insightfulness');
+    const parsed = parseItem(anointed, itemsPack, 'Amulet');
+    expect(parsed.allocatedPassives).toEqual(['Insightfulness']);
+    expect(parsed.unsupportedLines).toEqual([]);
+
+    const replaced = setAmuletAnoint(anointed, 'Pure Power');
+    expect(getItemAnointName(replaced)).toBe('Pure Power');
+    expect(replaced).toContain('Implicits: 2');
+    expect(replaced).not.toContain('Insightfulness');
+
+    const cleared = setAmuletAnoint(replaced, null);
+    expect(getItemAnointName(cleared)).toBeNull();
+    expect(cleared).toContain('Implicits: 1');
+    expect(cleared).toContain('+25 to Intelligence');
+    expect(cleared).toContain('+55 to maximum Life');
   });
 });
