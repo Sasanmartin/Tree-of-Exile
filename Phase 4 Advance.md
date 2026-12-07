@@ -4,9 +4,9 @@
 
 ## Current Status Banner
 
-- **Latest Release Tag:** `v0.3.0` (commit `42e2b32`; `release-desktop.yml` [run 47664255079](https://github.com/Sasanmartin/Tree-of-Exile/actions/runs/47664255079) `success`)
+- **Latest Release Tag:** `v0.4.0` (bump & release on `main`)
 - **Active Branch:** `main`
-- **Last Verified Engine/Parity Commit:** Tree Art Visual Fidelity Upgrade (updating on commit)
+- **Last Verified Engine/Parity Commit:** `v0.4.0` Release Milestone (`M4`)
 - **Baseline Metrics:**
   - Golden Oracle Parity (`check-golden.test.ts`): **20 / 20** builds passing (`rung-01`–`rung-12` + `community-01`–`community-08`) at `< 0.1%` tolerance
   - Full Test Suite (`npm test`): **32 / 32** files, **185 / 185** tests passing
@@ -131,8 +131,13 @@
 - **Key Files:** [treeArtLoader.ts](file:///home/sasanmartin/projects/PoE/packages/planner/src/utils/treeArtLoader.ts), [treeArtLoader.test.ts](file:///home/sasanmartin/projects/PoE/packages/planner/src/utils/treeArtLoader.test.ts), [treeConnectors.ts](file:///home/sasanmartin/projects/PoE/packages/planner/src/utils/treeConnectors.ts), [treeConnectors.test.ts](file:///home/sasanmartin/projects/PoE/packages/planner/src/utils/treeConnectors.test.ts), [PassiveTreeCanvas.tsx](file:///home/sasanmartin/projects/PoE/packages/planner/src/components/PassiveTreeCanvas.tsx).
 - **Verification:** `npm run typecheck` (0 errors), `npm run lint` (0 violations across 42 runtime + 26 test files), `npm test` (32/32 files, 185/185 tests, **20/20** golden parity), `npm run bench` (`packLoadMs: 113.5ms`, `singleCalcP50Ms: 2.09ms`, `powerReportMs: 444ms`), `npm --workspace=@poe2/desktop run build` (`1719` modules, `index` `164.37 kB`), `npx --workspace=@poe2/desktop vite build --base=./` (`1719` modules, `index` `164.61 kB`), plus live Chromium QA against `http://127.0.0.1:4173/` (`0` console/network errors across center medallion, `Escape Velocity` cluster glow activation, and `2%` Fit Tree overview).
 
+### M4 — Ship `v0.4.0` & Archive Phase 4 (2026-12-06)
+- **Summary:**
+  - Ran pre-release interactive browser QA on `vite preview` (`http://127.0.0.1:4173/`) over the `f3a3c6a` WebP tree art pack: confirmed `0` console errors, `0` failed requests across all `48` requests (`30` art manifest / `.webp` sheets), outer ascendancy rendering on `Fit Tree`, Weapon Set I/II solid vs. dimmed/dashed branches, and `Against the Darkness` translucent dashed jewel radius ring over Art mode.
+  - Updated [README.md](file:///home/sasanmartin/projects/PoE/README.md) to reflect `v0.4` features, **20 / 20** golden parity, and `npm run fetch:art`; bumped versions `0.3.0` → `0.4.0` (`0.3.0.0` → `0.4.0.0` in MSIX) across all 8 manifests + [package-lock.json](file:///home/sasanmartin/projects/PoE/package-lock.json); and initialized [Phase 5 Advance.md](file:///home/sasanmartin/projects/PoE/Phase%205%20Advance.md) + [phase5-advance SKILL.md](file:///home/sasanmartin/projects/PoE/.agents/skills/phase5-advance/SKILL.md).
+
 ---
 
 ## Next Concrete Step
 
-- **Status:** All planned `v0.4` Track A/B/C features (`M0A`, `M0B`, `A1`–`A3`, `B1`–`B3`, `C1`–`C2`) are complete and verified at **20 / 20** live PoB 2 golden parity (`< 0.1%` tolerance). **Power Report** remains deferred indefinitely per user preference. Ready to cut `v0.4.0` whenever requested.
+- **Phase 4 Complete:** `v0.4.0` shipped and archived. All ongoing `v0.5` work is tracked in [Phase 5 Advance.md](file:///home/sasanmartin/projects/PoE/Phase%205%20Advance.md).

@@ -9,15 +9,15 @@ All core offence, defence, and pool math in `@poe2/core` is calibrated to **< 0.
 - **Live Web Planner (GitHub Pages):** https://sasanmartin.github.io/Tree-of-Exile/
 - **Windows Desktop Installer (NSIS `.exe`):** https://github.com/sasanmartin/Tree-of-Exile/releases
 
-## Key Features (v0.2)
+## Key Features (v0.4)
 
-- **60 FPS Interactive Passive Tree Canvas:** Smooth pan/zoom rendering across all 8 PoE 2 classes and 24 ascendancies, shortest-path allocation & refund previews, Weapon Set I / II split passive allocation, attribute switchable nodes, jewel sockets, zoomed-out search beacons with query syntax (`type:`, `alloc:`, `|`, phrases) and `Enter`/`Shift+Enter` cycling, plus pinned tree-diff overlays (`+Added` / `-Removed`).
-- **Pure TypeScript Calculation Engine (`@poe2/core`):** 53-bit `ModFlag` and `KeywordFlag` `ModDB`, spell & martial weapon attacks (`Bow`, `Mace`, `Quarterstaff`, accuracy/hit chance), damage conversion & gain-as-extra pipelines, PoE 2 damaging ailments (`Ignite`, `Bleed`, `Poison`), keystones (`Chaos Inoculation`, `Mind Over Matter`, `Eldritch Battery`, `Iron Reflexes`, `Resolute Technique`, `Giant's Blood`) & `DamageTakenAs`, Armour/Evasion/Energy Shield/Spirit reservations, Max Hit Taken, and EHP — verified across a **12-rung** headless PoB 2 golden parity suite (`< 0.1%` tolerance).
-- **Archetype Gear Presets & Affix Crafting:** Slot-appropriate item templates plus searchable Prefix/Suffix tier pickers and live roll sliders synced with raw modifier lines.
+- **Authentic PoE 2 Passive Tree Art & 60 FPS Canvas:** Progressive WebP artwork renderer (`Art` / `Vector` toggle) across all 8 PoE 2 classes and 22 ascendancy trees with center medallions, curved double-beveled rails, cluster glow effects, outer ascendancy rings, shortest-path allocation & refund previews, Weapon Set I / II dimmed branches, jewel socket radius rings, attribute switchable nodes, search beacons (`type:`, `alloc:`, `|`, phrases, `Enter`/`Shift+Enter` cycling), and pinned tree-diff overlays (`+Added` / `-Removed`).
+- **Pure TypeScript Calculation Engine (`@poe2/core`):** 53-bit `ModFlag` and `KeywordFlag` `ModDB`, `89.24%` real `0_5` passive tree `ModParser` coverage across all 12 classes & 22 ascendancies, spell, projectile, slam & minion builds, Runes & Soul Cores (local/global routing + socket effect scaling), Passive Tree Jewels (`12` upstream radii, `From Nothing`, `Against the Darkness`, `Time-Lost`), Flasks & Charms with Belt charm-slot budgeting, PoE 2 damaging ailments (`Ignite`, `Bleed`, `Poison`), Keystones & `DamageTakenAs`, Armour/Evasion/Deflection/Block/Energy Shield/Spirit reservations, Max Hit Taken, and recursive `numberOfHitsToDie` EHP — verified across a **20-build** (`12` ladder rungs + `8` endgame community builds) headless PoB 2 golden parity suite (`< 0.1%` tolerance).
+- **Per-Skill Weapon Set Binding & Upgrade Evaluator:** Bind skill groups directly to `Auto | Weapon Set I | Weapon Set II` (`0`/`1`/`2`/`X` hotkeys) with isolated Full DPS evaluation, plus a live clipboard/item-pool **Upgrade Evaluator** computing exact `Δ DPS`, `Δ Full DPS`, `Δ EHP`, pool, defence, and resistance deltas before equipping.
+- **Runes, Flasks/Charms, Archetype Presets & Affix Crafting:** Searchable Rune / Soul Core / Idol socket picker, Flask/Charm craft presets & active toggle pills, slot-appropriate item templates, searchable Prefix/Suffix tier pickers, and live roll sliders synced with raw modifier lines.
 - **Multi-Build & Multi-Spec Comparison Diff:** Side-by-side offence, defence, pool, and passive diff inspector comparing current vs alternate specs, saved builds, or pasted PoB 2 share codes/XML.
-- **Multi-Worker Calculation Pool:** Non-blocking Web Worker pool (`1–4` workers) powering instant interactive recalculation, hover node deltas, and full-tree **Power Report** heatmaps.
-- **Transparent Stat Breakdowns:** Clickable formula and modifier source inspector across Offence, Defence, Resources, Resistances, and Ailments.
-- **Path of Building 2 Interop (`@poe2/pob2`):** Lossless `base64url` + zlib PoB 2 share code and XML import/export, plus native `pobb.in` and `pastebin.com` link fetching in the desktop app.
+- **Code-Split UI & Multi-Worker Calculation Pool:** Lazy-loaded sidebar/modal panels (`< 500 kB` production chunks) paired with a non-blocking Web Worker pool (`1–4` workers) and clickable Stat Breakdown inspectors.
+- **Path of Building 2 Interop (`@poe2/pob2`):** Lossless `base64url` + zlib PoB 2 share code and XML import/export (preserving sockets, runes, jewels, and `set1`/`set2` weapon-set bindings), plus native `pobb.in` and `pastebin.com` link fetching in the desktop app.
 
 ## Monorepo Architecture
 
@@ -70,6 +70,7 @@ Data packs under [`apps/desktop/public/packs/0_5`](apps/desktop/public/packs/0_5
 
 ```bash
 npm run extract:tree
+npm run fetch:art
 npm run extract:data
 npm run extract:items
 npm run generate:corpus
