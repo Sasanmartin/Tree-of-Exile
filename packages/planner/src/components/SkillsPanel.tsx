@@ -1,5 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import type { CalcSnapshot, GemDef, SkillsPack } from '@poe2/core';
+import {
+  SkillType,
+  type CalcSnapshot,
+  type GemDef,
+  type SkillStatSet,
+  type SkillsPack,
+} from '@poe2/core';
 import {
   Plus,
   Trash2,
@@ -94,6 +100,25 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills, snapshot }) =>
     skillId?: string;
     nameSpec?: string;
   }) => {
+    const resolveStatSets = (
+      grantedEffectId: string | undefined,
+      gemDef?: GemDef,
+    ): SkillStatSet[] => {
+      if (!grantedEffectId) return [];
+      const skillDef = skills.skills[grantedEffectId];
+      if (!skillDef) return [];
+      if (
+        skillDef.skillTypes?.[SkillType.CrossbowAmmoSkill] &&
+        gemDef?.additionalGrantedEffectIds?.length
+      ) {
+        const boltDef = skills.skills[gemDef.additionalGrantedEffectIds[0]!];
+        if (boltDef?.statSets) {
+          return boltDef.statSets;
+        }
+      }
+      return skillDef.statSets ?? [];
+    };
+
     if (gemInstance.gemId && skills.gems[gemInstance.gemId]) {
       const def = skills.gems[gemInstance.gemId]!;
       const skillDef = skills.skills[def.grantedEffectId];
@@ -102,6 +127,7 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills, snapshot }) =>
         isSupport: Boolean(skillDef?.support || def.tags?.support),
         tags: def.tagString,
         colorClass: getGemColorClass(def),
+        statSets: resolveStatSets(def.grantedEffectId, def),
       };
     }
     if (gemInstance.skillId && skills.skills[gemInstance.skillId]) {
@@ -111,6 +137,7 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills, snapshot }) =>
         isSupport: Boolean(skillDef.support),
         tags: skillDef.support ? 'Support' : 'Spell',
         colorClass: 'text-sky-300 border-sky-500/40 bg-sky-950/40',
+        statSets: resolveStatSets(gemInstance.skillId),
       };
     }
     const byName = Object.values(skills.gems).find(
@@ -123,6 +150,7 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills, snapshot }) =>
         isSupport: Boolean(skillDef?.support || byName.tags?.support),
         tags: byName.tagString,
         colorClass: getGemColorClass(byName),
+        statSets: resolveStatSets(byName.grantedEffectId, byName),
       };
     }
     return {
@@ -130,6 +158,7 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills, snapshot }) =>
       isSupport: false,
       tags: '',
       colorClass: 'text-slate-300 border-slate-700 bg-slate-900',
+      statSets: [] as SkillStatSet[],
     };
   };
 
@@ -526,6 +555,32 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({ skills, snapshot }) =>
                             </button>
                           </div>
                         </div>
+
+                        {/* StatSet / Part Selector for multi-part active skills */}
+                        {!meta.isSupport && meta.statSets.length > 1 && (
+                          <div className="flex items-center justify-between gap-2 border-t border-slate-800/60 pt-1 text-[11px]">
+                            <span className="shrink-0 text-slate-400">Part</span>
+                            <select
+                              value={Math.min(
+                                meta.statSets.length,
+                                Math.max(1, gem.statSetIndex ?? 1),
+                              )}
+                              onChange={(e) =>
+                                updateGemInGroup(groupIndex, gemIndex, {
+                                  statSetIndex: Number(e.target.value),
+                                })
+                              }
+                              aria-label={`${meta.name} Part`}
+                              className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-xs text-amber-200 focus:border-amber-500 focus:outline-none"
+                            >
+                              {meta.statSets.map((ss, ssIdx) => (
+                                <option key={`${ss.label || 'part'}-${ssIdx + 1}`} value={ssIdx + 1}>
+                                  {ss.label || `Part ${ssIdx + 1}`}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                       </div>
                     );
                   })

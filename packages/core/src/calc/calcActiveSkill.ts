@@ -1186,7 +1186,9 @@ export function buildActiveSkillForGroup(
   const activeSkillId = activeEffectDef.id;
   const activeSkillName = activeEffectDef.name || activeGemDef?.name || 'Arc';
   const statSets = activeEffectDef.statSets ?? [];
-  const activeStatSet: SkillStatSet | undefined = statSets[0];
+  const requestedStatSetIndex = Math.max(1, activeGemInstance?.statSetIndex ?? 1);
+  const activeStatSet: SkillStatSet | undefined =
+    statSets[requestedStatSetIndex - 1] ?? statSets[0];
   const baseFlags = activeStatSet?.baseFlags ?? {
     spell: true,
     projectile: true,

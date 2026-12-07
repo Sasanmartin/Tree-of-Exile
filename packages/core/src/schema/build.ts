@@ -87,6 +87,7 @@ export const GemSchema = z.object({
   level: z.number().int().min(1).default(1),
   quality: z.number().int().min(0).default(0),
   enabled: z.boolean().default(true),
+  statSetIndex: z.number().int().min(1).optional(),
   unknown: UnknownXmlSchema.optional(),
 });
 export type Gem = z.infer<typeof GemSchema>;

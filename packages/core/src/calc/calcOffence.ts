@@ -1211,24 +1211,57 @@ export function calculateOffence(params: {
       const poisonMagMod =
         (1 + skillModList.sum('INC', poisonCfg, 'PoisonMagnitude', 'AilmentMagnitude') / 100) *
         skillModList.more(poisonCfg, 'PoisonMagnitude', 'AilmentMagnitude');
-      const poisonDurMod = calcMod(
-        skillModList,
-        poisonCfg,
+      const poisonDurationIsSkillDuration = Boolean(
+        activeSkill.activeStatSet?.stats?.includes('poison_duration_is_skill_duration') ||
+          activeSkill.activeEffectDef.stats?.includes('poison_duration_is_skill_duration'),
+      );
+      const skillBaseDuration = skillModList.sum('BASE', skillCfg, 'Duration');
+      const basePoisonDuration =
+        poisonDurationIsSkillDuration && skillBaseDuration > 0
+          ? skillBaseDuration
+          : (skills.gameConstants?.['BasePoisonDuration'] ?? 2);
+      const poisonDurNames = [
+        'EnemyPoisonDuration',
         'PoisonDuration',
         'EnemyAilmentDuration',
         'AilmentDuration',
-        'Duration',
+      ];
+      if (poisonDurationIsSkillDuration) {
+        poisonDurNames.push('Duration');
+      }
+      const poisonDurMod = Math.max(0, calcMod(skillModList, poisonCfg, ...poisonDurNames));
+      const poisonStacksOverride = skillModList.override(
+        poisonCfg,
+        'PoisonStacks',
+        'PoisonStacksMax',
       );
       const maxPoisonStacks = Math.max(
         1,
-        1 + Math.floor(skillModList.sum('BASE', poisonCfg, 'PoisonStackLimit', 'PoisonStacks')),
+        typeof poisonStacksOverride === 'number'
+          ? Math.floor(poisonStacksOverride)
+          : Math.floor(
+              (1 +
+                skillModList.sum(
+                  'BASE',
+                  poisonCfg,
+                  'PoisonStackLimit',
+                  'PoisonStacks',
+                  'PoisonStacksMax',
+                )) *
+                skillModList.more(
+                  poisonCfg,
+                  'PoisonStackLimit',
+                  'PoisonStacks',
+                  'PoisonStacksMax',
+                ),
+            ),
       );
       poisonDps = computeAilmentDps({
         types: poisonTypes,
         ailCfg: poisonCfg,
         dotType: 'Chaos',
         basePct: 0.2,
-        baseDuration: skills.gameConstants?.['BasePoisonDuration'] ?? 2,
+        baseDuration: basePoisonDuration,
         maxStacks: maxPoisonStacks,
         magMod: poisonMagMod,
         durMod: poisonDurMod,

@@ -634,10 +634,27 @@ function parseSpecElement(specNode: OrderedXmlNode): TreeSpec {
   return spec;
 }
 
+function parsePositiveInt(raw: string | undefined): number | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : undefined;
+}
+
 function parseGemElement(gemNode: OrderedXmlNode): Gem {
   const attrs = getNodeAttrs(gemNode);
   const children = getNodeChildren(gemNode, 'Gem');
-  const consumedAttrs = ['gemId', 'skillId', 'nameSpec', 'level', 'quality', 'enabled'];
+  const consumedAttrs = [
+    'gemId',
+    'skillId',
+    'nameSpec',
+    'level',
+    'quality',
+    'enabled',
+    'statSetIndex',
+    'statSetIndexCalcs',
+  ];
 
   const levelParsed = Number.parseInt(attrs.level ?? '1', 10);
   const level = Number.isFinite(levelParsed) && levelParsed >= 1 ? levelParsed : 1;
@@ -647,13 +664,54 @@ function parseGemElement(gemNode: OrderedXmlNode): Gem {
 
   const enabled = attrs.enabled !== undefined ? attrs.enabled === 'true' : true;
 
+  let matchingChildStatSetIndex: number | undefined;
+  let fallbackChildStatSetIndex: number | undefined;
+  let matchingChildCalcsIndex: number | undefined;
   const unknownChildren: UnknownXmlElement[] = [];
+
   for (const child of children) {
+    const childTag = getNodeTag(child);
+    if (childTag === 'StatSetIndex' || childTag === 'StatSetCalcsIndex') {
+      const childAttrs = getNodeAttrs(child);
+      const childIdx = parsePositiveInt(childAttrs.index);
+      const matchesPrimary =
+        attrs.skillId !== undefined
+          ? childAttrs.grantedEffect === attrs.skillId
+          : childAttrs.grantedEffect === undefined || fallbackChildStatSetIndex === undefined;
+
+      if (childTag === 'StatSetIndex') {
+        if (matchesPrimary && matchingChildStatSetIndex === undefined) {
+          matchingChildStatSetIndex = childIdx;
+        } else if (
+          childIdx !== undefined &&
+          (fallbackChildStatSetIndex === undefined || childIdx > 1)
+        ) {
+          fallbackChildStatSetIndex = childIdx;
+        }
+      } else if (matchesPrimary && matchingChildCalcsIndex === undefined) {
+        matchingChildCalcsIndex = childIdx;
+      }
+
+      if (matchesPrimary || attrs.skillId === undefined) {
+        continue;
+      }
+    }
+
     const unk = orderedNodeToUnknownElement(child);
     if (unk) {
       unknownChildren.push(unk);
     }
   }
+
+  const statSetIndex =
+    (matchingChildStatSetIndex !== undefined && matchingChildStatSetIndex > 1
+      ? matchingChildStatSetIndex
+      : fallbackChildStatSetIndex !== undefined && fallbackChildStatSetIndex > 1
+        ? fallbackChildStatSetIndex
+        : matchingChildStatSetIndex ?? fallbackChildStatSetIndex) ??
+    matchingChildCalcsIndex ??
+    parsePositiveInt(attrs.statSetIndex) ??
+    parsePositiveInt(attrs.statSetIndexCalcs);
 
   const unknown = buildUnknownBag(attrs, consumedAttrs, unknownChildren);
 
@@ -664,6 +722,7 @@ function parseGemElement(gemNode: OrderedXmlNode): Gem {
     level,
     quality,
     enabled,
+    ...(statSetIndex !== undefined ? { statSetIndex } : {}),
     ...(unknown ? { unknown } : {}),
   };
 }
@@ -1512,6 +1571,12 @@ function serializeGemElement(gem: Gem): OrderedXmlNode {
     level: String(gem.level),
     quality: String(gem.quality),
     enabled: String(gem.enabled),
+    ...(gem.statSetIndex !== undefined
+      ? {
+          statSetIndex: String(gem.statSetIndex),
+          statSetIndexCalcs: String(gem.statSetIndex),
+        }
+      : {}),
   };
 
   if (gem.unknown?.attrs) {
@@ -1523,12 +1588,42 @@ function serializeGemElement(gem: Gem): OrderedXmlNode {
   }
 
   const children: OrderedXmlNode[] = [];
+  let hasPrimaryStatSetChild = false;
+  let hasPrimaryStatSetCalcsChild = false;
+
   if (gem.unknown?.children) {
     for (const unkChild of gem.unknown.children) {
       const converted = unknownElementToOrderedNode(unkChild);
       if (converted) {
+        const tag = getNodeTag(converted);
+        const childAttrs = getNodeAttrs(converted);
+        if (gem.skillId && childAttrs.grantedEffect === gem.skillId) {
+          if (tag === 'StatSetIndex') hasPrimaryStatSetChild = true;
+          if (tag === 'StatSetCalcsIndex') hasPrimaryStatSetCalcsChild = true;
+        }
         children.push(converted);
       }
+    }
+  }
+
+  if (gem.statSetIndex !== undefined && gem.skillId) {
+    if (!hasPrimaryStatSetChild) {
+      children.push({
+        StatSetIndex: [],
+        ':@': {
+          grantedEffect: gem.skillId,
+          index: String(gem.statSetIndex),
+        },
+      });
+    }
+    if (!hasPrimaryStatSetCalcsChild) {
+      children.push({
+        StatSetCalcsIndex: [],
+        ':@': {
+          grantedEffect: gem.skillId,
+          index: String(gem.statSetIndex),
+        },
+      });
     }
   }
 

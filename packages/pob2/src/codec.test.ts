@@ -735,5 +735,50 @@ Implicits: 0
       expect(reDecoded.skillSets[0]!.groups[0]!.includeInFullDPS).toBe(true);
       expect(reDecoded.skillSets[0]!.groups[0]!.groupCount).toBe(4);
     });
+
+    it('parses and round-trips PoB 2 native <StatSetIndex> child elements and attributes on <Gem>', () => {
+      const xmlWithStatSets = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="85" className="Warrior" ascendClassName="Warbringer" mainSocketGroup="1"/>
+	<Tree activeSpec="1">
+		<Spec title="Default" treeVersion="0_5" classId="0" ascendClassId="2" secondaryAscendClassId="0" nodes="47175" masteryEffects="">
+			<WeaponSet1 nodes=""/>
+			<WeaponSet2 nodes=""/>
+			<Sockets/>
+			<Overrides><AttributeOverride strNodes="" dexNodes="" intNodes=""/></Overrides>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1"><ItemSet id="1" title="Default"/></Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Default">
+			<Skill label="Rolling Slam" enabled="true" mainActiveSkill="1">
+				<Gem gemId="Metadata/Items/Gems/SkillGemRollingSlam" skillId="RollingSlamPlayer" nameSpec="Rolling Slam" level="20" quality="20" enabled="true" statSetIndex="1" statSetIndexCalcs="1">
+					<StatSetIndex grantedEffect="RollingSlamPlayer" index="2"/>
+					<StatSetCalcsIndex grantedEffect="RollingSlamPlayer" index="2"/>
+					<MinionSkillIndexLookup grantedEffect="Extra" />
+				</Gem>
+				<Gem gemId="Metadata/Items/Gems/SkillGemComet" skillId="CometPlayer" nameSpec="Comet" level="20" quality="0" enabled="true" statSetIndex="2"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1"><ConfigSet id="1" title="Default"/></Config>
+</PathOfBuilding2>`;
+
+      const decoded = parsePob2Xml(xmlWithStatSets);
+      const gems = decoded.skillSets[0]!.groups[0]!.gems;
+      expect(gems[0]!.statSetIndex).toBe(2);
+      expect(gems[1]!.statSetIndex).toBe(2);
+
+      const reSerialized = serializePob2Xml(decoded);
+      expect(reSerialized).toContain('statSetIndex="2"');
+      expect(reSerialized).toContain('statSetIndexCalcs="2"');
+      expect(reSerialized).toContain('<StatSetIndex grantedEffect="RollingSlamPlayer" index="2"/>');
+      expect(reSerialized).toContain('<StatSetCalcsIndex grantedEffect="RollingSlamPlayer" index="2"/>');
+      expect(reSerialized).toContain('<StatSetIndex grantedEffect="CometPlayer" index="2"/>');
+      expect(reSerialized).toContain('<MinionSkillIndexLookup grantedEffect="Extra"/>');
+
+      const reDecoded = decodePob2Build(encodePob2Build(decoded));
+      expect(reDecoded).toEqual(decoded);
+    });
   });
 });
