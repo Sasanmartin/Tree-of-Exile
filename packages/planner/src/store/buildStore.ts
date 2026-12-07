@@ -13,6 +13,7 @@ import {
   createEmptyBuild,
   deallocateCascade,
   getDisconnectedAllocatableSources,
+  getNodeAllocMode,
   switchAttributeNode,
 } from '@poe2/core';
 
@@ -46,6 +47,13 @@ export interface BuildStoreState {
     tree: PassiveTreePack,
     nodeId: number,
     choice: AttributeChoice | null,
+  ) => void;
+  quickSetAttributeNode: (
+    tree: PassiveTreePack,
+    nodeId: number,
+    choice: AttributeChoice,
+    allocMode: AllocMode,
+    defaultAttribute?: AttributeChoice,
   ) => void;
   resetActiveSpecNodes: (tree: PassiveTreePack) => void;
   convertActiveSpecToTree: (tree: PassiveTreePack) => TreeVersionConversionReport;
@@ -254,6 +262,27 @@ export const useBuildStore = create<BuildStoreState>()(
           build: updateActiveSpec(state.build, (spec) =>
             switchAttributeNode(tree, spec, nodeId, choice),
           ),
+        })),
+
+      quickSetAttributeNode: (tree, nodeId, choice, allocMode, defaultAttribute) =>
+        set((state) => ({
+          build: updateActiveSpec(state.build, (spec) => {
+            const isAllocated = getNodeAllocMode(spec, nodeId) !== null;
+            const allocatedSpec = isAllocated
+              ? spec
+              : allocatePath(
+                  tree,
+                  spec,
+                  nodeId,
+                  allocMode,
+                  defaultAttribute,
+                  getDisconnectedAllocatableSources(tree, spec, state.build.items),
+                );
+            if (getNodeAllocMode(allocatedSpec, nodeId) === null) {
+              return allocatedSpec;
+            }
+            return switchAttributeNode(tree, allocatedSpec, nodeId, choice);
+          }),
         })),
 
       resetActiveSpecNodes: (tree) =>

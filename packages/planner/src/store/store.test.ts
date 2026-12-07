@@ -8,8 +8,10 @@ import {
   countAllocNodes,
   createEmptyBuild,
   getCascadeRefundNodes,
+  getNodeAllocMode,
   getNodeAttributeChoice,
 } from '@poe2/core';
+import { decodePob2Build, encodePob2Build } from '@poe2/pob2';
 import { useBuildStore } from './buildStore';
 import { useUiStore } from './uiStore';
 
@@ -184,6 +186,64 @@ describe('useBuildStore & useUiStore with real 0_5 tree pack', () => {
     useBuildStore.getState().setNodeAttribute(tree, attrNode!.id, null);
     spec = useBuildStore.getState().build.specs[0]!;
     expect(getNodeAttributeChoice(spec, attrNode!.id)).toBeNull();
+  });
+
+  it('atomically allocates + overrides attribute travel nodes via quickSetAttributeNode and syncs XML', () => {
+    const startNode = tree.nodes[String(sorcStartNodeId)]!;
+    // Find a reachable isAttribute node near Sorceress start (within 3 hops)
+    const visited = new Set<number>([startNode.id]);
+    const queue: Array<{ id: number; depth: number }> = [{ id: startNode.id, depth: 0 }];
+    let reachableAttrNode: PassiveNode | undefined;
+    while (queue.length > 0 && !reachableAttrNode) {
+      const { id, depth } = queue.shift()!;
+      const cur = tree.nodes[String(id)];
+      if (!cur) continue;
+      if (id !== startNode.id && cur.isAttribute && isTraversableMainTreeNode(cur)) {
+        reachableAttrNode = cur;
+        break;
+      }
+      if (depth >= 4) continue;
+      for (const nextId of cur.linkedId) {
+        if (visited.has(nextId)) continue;
+        visited.add(nextId);
+        if (isTraversableMainTreeNode(tree.nodes[String(nextId)])) {
+          queue.push({ id: nextId, depth: depth + 1 });
+        }
+      }
+    }
+    expect(reachableAttrNode).toBeDefined();
+    const attrId = reachableAttrNode!.id;
+
+    useBuildStore.temporal.getState().clear();
+    useBuildStore.getState().quickSetAttributeNode(tree, attrId, 'dex', 0, 'int');
+
+    let spec = useBuildStore.getState().build.specs[0]!;
+    expect(getNodeAllocMode(spec, attrId)).toBe(0);
+    expect(getNodeAttributeChoice(spec, attrId)).toBe('dex');
+    expect(spec.attributeOverrides.dex).toContain(attrId);
+
+    // Single undo reverts both allocation and attribute override atomically
+    useBuildStore.temporal.getState().undo();
+    spec = useBuildStore.getState().build.specs[0]!;
+    expect(getNodeAllocMode(spec, attrId)).toBeNull();
+    expect(getNodeAttributeChoice(spec, attrId)).toBeNull();
+
+    // Redo restores both, then switch to Strength and round-trip via PoB 2 code
+    useBuildStore.temporal.getState().redo();
+    useBuildStore.getState().quickSetAttributeNode(tree, attrId, 'str', 0, 'int');
+    spec = useBuildStore.getState().build.specs[0]!;
+    expect(getNodeAttributeChoice(spec, attrId)).toBe('str');
+    expect(spec.attributeOverrides.str).toContain(attrId);
+    expect(spec.attributeOverrides.dex).not.toContain(attrId);
+
+    const decoded = decodePob2Build(encodePob2Build(useBuildStore.getState().build));
+    expect(decoded.specs[0]!.attributeOverrides.str).toContain(attrId);
+
+    // Refund cleans up override cleanly
+    useBuildStore.getState().refundNode(tree, attrId);
+    spec = useBuildStore.getState().build.specs[0]!;
+    expect(getNodeAllocMode(spec, attrId)).toBeNull();
+    expect(getNodeAttributeChoice(spec, attrId)).toBeNull();
   });
 
   it('supports Undo and Redo via useBuildStore.temporal', () => {

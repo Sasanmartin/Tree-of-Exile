@@ -267,12 +267,14 @@ export function PassiveTreeCanvas({
   const build = useBuildStore((s) => s.build);
   const allocateNode = useBuildStore((s) => s.allocateNode);
   const refundNode = useBuildStore((s) => s.refundNode);
+  const quickSetAttributeNode = useBuildStore((s) => s.quickSetAttributeNode);
 
   const allocMode = useUiStore((s) => s.allocMode);
   const defaultAttribute = useUiStore((s) => s.defaultAttribute);
   const searchQuery = useUiStore((s) => s.searchQuery);
   const activeSearchMatchIndex = useUiStore((s) => s.activeSearchMatchIndex);
   const hoveredNodeId = useUiStore((s) => s.hoveredNodeId);
+  const attributePopover = useUiStore((s) => s.attributePopover);
   const jewelPopover = useUiStore((s) => s.jewelPopover);
   const cameraTarget = useUiStore((s) => s.cameraTarget);
   const pinnedComparison = useUiStore((s) => s.pinnedComparison);
@@ -1020,6 +1022,72 @@ export function PassiveTreeCanvas({
     const start = getClassStartCoords(tree, activeClass);
     setCamera({ x: start.x * 0.45, y: start.y * 0.45, zoom: DEFAULT_ZOOM });
   };
+
+  // S / D / I hotkeys when hovering an attribute travel node (or when AttributeNodePopover is open)
+  useEffect(() => {
+    const handleAttrHotkeys = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      const choiceMap: Record<string, AttributeChoice> = {
+        s: 'str',
+        d: 'dex',
+        i: 'int',
+      };
+      const choice = choiceMap[key];
+
+      if (attributePopover) {
+        const popNode = tree.nodes[String(attributePopover.nodeId)];
+        if (choice && popNode?.isAttribute) {
+          e.preventDefault();
+          quickSetAttributeNode(tree, popNode.id, choice, allocMode, defaultAttribute);
+          openAttributePopover(null);
+          return;
+        }
+        if (
+          (key === 'r' || e.key === 'Backspace' || e.key === 'Delete') &&
+          popNode?.isAttribute &&
+          getNodeAllocMode(spec, popNode.id) !== null
+        ) {
+          e.preventDefault();
+          refundNode(tree, popNode.id);
+          openAttributePopover(null);
+        }
+        return;
+      }
+
+      if (choice && hoveredNodeId !== null) {
+        const hoverNode = tree.nodes[String(hoveredNodeId)];
+        if (hoverNode?.isAttribute) {
+          e.preventDefault();
+          quickSetAttributeNode(tree, hoverNode.id, choice, allocMode, defaultAttribute);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleAttrHotkeys);
+    return () => window.removeEventListener('keydown', handleAttrHotkeys);
+  }, [
+    tree,
+    spec,
+    attributePopover,
+    hoveredNodeId,
+    allocMode,
+    defaultAttribute,
+    quickSetAttributeNode,
+    refundNode,
+    openAttributePopover,
+  ]);
 
   const handleFitTree = () => {
     const minDim = Math.max(200, Math.min(dimensions.cssWidth, dimensions.cssHeight));
@@ -2115,7 +2183,7 @@ export function PassiveTreeCanvas({
       />
 
       {/* Attribute Override Popover */}
-      <AttributeNodePopover tree={tree} />
+      <AttributeNodePopover tree={tree} snapshot={snapshot} />
 
       {/* Jewel Socket Popover */}
       <JewelSocketPopover tree={tree} itemsPack={itemsPack} />
