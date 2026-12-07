@@ -88,6 +88,7 @@ export function createTreeArtStore(
   const sheetInFlight = new Set<string>();
   const splashBitmaps = new Map<string, ImageBitmap>();
   const splashInFlight = new Set<string>();
+  const pendingSplashes = new Set<string>();
   const failedAssets = new Set<string>();
 
   let manifest: TreeArtManifest | null = null;
@@ -188,6 +189,12 @@ export function createTreeArtStore(
         );
 
         // Tier 1: Core sheets (frames, center compass, jewels, groups) immediately
+        const queuedSplashes = [...pendingSplashes];
+        pendingSplashes.clear();
+        for (const splashName of queuedSplashes) {
+          ensureSplash(splashName);
+        }
+
         const coreEntries = Object.entries(parsed.sheets).filter(
           ([, meta]) => meta.tier === 'core',
         );
@@ -216,7 +223,11 @@ export function createTreeArtStore(
   };
 
   const ensureSplash = (assetName: string) => {
-    if (disposed || !manifest) return;
+    if (disposed || !assetName) return;
+    if (!manifest) {
+      pendingSplashes.add(assetName);
+      return;
+    }
     const entry = resolveSplashEntry(assetName);
     if (!entry) return;
     if (
@@ -289,6 +300,7 @@ export function createTreeArtStore(
       }
       abortController.abort();
       listeners.clear();
+      pendingSplashes.clear();
       for (const bmp of sheetBitmaps.values()) {
         bmp.close?.();
       }

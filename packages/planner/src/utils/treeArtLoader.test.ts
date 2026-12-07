@@ -11,6 +11,7 @@ const SAMPLE_MANIFEST: TreeArtManifest = {
   },
   splashes: {
     ClassesDeadeye: { file: 'splashes/classesdeadeye.123.webp', width: 512, height: 512 },
+    ClassesRanger: { file: 'splashes/classesranger.456.webp', width: 512, height: 512 },
   },
   sprites: {
     PSSkillFrame: { sheet: 'frames', x: 0, y: 0, w: 103, h: 103 },
@@ -113,6 +114,34 @@ describe('treeArtLoader', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(store.isReady()).toBe(false);
     expect(store.getSprite('PSSkillFrame')).toBeNull();
+    store.dispose();
+  });
+
+  it('queues ensureSplash calls made before manifest resolves and loads them alongside core sheets', async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        requestedUrls.push(url);
+        if (url.endsWith('art-manifest.json')) {
+          return { ok: true, json: async () => SAMPLE_MANIFEST };
+        }
+        return { ok: true, blob: async () => ({ url }) };
+      }),
+    );
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ close: vi.fn() })),
+    );
+
+    const store = createTreeArtStore('0_5', (rel) => `/${rel}`);
+    store.ensureSplash('ClassesRanger');
+    store.start();
+
+    await vi.waitFor(() => {
+      expect(store.getSplash('ClassesRanger')).not.toBeNull();
+    });
+    expect(requestedUrls.some((u) => u.includes('classesranger.456.webp'))).toBe(true);
     store.dispose();
   });
 });
